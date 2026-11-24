@@ -29,22 +29,33 @@ References
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
-from typing import Literal, Protocol
+from collections import Counter
+from dataclasses import dataclass, replace
+from typing import Literal, NamedTuple, Protocol
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-from scipy.sparse import coo_array
-from scipy.sparse.csgraph import connected_components
 
 from radar_forge.tracking.association import (
     Assignment,
     global_nearest_neighbour,
-    murty_k_best,
     non_assignment_cost,
 )
 from radar_forge.tracking.filters import TrackBank, is_confirmed
 from radar_forge.tracking.motion import CoordinateLayout
+from radar_forge.tracking.ranking import (
+    _CARRIED,
+    _NEW_TREE,
+    Ranking,
+    ScanTerms,
+    _Child,
+    _Cluster,
+    _cluster_groups,
+    _group_measurements,
+    _joint_priors,
+    _Prior,
+    _ranked_children,
+)
 
 __all__ = [
     "CONFIRM_SCORE",
@@ -64,9 +75,6 @@ __all__ = [
 # ln((1 - beta)/alpha) = 9.1050, and delete a branch fallen -ln(beta/(1 - alpha)) = 2.3025.
 CONFIRM_SCORE = math.log((1 - 0.1) / 1e-4)
 DELETE_DROP = -math.log(0.1 / (1 - 1e-4))
-
-# A new leaf's measurement code: -1 a miss, -2 an old leaf the scan did not cover.
-_MISS, _CARRIED = -1, -2
 
 
 @dataclass(frozen=True, eq=False)
@@ -91,10 +99,13 @@ class GlobalHypotheses:
 
     def best(self) -> NDArray[np.intp]:
         """Return each cluster's likeliest hypothesis, the first on a tie, in cluster order."""
-        order = np.lexsort((np.arange(self.cluster.size), -self.log_weight, self.cluster))
-        first = np.ones(order.size, dtype=bool)
-        first[1:] = self.cluster[order][1:] != self.cluster[order][:-1]
-        return np.asarray(order[first], dtype=np.intp)
+        log_weight = self.log_weight.tolist()
+        indices_of = _indices_by_label(self.cluster)
+        best = []
+        for label in sorted(indices_of):
+            # max returns the first of equal weights.
+            best.append(max(indices_of[label], key=lambda index: log_weight[index]))
+        return np.array(best, dtype=np.intp)
 
     def held(self, n_leaves: int, hypotheses: ArrayLike | None = None) -> NDArray[np.bool_]:
         """Return which leaves some hypothesis holds, of all or of ``hypotheses`` only."""
@@ -102,6 +113,14 @@ class GlobalHypotheses:
         result = np.zeros(n_leaves, dtype=bool)
         result[pairs] = True
         return result
+
+    def leaves_by_hypothesis(self) -> list[NDArray[np.intp]]:
+        """Return the leaves each hypothesis holds, in the order the pairs list them."""
+        leaves: list[list[int]] = [[] for _ in range(self.cluster.size)]
+        # The bookkeeping runs on Python ints from .tolist(): lists and dicts take them fastest.
+        for leaf, hypothesis in zip(self.leaf.tolist(), self.hypothesis.tolist(), strict=True):
+            leaves[hypothesis].append(leaf)
+        return [np.array(held, dtype=np.intp) for held in leaves]
 
     def leaf_cluster(self, n_leaves: int) -> NDArray[np.int64]:
         """Return each leaf's cluster label, -1 for a leaf no hypothesis holds."""
@@ -118,31 +137,38 @@ class GlobalHypotheses:
 
     def keep(self, hypotheses: NDArray[np.bool_]) -> GlobalHypotheses:
         """Return only the hypotheses marked, renumbered in order."""
-        index = np.cumsum(hypotheses) - 1
-        pairs = hypotheses[self.hypothesis]
+        renumbered = np.cumsum(hypotheses) - 1
+        kept_pairs = hypotheses[self.hypothesis]
         return GlobalHypotheses(
-            self.leaf[pairs],
-            index[self.hypothesis[pairs]],
+            self.leaf[kept_pairs],
+            renumbered[self.hypothesis[kept_pairs]],
             self.log_weight[hypotheses],
             self.cluster[hypotheses],
         )
 
     def drop(self, leaves: NDArray[np.bool_]) -> GlobalHypotheses:
         """Return the hypotheses without the leaves marked, and the rest renumbered in order."""
-        index = np.cumsum(~leaves) - 1
-        pairs = ~leaves[self.leaf]
-        leaf = index[self.leaf[pairs]].astype(np.intp)
-        return GlobalHypotheses(leaf, self.hypothesis[pairs], self.log_weight, self.cluster)
+        renumbered = np.cumsum(~leaves) - 1
+        kept_pairs = ~leaves[self.leaf]
+        leaf = renumbered[self.leaf[kept_pairs]].astype(np.intp)
+        return GlobalHypotheses(leaf, self.hypothesis[kept_pairs], self.log_weight, self.cluster)
 
     def plant(self, n_leaves: int, n_new: int, log_weight: float) -> GlobalHypotheses:
         """Return these hypotheses with ``n_new`` leaves appended, each a cluster of its own."""
-        new = np.arange(n_new, dtype=np.intp)
-        start = int(self.cluster.max(initial=-1)) + 1
+        new_leaves = n_leaves + np.arange(n_new, dtype=np.intp)
+        return self.with_own_clusters(new_leaves, np.full(n_new, log_weight))
+
+    def with_own_clusters(
+        self, leaves: NDArray[np.intp], log_weight: NDArray[np.float64]
+    ) -> GlobalHypotheses:
+        """Return these hypotheses plus one holding each of ``leaves``, in a cluster of its own."""
+        new = np.arange(leaves.size, dtype=np.intp)
+        first_label = int(self.cluster.max(initial=-1)) + 1
         return GlobalHypotheses(
-            np.concatenate([self.leaf, n_leaves + new]),
+            np.concatenate([self.leaf, leaves]),
             np.concatenate([self.hypothesis, self.cluster.size + new]),
-            np.concatenate([self.log_weight, np.full(n_new, log_weight)]),
-            np.concatenate([self.cluster, start + new.astype(np.int64)]),
+            np.concatenate([self.log_weight, log_weight]),
+            np.concatenate([self.cluster, first_label + new.astype(np.int64)]),
         )
 
 
@@ -150,10 +176,12 @@ class GlobalHypotheses:
 class Extension:
     """One scan's new leaves and global hypotheses, before pruning.
 
-    New leaf i is old leaf ``parent[i]`` unchanged (``measurement`` -2: not covered), that
-    leaf continued by ``measurement[i]`` (-1 a miss), or a new tree on ``measurement[i]``
-    (``parent`` -1). ``n_parents`` and ``n_children`` count, per extended cluster, the prior
-    hypotheses and the assignments Murty ranked from them.
+    New leaf i is one of three, by the codes in :mod:`~radar_forge.tracking.ranking`:
+    old leaf ``parent[i]`` carried unchanged, ``measurement[i]`` ``_CARRIED`` (-2);
+    that leaf continued by ``measurement[i]``, or ``_MISS`` (-1) for a miss;
+    or a new tree on ``measurement[i]``, ``parent[i]`` ``_NEW_TREE`` (-1).
+    Per extended cluster, ``n_parents`` counts its priors and ``n_children`` the assignments
+    Murty ranked from them.
     """
 
     parent: NDArray[np.intp]
@@ -163,171 +191,155 @@ class Extension:
     n_children: NDArray[np.int64]
 
 
-def _top(weights: NDArray[np.float64], group: NDArray[np.int64], k: int) -> NDArray[np.bool_]:
-    """Return which entries are among the k heaviest of their group, earlier first on a tie."""
-    order = np.lexsort((np.arange(weights.size), -weights, group))
-    start = np.searchsorted(group[order], group[order], side="left")
-    keep = np.zeros(weights.size, dtype=bool)
-    keep[order] = np.arange(weights.size) - start < k
-    return keep
+def extend(hypotheses: GlobalHypotheses, terms: ScanTerms, ranking: Ranking) -> Extension:
+    """Extend every cluster the scan touches by its k best assignments; carry the rest.
 
-
-def _groups(labels: NDArray[np.intp], n_groups: int) -> list[NDArray[np.intp]]:
-    """Return the indices holding each label 0 .. n_groups - 1, in order."""
-    order = np.argsort(labels, kind="stable")
-    return np.split(order, np.searchsorted(labels[order], np.arange(1, n_groups)))
-
-
-def _cross(
-    options: list[tuple[NDArray[np.intp], float]],
-    more: list[tuple[NDArray[np.intp], float]],
-    k: int,
-) -> list[tuple[NDArray[np.intp], float]]:
-    """Return the k heaviest unions of one hypothesis from each list; the k of all is exact."""
-    pairs = [(np.concatenate([a, b]), wa + wb) for a, wa in options for b, wb in more]
-    pairs.sort(key=lambda pair: -pair[1])
-    return pairs[:k]
-
-
-def extend(
-    hypotheses: GlobalHypotheses,
-    seen: NDArray[np.bool_],
-    cost: NDArray[np.float64],
-    in_gate: NDArray[np.bool_],
-    *,
-    non_assignment_cost: float,
-    hit: NDArray[np.float64],
-    miss: NDArray[np.float64],
-    unassigned: NDArray[np.float64],
-    born: NDArray[np.bool_],
-    k_best: int,
-    per_parent: Literal["k_best", "weighted"] = "k_best",
-    linking: NDArray[np.bool_] | None = None,
-    min_share: float = 0.0,
-) -> Extension:
-    r"""Extend every cluster the scan touches by its k best assignments; carry the rest.
-
-    ``seen`` ``(n_leaves,)`` marks the covered leaves; ``cost``, ``in_gate`` and ``hit``
-    are ``(n_seen, n_meas)`` over them, ``miss`` and ``linking`` ``(n_seen,)``. A child's log
-    weight is its parent's plus each covered leaf's ``hit`` or ``miss`` plus ``unassigned``
-    for each measurement no leaf took; ``cost`` must rank children as that weight does. Each
-    prior hypothesis gives ``k_best`` assignments, or :math:`\lceil k w_j \rceil` with
-    ``"weighted"`` (PMBM); the cluster keeps the ``k_best`` heaviest, none lighter than
-    ``min_share`` of its parent's heaviest child, which no later pruning would keep. With
-    ``linking`` None every gate joins clusters and an unassigned measurement with ``born``
-    opens a tree in the children that leave it. Otherwise (confirmed first) only linking
-    leaves' gates join clusters and block births; a cluster's other leaves also take the
-    measurements in no linking gate, each cluster alone, and such a measurement no best
-    hypothesis took opens a tree of its own, as a measurement in no gate does.
+    A child's log weight is its prior's, plus each covered leaf's ``hit`` or ``miss``, plus
+    ``unassigned`` for each measurement no leaf took [1].
+    A joining gate is a ``linking`` leaf's gate, or any gate when ``linking`` is None.
+    Clusters whose joining gates hold a common measurement are ranked as one group.
+    With ``linking`` None, a ``born`` measurement a child leaves opens a tree in that child.
+    With ``linking`` set, no child opens a tree, and a group's other leaves may also take the
+    measurements in no joining gate; two groups may each rank the same such measurement.
+    A ``born`` measurement in no joining gate, taken by no group's best child, opens a tree alone.
     """
-    n_leaves, n_meas = len(seen), len(born)
-    covered = np.flatnonzero(seen)
-    padded = np.column_stack([hit, miss])
-    row = np.full(n_leaves, -1, dtype=np.intp)
-    row[covered] = np.arange(covered.size)
-    labels, old = np.unique(hypotheses.cluster, return_inverse=True)
-    leaf_old = np.searchsorted(labels, hypotheses.leaf_cluster(n_leaves))
-    joins = in_gate if linking is None else in_gate & linking[:, None]
-    linked = joins.any(axis=0)
-    gated_rows, gated_meas = np.nonzero(joins)
-    size = labels.size + n_meas
-    graph = coo_array(
-        (np.ones(gated_rows.size), (leaf_old[covered[gated_rows]], labels.size + gated_meas)),
-        shape=(size, size),
+    unheld = terms.seen & ~hypotheses.held(terms.seen.size)
+    if unheld.any():
+        msg = f"need every covered leaf in a global hypothesis; leaves {np.flatnonzero(unheld)}."
+        raise ValueError(msg)
+    clusters = _clusters(hypotheses, terms)
+    touched = [cluster for cluster in clusters if cluster.rows.size]
+    untouched = [cluster for cluster in clusters if not cluster.rows.size]
+    new_clusters: list[list[_NewHypothesis]] = []
+    n_parents: list[int] = []
+    n_children: list[int] = []
+    taken_by_a_best = np.zeros(terms.born.size, dtype=bool)
+    # One group at a time: each is ranked alone, and gating keeps the groups few and small.
+    for group in _cluster_groups(touched, terms):
+        measurements = _group_measurements(group, terms)
+        priors = _joint_priors(group, ranking.k_best)
+        children = _ranked_children(priors, measurements, terms, ranking)
+        n_parents.append(len(priors))
+        n_children.append(len(children))
+        best_taken = children[0].taken
+        best_measurements = best_taken[best_taken >= 0]
+        taken_by_a_best[best_measurements] = True
+        # With linking set, a joining gate blocks a birth; an unlinked one opens alone, below.
+        opening: list[int] = []
+        if terms.linking is None:
+            may_open = terms.born[measurements]
+            opening = measurements[may_open].tolist()
+        kept = children[: ranking.k_best]
+        new_clusters.append([_branch_child(child, opening, terms) for child in kept])
+    for cluster in untouched:
+        new_clusters.append([_carry_prior(prior) for prior in cluster.priors])
+    lone = np.flatnonzero(~terms.in_joining_gate & terms.born & ~taken_by_a_best)
+    for measurement, log_weight in zip(lone.tolist(), terms.unassigned[lone].tolist(), strict=True):
+        lone_tree = _NewLeaf(_NEW_TREE, measurement)
+        new_clusters.append([_NewHypothesis([lone_tree], log_weight)])
+    return _extension(new_clusters, n_parents, n_children)
+
+
+class _NewLeaf(NamedTuple):
+    """A leaf of the new scan: old leaf ``parent`` and what it took, or a new tree (_NEW_TREE)."""
+
+    parent: int
+    measurement: int
+
+
+@dataclass(frozen=True, eq=False)
+class _NewHypothesis:
+    """A global hypothesis of the new scan: the new leaves it holds, and its log weight."""
+
+    leaves: list[_NewLeaf]
+    log_weight: float
+
+
+def _clusters(hypotheses: GlobalHypotheses, terms: ScanTerms) -> list[_Cluster]:
+    """Return each cluster's priors and covered rows, in label order."""
+    leaves_of = hypotheses.leaves_by_hypothesis()
+    log_weight = hypotheses.log_weight.tolist()
+    indices_of = _indices_by_label(hypotheses.cluster)
+    clusters = []
+    for label in sorted(indices_of):
+        priors = [_Prior(leaves_of[index], log_weight[index]) for index in indices_of[label]]
+        leaves = np.unique(np.concatenate([prior.leaves for prior in priors]))
+        clusters.append(_Cluster(priors, terms.rows(leaves)))
+    return clusters
+
+
+def _indices_by_label(labels: NDArray[np.int64]) -> dict[int, list[int]]:
+    """Return the indices holding each label, in order."""
+    indices: dict[int, list[int]] = {}
+    for index, label in enumerate(labels.tolist()):
+        indices.setdefault(label, []).append(index)
+    return indices
+
+
+def _branch_child(child: _Child, opening: list[int], terms: ScanTerms) -> _NewHypothesis:
+    """Return a child as a new hypothesis: each covered leaf continued, each other one carried.
+
+    Each ``opening`` measurement the child leaves opens a new tree in it.
+    """
+    leaves = child.prior.leaves
+    is_covered = terms.seen[leaves]
+    covered = leaves[is_covered].tolist()
+    uncovered = leaves[~is_covered].tolist()
+    taken = child.taken.tolist()
+    opened = [measurement for measurement in opening if measurement not in taken]
+    new_leaves = [
+        _NewLeaf(leaf, measurement) for leaf, measurement in zip(covered, taken, strict=True)
+    ]
+    new_leaves += [_NewLeaf(leaf, _CARRIED) for leaf in uncovered]
+    new_leaves += [_NewLeaf(_NEW_TREE, measurement) for measurement in opened]
+    return _NewHypothesis(new_leaves, child.log_weight)
+
+
+def _carry_prior(prior: _Prior) -> _NewHypothesis:
+    """Return a prior the scan did not touch as a new hypothesis, its leaves carried."""
+    leaves = [_NewLeaf(leaf, _CARRIED) for leaf in prior.leaves.tolist()]
+    return _NewHypothesis(leaves, prior.log_weight)
+
+
+def _extension(
+    new_clusters: list[list[_NewHypothesis]], n_parents: list[int], n_children: list[int]
+) -> Extension:
+    """Return the new hypotheses as pairs over numbered new leaves, each cluster labelled in turn.
+
+    New leaves are numbered by old leaf, then measurement code; new trees follow by measurement.
+    """
+    distinct = {
+        new_leaf
+        for cluster_hypotheses in new_clusters
+        for hypothesis in cluster_hypotheses
+        for new_leaf in hypothesis.leaves
+    }
+    order = sorted(distinct, key=lambda new_leaf: (new_leaf.parent == _NEW_TREE, new_leaf))
+    number = {new_leaf: index for index, new_leaf in enumerate(order)}
+    pair_leaf: list[int] = []
+    pair_hypothesis: list[int] = []
+    log_weight: list[float] = []
+    cluster: list[int] = []
+    for label, cluster_hypotheses in enumerate(new_clusters):
+        for hypothesis in cluster_hypotheses:
+            hypothesis_index = len(log_weight)
+            pair_leaf += [number[new_leaf] for new_leaf in hypothesis.leaves]
+            pair_hypothesis += [hypothesis_index] * len(hypothesis.leaves)
+            log_weight.append(hypothesis.log_weight)
+            cluster.append(label)
+    pairs = GlobalHypotheses(
+        np.array(pair_leaf, dtype=np.intp),
+        np.array(pair_hypothesis, dtype=np.intp),
+        np.array(log_weight, dtype=np.float64),
+        np.array(cluster, dtype=np.int64),
     )
-    _, component = connected_components(graph, directed=False)
-    touched = np.zeros(labels.size, dtype=bool)
-    touched[leaf_old[covered]] = True
-    ranked = np.unique(component[: labels.size][touched])
-    n_components = int(component.max(initial=-1)) + 1
-    holds = [hypotheses.leaf[g] for g in _groups(hypotheses.hypothesis, hypotheses.cluster.size)]
-    olds_of = _groups(component[: labels.size], n_components)
-    measurements_of = _groups(component[labels.size :], n_components)
-    hypotheses_of = _groups(old.reshape(-1), labels.size)
-    rows_of = _groups(leaf_old[covered], labels.size)
-    taken_best = np.zeros(n_meas, dtype=bool)
-    keys: list[NDArray[np.int64]] = []
-    weights: list[float] = []
-    clusters: list[int] = []
-    counts: list[tuple[int, int]] = []
-    span = n_meas + 3  # a key packs (old leaf, measurement code + 2); a new tree follows them all
-    gap = -math.log(min_share) if min_share > 0 else np.inf
-    # One cluster at a time: each is ranked alone, and gating keeps them few and small.
-    for label in ranked:
-        olds = olds_of[label]
-        measurements = measurements_of[label]
-        if linking is not None:
-            mine = np.concatenate([rows_of[o] for o in olds])
-            loose = np.flatnonzero(in_gate[mine].any(axis=0) & ~linked)
-            measurements = np.union1d(measurements, loose)
-        parents: list[tuple[NDArray[np.intp], float]] = [(np.zeros(0, dtype=np.intp), 0.0)]
-        for o in olds:
-            options = [(holds[h], float(hypotheses.log_weight[h])) for h in hypotheses_of[o]]
-            parents = _cross(parents, options, k_best)
-        prior = np.array([w for _, w in parents])
-        share = np.exp(prior - prior.max())
-        share /= share.sum()
-        children: list[tuple[int, NDArray[np.intp], float]] = []
-        for p, (leaves, weight) in enumerate(parents):
-            rows = row[leaves[seen[leaves]]]
-            k = k_best if per_parent == "k_best" else max(1, math.ceil(k_best * share[p]))
-            chosen, _ = murty_k_best(
-                cost[np.ix_(rows, measurements)],
-                k,
-                in_gate=in_gate[np.ix_(rows, measurements)],
-                non_assignment_cost=non_assignment_cost,
-                max_gap=gap,
-            )
-            # Index -1, a miss, reads the last entry: the miss column and no measurement used.
-            taken = np.append(measurements, _MISS)[chosen]
-            gain = padded[rows[None, :], taken].sum(axis=1)
-            used = np.append(unassigned, 0.0)[taken].sum(axis=1)
-            total = weight + gain + unassigned[measurements].sum() - used
-            children += [(p, t, float(w)) for t, w in zip(taken, total, strict=True)]
-        children.sort(key=lambda child: -child[2])
-        counts.append((len(parents), len(children)))
-        best = children[0][1]
-        taken_best[best[best >= 0]] = True
-        opens = measurements[born[measurements]] if linking is None else measurements[:0]
-        for p, taken, weight in children[:k_best]:
-            leaves = parents[p][0]
-            new = opens[~np.isin(opens, taken)] if opens.size else opens
-            keys.append(
-                np.concatenate(
-                    [
-                        leaves[seen[leaves]] * span + taken + 2,
-                        leaves[~seen[leaves]] * span + _CARRIED + 2,
-                        n_leaves * span + new,
-                    ]
-                )
-            )
-            weights.append(weight)
-            clusters.append(int(label))
-    # A measurement in no cluster ranked, and taken by no best hypothesis, opens a tree alone.
-    outside = ~np.isin(component[labels.size :], ranked)
-    alone = np.flatnonzero(outside & born & ~taken_best)
-    keys += list(n_leaves * span + alone[:, None])
-    weights += unassigned[alone].tolist()
-    clusters += (2 * size + alone).tolist()
-    # Clusters the scan did not touch keep their hypotheses and leaves as they were.
-    for h in np.flatnonzero(~touched[old]):
-        keys.append(holds[h] * span + _CARRIED + 2)
-        weights.append(float(hypotheses.log_weight[h]))
-        clusters.append(int(size + old[h]))
-    owner = np.concatenate(
-        [np.zeros(0, np.intp), *(np.full(len(k), h, np.intp) for h, k in enumerate(keys))]
+    return Extension(
+        np.array([new_leaf.parent for new_leaf in order], dtype=np.intp),
+        np.array([new_leaf.measurement for new_leaf in order], dtype=np.intp),
+        pairs,
+        np.array(n_parents, dtype=np.int64),
+        np.array(n_children, dtype=np.int64),
     )
-    unique, leaf = np.unique(np.concatenate([np.zeros(0, np.int64), *keys]), return_inverse=True)
-    parent = np.where(unique < n_leaves * span, unique // span, -1).astype(np.intp)
-    code = np.where(parent >= 0, unique % span - 2, unique - n_leaves * span).astype(np.intp)
-    count = np.array(counts, dtype=np.int64).reshape(-1, 2)
-    result = GlobalHypotheses(
-        leaf.reshape(-1).astype(np.intp),
-        owner,
-        np.array(weights, dtype=np.float64),
-        np.array(clusters, dtype=np.int64),
-    )
-    return Extension(parent, code, result, count[:, 0], count[:, 1])
 
 
 def collapse(
@@ -339,33 +351,41 @@ def collapse(
     """
     if not hypotheses.cluster.size:
         return hypotheses
-    order = np.lexsort((hypotheses.leaf, hypotheses.hypothesis))
-    bounds = np.searchsorted(hypotheses.hypothesis[order], np.arange(1, hypotheses.cluster.size))
-    holds = np.split(hypotheses.leaf[order], bounds)
-    first: dict[tuple[int, bytes], int] = {}
-    group = np.array(
-        [
-            first.setdefault((int(c), leaves.tobytes()), len(first))
-            for c, leaves in zip(hypotheses.cluster, holds, strict=True)
-        ],
-        dtype=np.intp,
-    ).reshape(-1)
-    weight = np.full(len(first), -np.inf)
+    # Number each distinct (cluster, leaves) in the order it first appears.
+    labels = hypotheses.cluster.tolist()
+    number: dict[tuple[int, tuple[int, ...]], int] = {}
+    distinct = np.zeros(len(labels), dtype=np.intp)
+    for index, leaves in enumerate(hypotheses.leaves_by_hypothesis()):
+        held = (labels[index], tuple(sorted(leaves.tolist())))
+        distinct[index] = number.setdefault(held, len(number))
+    weight = np.full(len(number), -np.inf)
     if merge == "max":
-        np.maximum.at(weight, group, hypotheses.log_weight)
+        np.maximum.at(weight, distinct, hypotheses.log_weight)
     else:
-        np.logaddexp.at(weight, group, hypotheses.log_weight)
-    representative = np.zeros(len(first), dtype=np.intp)
-    representative[group[::-1]] = np.arange(group.size)[::-1]
-    cluster = hypotheses.cluster[representative]
+        np.logaddexp.at(weight, distinct, hypotheses.log_weight)
+    _, first_copy = np.unique(distinct, return_index=True)
+    cluster = hypotheses.cluster[first_copy]
     # A cluster whose hypotheses hold no leaf at all has nothing left to say.
-    holding = np.isin(cluster, hypotheses.cluster[hypotheses.hypothesis])
-    keep = np.zeros(group.size, dtype=bool)
-    keep[representative[_top(weight, cluster, k_best) & holding]] = True
-    unique = GlobalHypotheses(
-        hypotheses.leaf, hypotheses.hypothesis, weight[group], hypotheses.cluster
-    )
-    return unique.keep(keep)
+    pair_cluster = hypotheses.cluster[hypotheses.hypothesis]
+    holding = np.isin(cluster, pair_cluster)
+    heaviest = _k_heaviest(weight, cluster, k_best) & holding
+    kept_copies = first_copy[heaviest]
+    is_kept = np.zeros(distinct.size, dtype=bool)
+    is_kept[kept_copies] = True
+    merged = replace(hypotheses, log_weight=weight[distinct])
+    return merged.keep(is_kept)
+
+
+def _k_heaviest(
+    weight: NDArray[np.float64], cluster: NDArray[np.int64], k: int
+) -> NDArray[np.bool_]:
+    """Return which entries are among the k heaviest of their cluster, earlier first on a tie."""
+    weights = weight.tolist()
+    heaviest = np.zeros(weight.size, dtype=bool)
+    for indices in _indices_by_label(cluster).values():
+        indices.sort(key=lambda index: -weights[index])
+        heaviest[indices[:k]] = True
+    return heaviest
 
 
 def split(
@@ -376,28 +396,28 @@ def split(
     ``leaf_weight`` is what each such leaf adds to every hypothesis holding it: its share
     moves with it.
     """
-    n_leaves = len(tree)
-    labels, cluster_index = np.unique(hypotheses.cluster, return_inverse=True)
-    n_hypotheses = np.bincount(cluster_index.reshape(-1), minlength=labels.size)
-    index = np.searchsorted(labels, hypotheses.leaf_cluster(n_leaves))
-    _, tree_index, per_tree = np.unique(tree, return_inverse=True, return_counts=True)
-    single = per_tree[tree_index.reshape(-1)] == 1
-    holding = np.bincount(hypotheses.leaf, minlength=n_leaves)
-    crowded = np.bincount(index, minlength=labels.size)[index] > 1
-    settled = single & (holding == n_hypotheses[index]) & crowded
+    leaf_cluster = hypotheses.leaf_cluster(len(tree)).tolist()
+    n_holders = np.bincount(hypotheses.leaf, minlength=len(tree)).tolist()
+    leaves_in_tree = Counter(tree.tolist())
+    leaves_in_cluster = Counter(leaf_cluster)
+    hypotheses_in_cluster = Counter(hypotheses.cluster.tolist())
+    settled = np.zeros(len(tree), dtype=bool)
+    for leaf, (tree_id, label) in enumerate(zip(tree.tolist(), leaf_cluster, strict=True)):
+        sole_leaf = leaves_in_tree[tree_id] == 1
+        held = n_holders[leaf] > 0
+        in_every_hypothesis = held and n_holders[leaf] == hypotheses_in_cluster[label]
+        has_company = leaves_in_cluster[label] > 1
+        settled[leaf] = sole_leaf and in_every_hypothesis and has_company
     if not settled.any():
         return hypotheses
-    moved = np.flatnonzero(settled)
-    pairs = ~settled[hypotheses.leaf]
-    weight = hypotheses.log_weight - hypotheses.sums(np.where(settled, leaf_weight, 0.0))
-    new = np.arange(moved.size, dtype=np.intp)
-    start = int(hypotheses.cluster.max(initial=-1)) + 1
-    return GlobalHypotheses(
-        np.concatenate([hypotheses.leaf[pairs], moved]),
-        np.concatenate([hypotheses.hypothesis[pairs], hypotheses.cluster.size + new]),
-        np.concatenate([weight, leaf_weight[moved]]),
-        np.concatenate([hypotheses.cluster, start + new.astype(np.int64)]),
+    stays = ~settled[hypotheses.leaf]
+    moving_weight = np.where(settled, leaf_weight, 0.0)
+    log_weight = hypotheses.log_weight - hypotheses.sums(moving_weight)
+    rest = GlobalHypotheses(
+        hypotheses.leaf[stays], hypotheses.hypothesis[stays], log_weight, hypotheses.cluster
     )
+    moved = np.flatnonzero(settled)
+    return rest.with_own_clusters(moved, leaf_weight[moved])
 
 
 @dataclass(frozen=True, eq=False)
@@ -484,33 +504,6 @@ class Branching:
         return TrackTree(
             bank, self.score, self.peak, self.node, self.ancestry, self.hypotheses, self.next_node
         )
-
-
-def _n_scan(
-    hypotheses: GlobalHypotheses, tree: NDArray[np.int64], decided: NDArray[np.int64]
-) -> NDArray[np.bool_]:
-    """Return the hypotheses that agree with their cluster's best on every decided branch.
-
-    ``decided`` is each leaf's ancestor ``n_scan_depth`` scans back, -1 for a tree younger than
-    that. A tree the best hypothesis lacks may appear elsewhere only while undecided.
-    """
-    n_leaves = len(tree)
-    _, tree_index = np.unique(tree, return_inverse=True)
-    tree_index = tree_index.reshape(-1)
-    absent = -2
-    best_decided = np.full(int(tree_index.max(initial=-1)) + 1, absent, dtype=np.int64)
-    in_best = hypotheses.held(n_leaves, hypotheses.best())
-    best_decided[tree_index[in_best]] = decided[in_best]
-    leaf, h = hypotheses.leaf, hypotheses.hypothesis
-    want = best_decided[tree_index[leaf]]
-    agree = (decided[leaf] == want) | ((decided[leaf] == -1) & (want == absent))
-    n_hypotheses = hypotheses.cluster.size
-    matched = np.bincount(h, weights=agree & (want >= 0), minlength=n_hypotheses)
-    labels, cluster_index = np.unique(hypotheses.cluster, return_inverse=True)
-    leaf_cluster = np.searchsorted(labels, hypotheses.leaf_cluster(n_leaves))
-    required = np.bincount(leaf_cluster[in_best & (decided >= 0)], minlength=labels.size)
-    disagree = np.bincount(h, weights=~agree, minlength=n_hypotheses)
-    return np.asarray((disagree == 0) & (matched == required[cluster_index]), dtype=bool)
 
 
 class Hypothesiser(Protocol):
@@ -605,70 +598,133 @@ class TrackOrientedMHT:
         ``linking`` the leaves whose gates join clusters (:func:`extend`; None: all).
         """
         p_d, p_g = self.detection_probability, self.gate_probability
-        n_old, width = tree.ancestry.shape
-        # Every old column gains a last entry, read by a new tree's parent index -1.
-        ancestry = np.full((n_old + 1, self.n_scan_depth), -1, dtype=np.int64)
-        kept_width = min(width, self.n_scan_depth)
-        ancestry[:n_old, self.n_scan_depth - kept_width :] = tree.ancestry[:, width - kept_width :]
-        old_score, old_peak = np.append(tree.score, 0.0), np.append(tree.peak, 0.0)
-        old_node = np.append(tree.node, -1)
-        was_confirmed = np.append(is_confirmed(tree.bank.status), False)
-        ratio = np.where(in_gate, log_likelihood - np.log(clutter_density)[None, :], -np.inf)
-        miss = math.log(1 - p_d * p_g)
-        step = extend(
-            tree.hypotheses,
+        log_ratio = np.where(in_gate, log_likelihood - np.log(clutter_density)[None, :], -np.inf)
+        terms = ScanTerms(
             seen,
-            np.where(in_gate, -ratio, np.inf),
-            in_gate,
-            non_assignment_cost=self.non_assignment_cost,
-            hit=math.log(p_d) + ratio,
-            miss=np.full(len(ratio), miss),
+            cost=np.where(in_gate, -log_ratio, np.inf),
+            in_gate=in_gate,
+            hit=math.log(p_d) + log_ratio,
+            miss=np.full(len(log_ratio), math.log(1 - p_d * p_g)),
             unassigned=np.zeros(len(born)),
             born=born,
-            k_best=self.k_best,
             linking=linking,
         )
-        parent, code = step.parent, step.measurement
-        row = np.append(np.cumsum(seen) - 1, -1)
-        new, kept = parent < 0, code == _CARRIED
-        hits = ~new & (code >= 0)
-        increment = np.where(kept, 0.0, miss)
-        increment[hits] = math.log(p_d) + ratio[row[parent[hits]], code[hits]]
-        score = np.where(new, 0.0, old_score[parent] + increment)
-        peak = np.where(new, 0.0, np.maximum(old_peak[parent], score))
-        node = np.where(kept, old_node[parent], tree.next_node + np.arange(parent.size))
-        lineage = np.where(
-            kept[:, None],
-            ancestry[parent],
-            np.column_stack([ancestry[parent][:, 1:], old_node[parent]]),
+        ranking = Ranking(self.k_best, self.non_assignment_cost)
+        step = extend(tree.hypotheses, terms, ranking)
+        grown, tree_id = self._grow(tree, step, terms)
+        used, pruned = self._prune(grown, tree_id)
+        return replace(
+            grown,
+            parent=grown.parent[used],
+            measurement=grown.measurement[used],
+            score=grown.score[used],
+            peak=grown.peak[used],
+            node=grown.node[used],
+            ancestry=grown.ancestry[used],
+            confirmed=grown.confirmed[used],
+            hypotheses=pruned,
         )
-        lineage[new] = -1
-        confirmed = was_confirmed[parent] | (score >= self.confirm_score)
-        trees = np.where(new, -1 - np.maximum(code, 0), np.append(tree.bank.track_id, 0)[parent])
-        # A branch fallen delete_drop below its peak leaves every hypothesis that held it.
-        grown = step.hypotheses
-        alive = score[grown.leaf] >= peak[grown.leaf] - self.delete_drop
-        living = GlobalHypotheses(
-            grown.leaf[alive], grown.hypothesis[alive], grown.log_weight, grown.cluster
-        )
-        living = GlobalHypotheses(
-            living.leaf, living.hypothesis, living.sums(score), living.cluster
-        )
-        ranked = collapse(living, self.k_best, "max")
-        ranked = ranked.keep(_n_scan(ranked, trees, lineage[:, 0]))
-        used = ranked.held(parent.size)
-        pruned = ranked.drop(~used)
-        pruned = collapse(split(pruned, trees[used], score[used]), self.k_best, "max")
-        return Branching(
-            parent[used],
-            code[used],
-            score[used],
-            peak[used],
-            node[used],
-            lineage[used],
-            confirmed[used],
-            pruned,
+
+    def _grow(
+        self, tree: TrackTree, step: Extension, terms: ScanTerms
+    ) -> tuple[Branching, NDArray[np.int64]]:
+        """Return the branching of every new leaf, before pruning, and each new leaf's tree."""
+        parent, measurement = step.parent, step.measurement
+        is_new_tree = parent == _NEW_TREE
+        is_carried = measurement == _CARRIED
+        is_branched = ~is_new_tree & ~is_carried
+        # A branched leaf adds its hit or miss to its parent's score [1]; a carried one adds none.
+        branched_rows = terms.rows(parent[is_branched])
+        branched_measurement = measurement[is_branched]
+        increment = np.zeros(parent.size)
+        increment[is_branched] = terms.hit_or_miss[branched_rows, branched_measurement]
+        # Index -1, a new tree's parent, reads an appended last entry.
+        parent_score = np.append(tree.score, 0.0)[parent]
+        parent_peak = np.append(tree.peak, 0.0)[parent]
+        parent_node = np.append(tree.node, -1)[parent]
+        parent_confirmed = np.append(is_confirmed(tree.bank.status), False)[parent]
+        parent_tree_id = np.append(tree.bank.track_id, 0)[parent]
+        parent_ancestry = _last_ancestors(tree.ancestry, self.n_scan_depth)[parent]
+        score = np.where(is_new_tree, 0.0, parent_score + increment)
+        peak = np.where(is_new_tree, 0.0, np.maximum(parent_peak, score))
+        node = np.where(is_carried, parent_node, tree.next_node + np.arange(parent.size))
+        stepped = np.column_stack([parent_ancestry[:, 1:], parent_node])
+        ancestry = np.where(is_carried[:, None], parent_ancestry, stepped)
+        ancestry[is_new_tree] = -1
+        confirmed = parent_confirmed | (score >= self.confirm_score)
+        # A new tree's placeholder ID, -1 - its measurement, is unique among the trees.
+        tree_id = np.where(is_new_tree, -1 - np.maximum(measurement, 0), parent_tree_id)
+        grown = Branching(
+            parent,
+            measurement,
+            score,
+            peak,
+            node,
+            ancestry,
+            confirmed,
+            step.hypotheses,
             tree.next_node + parent.size,
             step.n_parents,
             step.n_children,
         )
+        return grown, tree_id
+
+    def _prune(
+        self, grown: Branching, tree_id: NDArray[np.int64]
+    ) -> tuple[NDArray[np.bool_], GlobalHypotheses]:
+        """Return which new leaves survive pruning, and the hypotheses over them [1] [4]."""
+        pairs = grown.hypotheses
+        # A branch fallen delete_drop below its peak leaves every hypothesis that held it.
+        alive = grown.score[pairs.leaf] >= grown.peak[pairs.leaf] - self.delete_drop
+        living = GlobalHypotheses(
+            pairs.leaf[alive], pairs.hypothesis[alive], pairs.log_weight, pairs.cluster
+        )
+        # A hypothesis scores the sum of its leaves' track scores.
+        living = replace(living, log_weight=living.sums(grown.score))
+        ranked = collapse(living, self.k_best, "max")
+        agrees = _n_scan(ranked, tree_id, grown.ancestry[:, 0])
+        ranked = ranked.keep(agrees)
+        used = ranked.held(grown.parent.size)
+        pruned = split(ranked.drop(~used), tree_id[used], grown.score[used])
+        return used, collapse(pruned, self.k_best, "max")
+
+
+def _last_ancestors(ancestry: NDArray[np.int64], depth: int) -> NDArray[np.int64]:
+    """Return each leaf's last ``depth`` ancestors, oldest first, and a last row of -1.
+
+    Columns before a tree began read -1; the last row is read by a new tree's parent, -1.
+    """
+    n_leaves, width = ancestry.shape
+    n_kept = min(width, depth)
+    result = np.full((n_leaves + 1, depth), -1, dtype=np.int64)
+    result[:n_leaves, depth - n_kept :] = ancestry[:, width - n_kept :]
+    return result
+
+
+def _n_scan(
+    hypotheses: GlobalHypotheses, tree: NDArray[np.int64], decided: NDArray[np.int64]
+) -> NDArray[np.bool_]:
+    """Return the hypotheses that agree with their cluster's best on every decided branch.
+
+    ``decided`` is each leaf's ancestor ``n_scan_depth`` scans back, -1 for a tree younger than
+    that. A tree the best hypothesis lacks may appear elsewhere only while undecided.
+    """
+    in_best = hypotheses.held(len(tree), hypotheses.best())
+    best_trees = tree[in_best].tolist()
+    best_ancestors = decided[in_best].tolist()
+    # Each tree's decided ancestor in the best; a tree the best lacks reads as undecided, -1.
+    best_decision = dict(zip(best_trees, best_ancestors, strict=True))
+    leaf_cluster = hypotheses.leaf_cluster(len(tree))
+    decided_in_best = in_best & (decided >= 0)
+    n_decided = Counter(leaf_cluster[decided_in_best].tolist())
+    trees = tree.tolist()
+    decisions = decided.tolist()
+    labels = hypotheses.cluster.tolist()
+    agrees = np.zeros(len(labels), dtype=bool)
+    for index, leaves in enumerate(hypotheses.leaves_by_hypothesis()):
+        held = leaves.tolist()
+        wanted = [best_decision.get(trees[leaf], -1) for leaf in held]
+        same_on_each = all(decisions[leaf] == want for leaf, want in zip(held, wanted, strict=True))
+        n_shared = sum(want >= 0 for want in wanted)
+        agrees[index] = same_on_each and n_shared == n_decided[labels[index]]
+    return agrees

@@ -36,11 +36,13 @@ from radar_forge.tracking.hypotheses import (
     GlobalHypotheses,
     TrackOrientedMHT,
     collapse,
+    extend,
 )
 from radar_forge.tracking.initiation import DebiasedSphericalInitiator, DirectStateInitiator
 from radar_forge.tracking.lifecycle import LifecyclePolicy
 from radar_forge.tracking.measurement import LinearMeasurement, RangeAzimuthElevationRangeRate
 from radar_forge.tracking.motion import ConstantVelocity
+from radar_forge.tracking.ranking import Ranking, ScanTerms
 from radar_forge.tracking.tracker import Scan, Tracker
 from radar_forge.trajectory import Arc
 
@@ -222,6 +224,27 @@ def test_duplicate_hypotheses_merge_and_each_cluster_keeps_its_k_best() -> None:
     summed = collapse(hypotheses, 2, "sum")
     # rtol 1e-12: one logaddexp.
     np.testing.assert_allclose(sorted(summed.log_weight), [3.0 + math.log(2.0), 5.0], rtol=1e-12)
+
+
+def test_extend_refuses_a_covered_leaf_that_no_hypothesis_holds() -> None:
+    """Leaf 1 is covered but in no hypothesis: its gate would join no cluster, so extend raises."""
+    hypotheses = GlobalHypotheses(
+        np.array([0], dtype=np.intp),
+        np.array([0], dtype=np.intp),
+        np.array([0.0]),
+        np.array([0], dtype=np.int64),
+    )
+    terms = ScanTerms(
+        np.array([True, True]),
+        np.zeros((2, 1)),
+        np.ones((2, 1), dtype=bool),
+        hit=np.zeros((2, 1)),
+        miss=np.zeros(2),
+        unassigned=np.zeros(1),
+        born=np.ones(1, dtype=bool),
+    )
+    with pytest.raises(ValueError, match="covered leaf"):
+        extend(hypotheses, terms, Ranking(1, non_assignment_cost=0.0))
 
 
 def test_tracks_csv_reports_each_scan_as_mht_saw_it_then(tmp_path: Path) -> None:

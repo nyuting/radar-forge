@@ -72,6 +72,7 @@ from radar_forge.tracking.lifecycle import (
 )
 from radar_forge.tracking.measurement import MeasurementModel, _MarginalModel
 from radar_forge.tracking.motion import MotionModel, check_covariances
+from radar_forge.tracking.ranking import _CARRIED
 
 __all__ = [
     "Coverage",
@@ -646,7 +647,7 @@ class Tracker:
             born=born,
             linking=None if self.assignment == "joint" else is_confirmed(bank.status),
         )
-        kept, new = step.measurement == -2, step.parent < 0
+        kept, new = step.measurement == _CARRIED, step.parent < 0
         grown = ~kept & ~new
         rows, taken = (np.cumsum(seen) - 1)[step.parent[grown]], step.measurement[grown]
         innovation, modes = innovations[0]

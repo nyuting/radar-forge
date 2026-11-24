@@ -38,6 +38,7 @@ One line per module. **Tracker** code estimates; **scoring** compares tracks wit
 | `tracking/lifecycle.py` | tracker | `LifecyclePolicy`, the M-of-N rule this page uses, with deletion and re-acquisition; `ExistencePolicy`, confirmation by existence probability (JIPDA). |
 | `tracking/imm.py` | tracker | The interacting multiple model: each track's estimate under every mode, mixed, predicted and corrected. |
 | `tracking/hypotheses.py` | tracker | Track-oriented MHT: each target a tree of association histories, scored, ranked by Murty's method and pruned N scans back. |
+| `tracking/ranking.py` | tracker | `ScanTerms` and `Ranking`, what MHT and PMBM hand `extend`: one scan's gates and log-weight terms, and how Murty's method ranks each group of clusters. |
 | `tracking/pmbm.py` | tracker | `PmbmTracker`, the Poisson multi-Bernoulli mixture tracker. |
 | `tracking/clutter_map.py` | tracker | `ClutterMap`, the clutter density per (m rad) learnt from the plots no confirmed track took. |
 | `tracking/tracker.py` | tracker | `Scan`, every measurement one sensor made at one time with its R, checked and frozen; `Tracker`, which runs one scan at a time; `Coverage`, which tracks a scan could see. |

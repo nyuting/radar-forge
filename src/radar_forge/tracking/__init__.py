@@ -4,7 +4,8 @@
 ``filters`` the bank and the one Gaussian filter (KF, EKF, UKF) over it; ``imm`` the
 interacting multiple model; ``association`` gating, assignment, JPDA and Murty's k best;
 ``initiation`` the initiators; ``lifecycle`` M-of-N and existence; ``tracker`` the scan loop;
-``hypotheses`` track-oriented MHT; ``pmbm`` the PMBM tracker; ``metrics`` NEES, RMSE and GOSPA;
+``hypotheses`` track-oriented MHT; ``ranking`` the scan terms and Murty ranking MHT and PMBM
+share; ``pmbm`` the PMBM tracker; ``metrics`` NEES, RMSE and GOSPA;
 ``clutter_map`` the clutter density learnt from plots. A scenario's tracker is built from
 its ``[tracking]`` table outside the package, by :mod:`radar_forge.scan_tracker`; the scene
 and its plots are simulated by :mod:`radar_forge.trajectory` and
@@ -23,6 +24,7 @@ from radar_forge.tracking import (
     metrics,
     motion,
     pmbm,
+    ranking,
     tracker,
 )
 from radar_forge.tracking.tracker import Scan, Tracker
@@ -41,5 +43,6 @@ __all__ = [
     "metrics",
     "motion",
     "pmbm",
+    "ranking",
     "tracker",
 ]

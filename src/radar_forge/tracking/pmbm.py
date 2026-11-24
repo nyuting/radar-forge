@@ -47,12 +47,10 @@ from radar_forge.tracking.hypotheses import GlobalHypotheses, collapse, extend, 
 from radar_forge.tracking.initiation import Initiator
 from radar_forge.tracking.measurement import MeasurementModel
 from radar_forge.tracking.motion import MotionModel
+from radar_forge.tracking.ranking import _CARRIED, Ranking, ScanTerms
 from radar_forge.tracking.tracker import Coverage, Scan
 
 __all__ = ["PmbmTracker"]
-
-# A new hypothesis's measurement code (hypotheses.Extension): -1 a miss, -2 not covered.
-_MISS, _CARRIED = -1, -2
 
 
 def _normalised(hypotheses: GlobalHypotheses) -> GlobalHypotheses:
@@ -191,21 +189,20 @@ class PmbmTracker:
         hit = np.log(existence * p_d)[:, None] + innovation.log_likelihood
         miss = np.log1p(-existence * p_d * p_g)
         cost = np.where(in_gate, -hit + unassigned[None, :] + miss[:, None], np.inf)
-        step = extend(
-            self.hypotheses,
+        terms = ScanTerms(
             seen,
             cost,
             in_gate,
-            non_assignment_cost=0.0,
             hit=hit,
             miss=miss,
             unassigned=unassigned,
             born=opened >= self.prune_existence,
-            k_best=self.k_best,
-            per_parent="weighted",
             linking=None if self.assignment == "joint" else existence >= 0.5,
-            min_share=self.prune_weight,
         )
+        ranking = Ranking(
+            self.k_best, non_assignment_cost=0.0, per_prior="weighted", min_share=self.prune_weight
+        )
+        step = extend(self.hypotheses, terms, ranking)
         parent, code = step.parent, step.measurement
         # Index -1, a new track's parent, reads an appended last entry.
         row = np.append(np.cumsum(seen) - 1, -1)
