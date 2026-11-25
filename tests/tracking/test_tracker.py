@@ -18,13 +18,8 @@ from radar_forge.tracking.association import (
     GlobalNearestNeighbour,
     JointProbabilisticDataAssociation,
 )
-from radar_forge.tracking.filters import (
-    Linearisation,
-    TaylorLinearisation,
-    TrackBank,
-    TrackStatus,
-    UnscentedTransform,
-)
+from radar_forge.tracking.bank import TrackBank, TrackStatus
+from radar_forge.tracking.filters import Linearisation, TaylorLinearisation, UnscentedTransform
 from radar_forge.tracking.imm import InteractingMultipleModel
 from radar_forge.tracking.initiation import (
     DebiasedSphericalInitiator,
@@ -33,9 +28,9 @@ from radar_forge.tracking.initiation import (
 )
 from radar_forge.tracking.lifecycle import ExistencePolicy, LifecyclePolicy
 from radar_forge.tracking.measurement import (
-    BistaticRangeAndRangeRate,
-    LinearMeasurement,
-    RangeAzimuthElevationRangeRate,
+    BistaticMeasurement,
+    DirectStateMeasurement,
+    SphericalMeasurement,
     marginal,
 )
 from radar_forge.tracking.motion import ConstantVelocity
@@ -55,7 +50,7 @@ def _one_axis(
     motion = ConstantVelocity(
         "x", sigma_acceleration_mps2=sigma_acceleration_mps2, acceleration_correlation_time_s=0.5
     )
-    model = LinearMeasurement(motion.state_layout, ("x_m",))
+    model = DirectStateMeasurement(motion.state_layout, ("x_m",))
     initiator = DirectStateInitiator([0.0, 0.0], np.diag([1.0, 100.0**2]))
     return Tracker(
         {"x": model},
@@ -277,7 +272,7 @@ def test_a_policy_that_could_not_work_is_rejected(settings: dict[str, Any]) -> N
 # likelihood ratio and the re-acquisition reset. q = 1 m²/s³, so a settled track's rate gate
 # is about a metre per second wide and a detection 40 m/s out, a wrong fold, fails it.
 RADIAL = ConstantVelocity.bistatic_range(1.0, acceleration_correlation_time_s=0.5)
-BOTH = LinearMeasurement(RADIAL.state_layout, ("bistatic_range_m", "bistatic_range_rate_mps"))
+BOTH = DirectStateMeasurement(RADIAL.state_layout, ("bistatic_range_m", "bistatic_range_rate_mps"))
 MODELS = {"both": BOTH, "range": marginal(BOTH, ("bistatic_range_m",))}
 DENSITIES = {"both": 1e-6, "range": 1e-4}
 
@@ -364,7 +359,7 @@ def test_the_selector_may_offer_only_the_scans_model_or_a_marginal_of_it() -> No
         return [("other", np.ones(bank.n_tracks, bool))]
 
     tracker = Tracker(
-        {**MODELS, "other": LinearMeasurement(RADIAL.state_layout, ("bistatic_range_m",))},
+        {**MODELS, "other": DirectStateMeasurement(RADIAL.state_layout, ("bistatic_range_m",))},
         RADIAL,
         TaylorLinearisation(),
         0.997,
@@ -426,7 +421,7 @@ def test_the_constructor_rejects_settings_that_do_not_fit(settings: dict[str, An
 def test_a_model_or_prior_in_another_layout_is_rejected() -> None:
     with pytest.raises(ValueError, match=r"layout|coordinates"):
         Tracker(
-            {"x": LinearMeasurement(ConstantVelocity("x").state_layout, ("x_m",))},
+            {"x": DirectStateMeasurement(ConstantVelocity("x").state_layout, ("x_m",))},
             RADIAL,
             TaylorLinearisation(),
             0.997,
@@ -449,7 +444,7 @@ def test_a_bistatic_tracker_tracks_a_seeded_target_and_starts_none(
 ) -> None:
     """One bistatic measurement cannot fix a position, so tracks come from a cue."""
     motion = ConstantVelocity("xy", sigma_acceleration_mps2=0.5)
-    model = BistaticRangeAndRangeRate(
+    model = BistaticMeasurement(
         motion.state_layout, np.zeros(3), [20_000.0, 0.0, 0.0], {"z_m": 3000.0, "zdot_mps": 0.0}
     )
     tracker = Tracker(
@@ -481,7 +476,7 @@ def test_every_linearisation_tracks_a_target_from_spherical_measurements(
 ) -> None:
     """The debiased start, then spherical updates: one confirmed track, on the target."""
     motion = ConstantVelocity()
-    model = RangeAzimuthElevationRangeRate(motion.state_layout, np.zeros(3))
+    model = SphericalMeasurement(motion.state_layout, np.zeros(3))
     prior = DebiasedSphericalInitiator(np.zeros(6), np.diag([1e8, 200.0**2] * 3))
     tracker = Tracker(
         {"radar": model}, motion, linearisation, 0.997, GlobalNearestNeighbour(), prior
@@ -546,7 +541,7 @@ PRIOR_COVARIANCE = np.diag([1e8, 100.0, 1e8, 100.0, 1e6, 100.0])
 
 
 def test_a_direct_start_copies_the_measured_coordinates_and_keeps_the_rest() -> None:
-    model = LinearMeasurement(LAYOUT, ("y_m", "x_m"))
+    model = DirectStateMeasurement(LAYOUT, ("y_m", "x_m"))
     initiator = DirectStateInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
     noise = np.array([[[4.0, 1.0], [1.0, 9.0]], [[1.0, 0.0], [0.0, 1.0]]])
     mean, covariance = initiator.initiate(np.array([[20.0, 10.0], [7.0, 8.0]]), noise, model)  # type: ignore[misc]
@@ -557,7 +552,7 @@ def test_a_direct_start_copies_the_measured_coordinates_and_keeps_the_rest() -> 
 
 def test_seed_names_copy_only_the_named_coordinates() -> None:
     """A track whose folded rate cannot be trusted starts from its range alone."""
-    model = LinearMeasurement(LAYOUT, ("x_m", "xdot_mps"))
+    model = DirectStateMeasurement(LAYOUT, ("x_m", "xdot_mps"))
     initiator = DirectStateInitiator(PRIOR_MEAN, PRIOR_COVARIANCE, seed_names=("x_m",))
     mean, covariance = initiator.initiate(np.array([[50.0, -9.0]]), np.eye(2)[None], model)  # type: ignore[misc]
     assert mean[0, 0] == 50.0 and mean[0, 1] == 1.0 and covariance[0, 1, 1] == 100.0
@@ -568,11 +563,13 @@ def test_a_prior_that_ties_measured_to_unmeasured_coordinates_is_refused() -> No
     covariance[0, 1] = covariance[1, 0] = 5.0
     initiator = DirectStateInitiator(PRIOR_MEAN, covariance)
     with pytest.raises(ValueError, match="ties"):
-        initiator.initiate(np.zeros((1, 1)), np.eye(1)[None], LinearMeasurement(LAYOUT, ("x_m",)))
+        initiator.initiate(
+            np.zeros((1, 1)), np.eye(1)[None], DirectStateMeasurement(LAYOUT, ("x_m",))
+        )
 
 
 def test_a_nonlinear_model_starts_no_direct_track() -> None:
-    model = BistaticRangeAndRangeRate(LAYOUT, np.zeros(3), np.ones(3))
+    model = BistaticMeasurement(LAYOUT, np.zeros(3), np.ones(3))
     initiator = DirectStateInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
     assert initiator.initiate(np.zeros((1, 2)), np.eye(2)[None], model) is None
 
@@ -652,7 +649,7 @@ def test_an_impossible_spherical_measurement_is_refused(arguments: tuple[float, 
 
 def test_a_spherical_start_places_the_track_from_the_site_and_keeps_its_velocity() -> None:
     site_m = np.array([100.0, -200.0, 30.0])
-    model = RangeAzimuthElevationRangeRate(LAYOUT, site_m)
+    model = SphericalMeasurement(LAYOUT, site_m)
     initiator = DebiasedSphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
     z = np.array([[1000.0, np.pi / 2, 0.0, -5.0]])
     mean, _ = initiator.initiate(z, np.diag([25.0, 1e-8, 1e-8, 1.0])[None], model)  # type: ignore[misc]
@@ -662,7 +659,7 @@ def test_a_spherical_start_places_the_track_from_the_site_and_keeps_its_velocity
 
 
 def test_without_elevation_the_height_keeps_the_prior() -> None:
-    model = RangeAzimuthElevationRangeRate(LAYOUT, np.zeros(3), ("range_m", "azimuth_rad"))
+    model = SphericalMeasurement(LAYOUT, np.zeros(3), ("range_m", "azimuth_rad"))
     initiator = DebiasedSphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
     mean, covariance = initiator.initiate(
         np.array([[1000.0, 0.0]]), np.diag([25.0, 1e-6])[None], model
@@ -672,16 +669,18 @@ def test_without_elevation_the_height_keeps_the_prior() -> None:
 
 def test_a_spherical_model_without_azimuth_or_another_model_starts_no_track() -> None:
     initiator = DebiasedSphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
-    range_only = RangeAzimuthElevationRangeRate(LAYOUT, np.zeros(3), ("range_m",))
+    range_only = SphericalMeasurement(LAYOUT, np.zeros(3), ("range_m",))
     assert initiator.initiate(np.ones((1, 1)), np.eye(1)[None], range_only) is None
     assert (
-        initiator.initiate(np.ones((1, 1)), np.eye(1)[None], LinearMeasurement(LAYOUT, ("x_m",)))
+        initiator.initiate(
+            np.ones((1, 1)), np.eye(1)[None], DirectStateMeasurement(LAYOUT, ("x_m",))
+        )
         is None
     )
 
 
 def test_coupled_range_and_angle_errors_are_refused() -> None:
-    model = RangeAzimuthElevationRangeRate(LAYOUT, np.zeros(3), ("range_m", "azimuth_rad"))
+    model = SphericalMeasurement(LAYOUT, np.zeros(3), ("range_m", "azimuth_rad"))
     initiator = DebiasedSphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
     with pytest.raises(ValueError, match="independent"):
         initiator.initiate(
@@ -706,7 +705,7 @@ def _left_half(bank: TrackBank, scan: Scan) -> NDArray[np.bool_]:
 
 def test_a_track_the_scan_cannot_see_keeps_its_row_time_and_counts() -> None:
     """A track outside the coverage is neither predicted nor counted; a covered one is."""
-    tracker = _one_axis(LifecyclePolicy(1, 1), coverage=_left_half)
+    tracker = _one_axis(LifecyclePolicy(1, 1), detectable_tracks=_left_half)
     tracker.process(_scan(0.0, [-500.0, 500.0]))
     before = tracker.bank
     after = tracker.process(_scan(1.0, [-480.0]))
@@ -720,7 +719,7 @@ def test_an_existence_policy_confirms_a_steady_target_and_deletes_a_one_off() ->
     """JIPDA: a target seen every scan climbs past 0.95; a plot seen once falls under 0.05."""
     motion = ConstantVelocity("x", sigma_acceleration_mps2=1.0, acceleration_correlation_time_s=0.5)
     tracker = Tracker(
-        {"x": LinearMeasurement(motion.state_layout, ("x_m",))},
+        {"x": DirectStateMeasurement(motion.state_layout, ("x_m",))},
         motion,
         TaylorLinearisation(),
         0.99,
@@ -778,7 +777,7 @@ def _one_axis_jpda(policy: LifecyclePolicy, existence: ExistencePolicy | None = 
     """The one-axis tracker of _one_axis with JPDA, gate 0.99, Pd 0.9."""
     motion = ConstantVelocity("x", sigma_acceleration_mps2=1.0, acceleration_correlation_time_s=0.5)
     return Tracker(
-        {"x": LinearMeasurement(motion.state_layout, ("x_m",))},
+        {"x": DirectStateMeasurement(motion.state_layout, ("x_m",))},
         motion,
         TaylorLinearisation(),
         0.99,
@@ -801,7 +800,7 @@ def test_a_reacquisition_reset_reaches_every_imm_mode() -> None:
     )
     prior = np.diag([1.0, 100.0**2])
     tracker = Tracker(
-        {"x": LinearMeasurement(imm.state_layout, ("x_m",))},
+        {"x": DirectStateMeasurement(imm.state_layout, ("x_m",))},
         imm,
         TaylorLinearisation(),
         0.997,

@@ -21,7 +21,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from radar_forge.tracking.filters import TrackStatus
+from radar_forge.tracking.bank import TrackStatus
 
 __all__ = ["ExistencePolicy", "LifecyclePolicy", "by_existence", "m_of_n"]
 

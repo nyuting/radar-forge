@@ -22,14 +22,15 @@ from radar_forge.plot_simulator import (
     ClutterComponent,
     detect,
     measure,
-    plot_scans,
     poisson_clutter_plots,
     resolve,
+    simulate_scans,
 )
-from radar_forge.scan_tracker import ScanTracker
 from radar_forge.scenario import Scenario, load_scenario
+from radar_forge.scenario_tracker import ScenarioTracker
 from radar_forge.tracking.association import GlobalNearestNeighbour
-from radar_forge.tracking.filters import TaylorLinearisation, TrackStatus
+from radar_forge.tracking.bank import TrackStatus
+from radar_forge.tracking.filters import TaylorLinearisation
 from radar_forge.tracking.hypotheses import (
     CONFIRM_SCORE,
     DELETE_DROP,
@@ -40,11 +41,11 @@ from radar_forge.tracking.hypotheses import (
 )
 from radar_forge.tracking.initiation import DebiasedSphericalInitiator, DirectStateInitiator
 from radar_forge.tracking.lifecycle import LifecyclePolicy
-from radar_forge.tracking.measurement import LinearMeasurement, RangeAzimuthElevationRangeRate
+from radar_forge.tracking.measurement import DirectStateMeasurement, SphericalMeasurement
 from radar_forge.tracking.motion import ConstantVelocity
 from radar_forge.tracking.ranking import Ranking, ScanTerms
 from radar_forge.tracking.tracker import Scan, Tracker
-from radar_forge.trajectory import Arc
+from radar_forge.trajectory import Trajectory
 
 REPO = Path(__file__).resolve().parents[2]
 P_D, P_G = 0.9, 0.99
@@ -55,7 +56,7 @@ def _one_axis_mht(**settings: object) -> Tracker:
     """MHT on position along x, R = 1 m², q = 1 m²/s³, clutter density 0.01 per metre."""
     motion = ConstantVelocity("x", sigma_acceleration_mps2=1.0, acceleration_correlation_time_s=0.5)
     return Tracker(
-        {"x": LinearMeasurement(motion.state_layout, ("x_m",))},
+        {"x": DirectStateMeasurement(motion.state_layout, ("x_m",))},
         motion,
         TaylorLinearisation(),
         P_G,
@@ -126,9 +127,9 @@ def test_k_best_one_n_scan_depth_one_is_gnn_with_the_finite_non_assignment_cost(
         ((3909.3, -21047.5), 285.0),
         ((182.3, -27502.8), 315.0),
     ]
-    arcs = [Arc(0.0, xy, math.radians(h), 72.0) for xy, h in targets]
+    trajectories = [Trajectory(0.0, xy, math.radians(h), 72.0) for xy, h in targets]
     motion = ConstantVelocity("xy", sigma_acceleration_mps2=0.5)
-    model = RangeAzimuthElevationRangeRate(
+    model = SphericalMeasurement(
         motion.state_layout, np.zeros(3), ("range_m", "azimuth_rad"), fixed={"z_m": 0.0}
     )
     trackers = [
@@ -151,7 +152,7 @@ def test_k_best_one_n_scan_depth_one_is_gnn_with_the_finite_non_assignment_cost(
         )
     ]
     start_s = 160.0
-    states = [arc.state(start_s) for arc in arcs]
+    states = [trajectory.state(start_s) for trajectory in trajectories]
     mean = np.array([[p[0], v[0], p[1], v[1]] for p, v in states])
     for tracker in trackers:
         tracker.seed(mean, np.zeros((4, 4, 4)) + np.diag([50.0**2, 5.0**2] * 2), start_s)
@@ -161,7 +162,7 @@ def test_k_best_one_n_scan_depth_one_is_gnn_with_the_finite_non_assignment_cost(
         for pair in (0, 1):
             time_s = start_s + 4.8 * scan + 0.8 * pair
             ranges, azimuths = east_north_to_range_azimuth_rad(
-                np.array([arcs[2 * pair + k].state(time_s)[0] for k in (0, 1)])
+                np.array([trajectories[2 * pair + k].state(time_s)[0] for k in (0, 1)])
             )
             group = resolve(
                 ranges, azimuths, alpha_range_m=115.75, alpha_azimuth_rad=math.radians(1.4), rng=rng
@@ -259,9 +260,9 @@ def test_tracks_csv_reports_each_scan_as_mht_saw_it_then(tmp_path: Path) -> None
         scenario.tracking, association="mht", existence=False, trackers=()
     )
     scenario = dataclasses.replace(scenario, tracking=tracking, verify={})
-    live = ScanTracker(scenario)
+    live = ScenarioTracker(scenario)
     seen = []
-    for plot_scan in plot_scans(scenario, n_scans=2):
+    for plot_scan in simulate_scans(scenario, n_scans=2):
         live.process(plot_scan)
         seen.append(live.bank)
     verify.run(scenario, ["multitarget"], n_scans=2, out_dir=tmp_path, render=False)
@@ -294,7 +295,7 @@ def _crossing(seed: int) -> Scenario:
     disc = tuple(c for c in v2.clutter_plots.components if c.centre_enu_m == (-20000.0, -0.0))
     return dataclasses.replace(
         v2,
-        arcs=tuple(t for t in v2.arcs if t.name in ("X5a", "X5b")),
+        trajectories=tuple(t for t in v2.trajectories if t.name in ("X5a", "X5b")),
         clutter_plots=dataclasses.replace(v2.clutter_plots, components=disc),
         tracking=tracking,
         start_time_s=150.0,

@@ -18,10 +18,10 @@ from scipy.stats import chi2
 
 from radar_forge.coordinates import east_north_to_range_azimuth_rad
 from radar_forge.scenario import load_scenario
+from radar_forge.tracking.bank import TrackBank
 from radar_forge.tracking.filters import (
     Linearisation,
     TaylorLinearisation,
-    TrackBank,
     UnscentedTransform,
     innovate,
     predict,
@@ -34,10 +34,10 @@ from radar_forge.tracking.imm import (
     imm_predict,
     imm_update,
 )
-from radar_forge.tracking.measurement import RangeAzimuthElevationRangeRate
+from radar_forge.tracking.measurement import SphericalMeasurement
 from radar_forge.tracking.metrics import nees
 from radar_forge.tracking.motion import ConstantTurn, ConstantVelocity, MotionModel
-from radar_forge.trajectory import Arc
+from radar_forge.trajectory import Trajectory
 
 SEED = 20261106
 # The latency, as measured: 90 % of trials reach the turn mode within five scans of the onset
@@ -135,7 +135,7 @@ def test_a_one_mode_imm_is_its_filter_over_fifty_scans(case: str) -> None:
     motion, linearisation = CASES[case]
     imm = InteractingMultipleModel((motion,), (120.0,))
     layout = motion.state_layout
-    model = RangeAzimuthElevationRangeRate(
+    model = SphericalMeasurement(
         layout, np.zeros(3), ("range_m", "azimuth_rad"), fixed={"z_m": 0.0}
     )
     rng = np.random.default_rng(SEED)
@@ -176,7 +176,7 @@ def test_a_hard_update_moves_mode_probability_by_the_mode_likelihoods() -> None:
     imm = _three_modes()
     linearisation = TaylorLinearisation()
     bank = imm_predict(_bank(imm, 1, np.random.default_rng(SEED)), imm, linearisation, 4.8)
-    model = RangeAzimuthElevationRangeRate(
+    model = SphericalMeasurement(
         imm.state_layout, np.zeros(3), ("range_m", "azimuth_rad"), fixed={"z_m": 0.0}
     )
     noise = np.diag([33.4**2, np.radians(0.15) ** 2])
@@ -195,10 +195,10 @@ N_TRIALS = 200
 TURNS_S = ((166.6667, 30.0), (224.4444, 30.0))
 
 
-def _a4() -> tuple[Arc, float]:
+def _a4() -> tuple[Trajectory, float]:
     """A4 of the V1 config, and the start of its downwind leg's last 60 s."""
     config = Path(__file__).resolve().parents[2] / "config" / "scenario_011_manoeuvre.toml"
-    return next(t.arc for t in load_scenario(config).arcs if t.name == "A4"), 100.0
+    return next(t.trajectory for t in load_scenario(config).trajectories if t.name == "A4"), 100.0
 
 
 def _run_v1(
@@ -211,15 +211,15 @@ def _run_v1(
     notch) and the measurement noise. No clutter: the scene's n_gate 0.01 seldom reaches a
     gate, and these tests are about the motion models.
     """
-    arc, start_s = _a4()
+    trajectory, start_s = _a4()
     rng = np.random.default_rng(seed)
     imm = motion if isinstance(motion, InteractingMultipleModel) else None
     layout = motion.state_layout
-    model = RangeAzimuthElevationRangeRate(
+    model = SphericalMeasurement(
         layout, np.zeros(3), ("range_m", "azimuth_rad"), fixed={"z_m": 0.0}
     )
     noise = np.diag([33.414**2, np.radians(0.15) ** 2])
-    position, velocity = arc.state(start_s)
+    position, velocity = trajectory.state(start_s)
     mean = np.zeros((N_TRIALS, layout.dimension))
     mean[:, [0, 2]] = position + rng.normal(0.0, 50.0, (N_TRIALS, 2))
     mean[:, [1, 3]] = velocity + rng.normal(0.0, 5.0, (N_TRIALS, 2))
@@ -246,9 +246,11 @@ def _run_v1(
         for _ in range(3):
             time_s = (
                 scan_index * period_s
-                + east_north_to_range_azimuth_rad(arc.state(time_s)[0])[1] / (2 * np.pi) * period_s
+                + east_north_to_range_azimuth_rad(trajectory.state(time_s)[0])[1]
+                / (2 * np.pi)
+                * period_s
             )
-        truth_m, truth_mps = arc.state(time_s)
+        truth_m, truth_mps = trajectory.state(time_s)
         bank = (
             predict(bank, motion, linearisation, time_s)
             if imm is None
@@ -348,7 +350,7 @@ def test_an_update_with_no_measurement_leaves_every_mode_as_predicted() -> None:
     imm = _three_modes()
     linearisation = TaylorLinearisation()
     bank = imm_predict(_bank(imm, 2, np.random.default_rng(SEED)), imm, linearisation, 4.8)
-    model = RangeAzimuthElevationRangeRate(
+    model = SphericalMeasurement(
         imm.state_layout, np.zeros(3), ("range_m", "azimuth_rad"), fixed={"z_m": 0.0}
     )
     noise = np.diag([33.4**2, np.radians(0.15) ** 2])

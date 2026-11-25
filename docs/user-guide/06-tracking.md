@@ -5,7 +5,7 @@ running estimate of one target: its state (for example its range and range rate)
 uncertain that estimate is, and whether the tracker trusts it yet. Every track is one row of a
 `TrackBank`, and each step of the filter runs over every row at once. It is the last stage of
 [the chain](README.md#the-chain): it takes the plots from [page 5](05-detection.md), and
-`scan_tracker.ScanTracker` builds it from a scenario's `[tracking]` table. This page says what is
+`scenario_tracker.ScenarioTracker` builds it from a scenario's `[tracking]` table. This page says what is
 in the package, the equations it runs, the order a scan runs in, how to try it, and what it
 can't do yet.
 
@@ -31,8 +31,9 @@ One line per module. **Tracker** code estimates; **scoring** compares tracks wit
 | Module | Kind | What it is for |
 | :-- | :-- | :-- |
 | `tracking/motion.py` | tracker | The state's named coordinates, `CoordinateLayout`, which wraps a periodic one, and the motion models, F and Q: `ConstantVelocity` (on ENU axes, or on `[bistatic_range_m, bistatic_range_rate_mps]` built by `ConstantVelocity.bistatic_range`), `ConstantAcceleration`, `ConstantTurn` (the coordinated turn); `check_covariances`, the one boundary check. |
-| `tracking/measurement.py` | tracker | The measurement models, h and H: `LinearMeasurement` (state coordinates reported directly, optionally folded at a period), `RangeAzimuthElevationRangeRate` (a monostatic radar's spherical measurement of an ENU state), `BistaticRangeAndRangeRate` ($R_T + R_R$ and its rate) and `marginal` (some of a model's components, such as range alone). |
-| `tracking/filters.py` | tracker | `TrackBank`, every track a row of one immutable struct of arrays, with `TrackStatus` and the read-only `TrackSnapshot`; the one Gaussian filter, `predict`, `innovate`, `update` and `update_weighted`, through `TaylorLinearisation` (the KF on a linear model, the EKF otherwise) or `UnscentedTransform` (the UKF). |
+| `tracking/measurement.py` | tracker | The measurement models, h and H: `DirectStateMeasurement` (state coordinates reported directly, optionally folded at a period), `SphericalMeasurement` (a monostatic radar's spherical measurement of an ENU state), `BistaticMeasurement` ($R_T + R_R$ and its rate) and `marginal` (some of a model's components, such as range alone). |
+| `tracking/bank.py` | tracker | `TrackBank`, every track a row of one immutable struct of arrays, with `TrackStatus`, `is_confirmed` and the read-only `TrackSnapshot`. |
+| `tracking/filters.py` | tracker | The one Gaussian filter over a bank, `predict`, `innovate`, `update` and `update_weighted`, through `TaylorLinearisation` (the KF on a linear model, the EKF otherwise) or `UnscentedTransform` (the UKF). |
 | `tracking/initiation.py` | tracker | A new track's prior from one measurement: `DirectStateInitiator`, `DebiasedSphericalInitiator`. |
 | `tracking/association.py` | tracker | The gate and the cost (`chi_square_gate_threshold`, `gate`, `association_cost`); GNN and greedy assignment; PDA, JPDA and its coalescence fixes; Murty's k best. |
 | `tracking/lifecycle.py` | tracker | `LifecyclePolicy`, the M-of-N rule this page uses, with deletion and re-acquisition; `ExistencePolicy`, confirmation by existence probability (JIPDA). |
@@ -41,11 +42,11 @@ One line per module. **Tracker** code estimates; **scoring** compares tracks wit
 | `tracking/ranking.py` | tracker | `ScanTerms` and `Ranking`, what MHT and PMBM hand `extend`: one scan's gates and log-weight terms, and how Murty's method ranks each group of clusters. |
 | `tracking/pmbm.py` | tracker | `PmbmTracker`, the Poisson multi-Bernoulli mixture tracker. |
 | `tracking/clutter_map.py` | tracker | `ClutterMap`, the clutter density per (m rad) learnt from the plots no confirmed track took. |
-| `tracking/tracker.py` | tracker | `Scan`, every measurement one sensor made at one time with its R, checked and frozen; `Tracker`, which runs one scan at a time; `Coverage`, which tracks a scan could see. |
+| `tracking/tracker.py` | tracker | `Scan`, every measurement one sensor made at one time with its R, checked and frozen; `Tracker`, which runs one scan at a time; `DetectableTracks`, which tracks a scan could see. |
 | `tracking/metrics.py` | scoring | `nees`, `consistency_interval` and `rmse` for one target; `gospa` and `trajectory_gospa` for a many-target scene. |
-| `scan_tracker.py` | tracker | `ScanTracker`: a scenario's `[tracking]` table built into one tracker, and the policy that feeds it each scan ([below](#the-scenarios-tracker)). |
-| `trajectory.py` | simulation | `Arc` and `Leg`: the closed-form true trajectories of scenario 011's targets. |
-| `plot_simulator.py` | simulation | `plot_scans`: the plots a rotating surveillance radar makes of those trajectories, scan by scan (merged echoes, missed detections, false plots), each carrying the clutter density at it. |
+| `scenario_tracker.py` | tracker | `ScenarioTracker`: a scenario's `[tracking]` table built into one tracker, and the policy that feeds it each scan ([below](#the-scenarios-tracker)). |
+| `trajectory.py` | simulation | `Trajectory` and `Leg`: the closed-form true trajectories of scenario 011's targets. |
+| `plot_simulator.py` | simulation | `simulate_scans`: the plots a rotating surveillance radar makes of those trajectories, scan by scan (merged echoes, missed detections, false plots), each carrying the clutter density at it. |
 | `verify/chain.py` | scoring | The stepper's `track` stage (one target, from IQ): scores the tracks against the truth and checks the scores against `[verify]`. |
 | `verify/multitarget.py` | scoring | The `multitarget` stage (many targets, from plots): the same scoring and check (011's IQ check: detection statistics only). |
 
@@ -70,7 +71,7 @@ alone and infers the rate.
 | Process-noise intensity | $q$ | $q = 2\sigma_a^2\tau$ (`white_noise = "continuous"`) | `ConstantVelocity.bistatic_range(sigma_acceleration_mps2, ...)` | 128 m²/s³ |
 | Process noise over a step | $Q(T)$ | $q$ times the matrix below | `.process_noise` | [[42.667, 64], [64, 128]] m², m²/s, m²/s² |
 | Predict | $\mathbf{x}^-$, $P^-$ | $\mathbf{x}^- = F\mathbf{x}$, $P^- = FPF^\mathsf{T} + Q$ | `predict` | — |
-| Measurement noise | $R_z$ | one bin over $\sqrt{12}$, on the diagonal | `ScanTracker.noise_covariance` | 43.27 m (0.0345 m/s when the rate is measured) |
+| Measurement noise | $R_z$ | one bin over $\sqrt{12}$, on the diagonal | `ScenarioTracker.noise_covariance` | 43.27 m (0.0345 m/s when the rate is measured) |
 | Innovation | $\boldsymbol{\nu}$ | $\boldsymbol{\nu} = \mathbf{z} - h(\mathbf{x}^-)$ | `innovate`, `Innovation.innovation` | — |
 | Innovation covariance | $S$ | $S = HP^-H^\mathsf{T} + R_z$ | `Innovation.innovation_covariance` | — |
 | Normalised innovation squared (NIS) | $d^2$ | $d^2 = \boldsymbol{\nu}^\mathsf{T} S^{-1} \boldsymbol{\nu}$ | `Innovation.nis` | — |
@@ -168,7 +169,7 @@ hit, miss, hit, miss, hit confirms on scan 5, and hit, miss, miss, miss deletes 
 
 ### The scenario's tracker
 
-`scan_tracker.ScanTracker(scenario)` builds a `Tracker` from `[tracking]` (`linearisation`,
+`scenario_tracker.ScenarioTracker(scenario)` builds a `Tracker` from `[tracking]` (`linearisation`,
 `white_noise`, `initiator`, `cost`, `assignment`, `association`, the lifecycle counts) and
 feeds it each scan ([below](#how-a-scan-reaches-the-tracker)). For an IQ scenario such as 003
 the motion model is `ConstantVelocity.bistatic_range`. Range is measured modulo the map's
@@ -189,7 +190,7 @@ a wrong fold agrees with the prediction that chose it, never with the range.
 
 ### How a scan reaches the tracker
 
-`ScanTracker.process` takes one scan and returns one `(bank, association)` pair for each batch
+`ScenarioTracker.process` takes one scan and returns one `(bank, association)` pair for each batch
 it ran, in order; `association` holds a weighting associator's clusters, and is None for GNN,
 MHT and PMBM. What a batch is depends on how the radar looks at the scene:
 
@@ -200,10 +201,10 @@ MHT and PMBM. What a batch is depends on how the radar looks at the scene:
 - **Rotating**, a plot-level scenario with a `[sensor]` (scenario 011): the beam crosses each
   azimuth at its own time, so `process(plot_scan)` cuts the `PlotScan` into `n_sectors`
   batches by azimuth, each a `Scan` at its sector's centre time, each sector's tracks the next
-  one's prior. The `Tracker`'s `coverage`, here `ScanTracker`'s sector test, hands a batch only
+  one's prior. The `Tracker`'s `detectable_tracks`, here `ScenarioTracker`'s sector test, hands a batch only
   the tracks whose azimuth, extrapolated to its time, lies in its sector: a track outside is
   neither predicted, gated nor charged a miss, and waits at its own time for the sector that
-  sees it (`tracking.tracker.Coverage`). The state is ENU position and velocity on the ground
+  sees it (`tracking.tracker.DetectableTracks`). The state is ENU position and velocity on the ground
   plane, z is (horizontal range, azimuth), and each plot carries the clutter density at it:
   the scene's (`clutter_density_source = "oracle"`) or a `ClutterMap`'s (`"map"`).
   `n_sectors = 1` makes a rotating scan one batch, as `scenario_011_cst_sweep.toml` does.
@@ -213,7 +214,7 @@ MATLAB delivers a rotating radar's scan the same way, a field of view at a time,
 
 ### Choosing the associator and the motion model
 
-`[tracking]` chooses both, for either kind of scenario. `ScanTracker` refuses when built what it
+`[tracking]` chooses both, for either kind of scenario. `ScenarioTracker` refuses when built what it
 cannot run (JPDA or MHT beside a range-only fallback; PMBM or `seed_truth` on an IQ scenario),
 rather than on the first scan; an IQ scenario's `track` stage does not read `motion` or
 `trackers`:
@@ -224,13 +225,13 @@ rather than on the first scan; an IQ scenario's `track` stage does not read `mot
 | JPDA, JPDA*, set JPDA | `association = "jpda"`, `coalescence = "none"`, `"jpda_star"` or `"set"`, and `detection_probability` | with one measurement model a scan | yes |
 | JIPDA | as JPDA, with `existence = true` and `survival_probability` | as JPDA | yes |
 | MHT | `association = "mht"`, `detection_probability`, `k_best`, `n_scan_depth`, `confirm_score`, `delete_drop` | as JPDA | yes |
-| PMBM | `trackers = [..., "pmbm"]` beside the configured tracker, or `ScanTracker(scenario, "pmbm")`; `detection_probability`, `birth_intensity_per_scan`, `survival_probability`, `prune_existence`, `prune_weight` | `ScanTracker(scenario, "pmbm")` refused; `trackers` not read | yes, on one CV model |
+| PMBM | `trackers = [..., "pmbm"]` beside the configured tracker, or `ScenarioTracker(scenario, "pmbm")`; `detection_probability`, `birth_intensity_per_scan`, `survival_probability`, `prune_existence`, `prune_weight` | `ScenarioTracker(scenario, "pmbm")` refused; `trackers` not read | yes, on one CV model |
 | IMM | `motion = "imm"`: modes CV quiet, constant turn and CV agile, `mode_sigma_acceleration_mps2`, `sojourn_time_s`, `turn_rate_noise_density_rad2ps3`, `turn_rate_sigma_degps` | not read: the state is range and rate | yes, under GNN, JPDA or MHT; PMBM takes the agile mode alone |
 
 JPDA and MHT weigh or branch on one measurement model a scan. An IQ scenario offers two where
 a track may fall back to range alone, with `range_only_retry = true` or
 `rate_unfolding = "track_aided"` as in both `scenario_003_tracking*.toml` files; there
-`ScanTracker` refuses them when built. The three `scenario_003_ukf_*` files offer one, and take
+`ScenarioTracker` refuses them when built. The three `scenario_003_ukf_*` files offer one, and take
 them. For example, two lines added to the `[tracking]` table of
 `config/scenario_003_ukf_fmcw_dual_prf.toml`:
 
@@ -241,7 +242,7 @@ detection_probability = 0.9
 
 A copy of the file with these lines passes all 11 of its checks over the 120-scan window, as
 GNN does: a range RMSE of 5.05 m under both, and a `nees_fraction` of 0.856 against 0.864.
-`tests/test_scan_tracker.py` confirms the target's track under them.
+`tests/test_scenario_tracker.py` confirms the target's track under them.
 
 A rotating scenario sets the same keys beside its motion model. This is the `[tracking]` table
 of `config/scenario_011_terminal_dense.toml`, cut to the keys that choose: an IMM under JIPDA
@@ -297,13 +298,13 @@ from radar_forge.tracking.association import GlobalNearestNeighbour
 from radar_forge.tracking.filters import UnscentedTransform
 from radar_forge.tracking.initiation import DirectStateInitiator
 from radar_forge.tracking.lifecycle import LifecyclePolicy
-from radar_forge.tracking.measurement import LinearMeasurement
+from radar_forge.tracking.measurement import DirectStateMeasurement
 from radar_forge.tracking.motion import ConstantVelocity
 
 # State and measurement: bistatic range and its rate, positive receding.
 motion = ConstantVelocity.bistatic_range(8.0)  # sigma_a of bistatic range, m/s^2
 names = ("bistatic_range_m", "bistatic_range_rate_mps")
-models = {"range_rate": LinearMeasurement(motion.state_layout, names)}
+models = {"range_rate": DirectStateMeasurement(motion.state_layout, names)}
 sigma = np.array([43.27, 0.0345])  # one bin over sqrt(12): m, m/s
 tracker = Tracker(
     models,
@@ -392,14 +393,15 @@ and NEES and NIS check that the filter knows its own uncertainty:
 ```python
 import numpy as np
 
-from radar_forge.tracking.filters import TrackBank, UnscentedTransform, innovate, predict, update
+from radar_forge.tracking.bank import TrackBank
+from radar_forge.tracking.filters import UnscentedTransform, innovate, predict, update
+from radar_forge.tracking.measurement import DirectStateMeasurement
 from radar_forge.tracking.metrics import consistency_interval, nees
-from radar_forge.tracking.measurement import LinearMeasurement
 from radar_forge.tracking.motion import ConstantVelocity
 
 # 200 runs of one UKF as the 200 rows of one bank, measuring range alone.
 motion = ConstantVelocity.bistatic_range(8.0)
-model = LinearMeasurement(motion.state_layout, ["bistatic_range_m"])
+model = DirectStateMeasurement(motion.state_layout, ["bistatic_range_m"])
 ukf, noise_m2 = UnscentedTransform(), np.array([[43.27**2]])
 n_runs, prior = 200, np.diag([43.27, 20.0]) ** 2
 rng = np.random.default_rng(20260911)
@@ -486,7 +488,7 @@ from here.
   dimension mid-run, so the gate is never hard-coded.
 - **The UKF on S1 never measures a rate, yet reports one.** S1 folds the rate at ±15.30 m/s,
   and the target may open or close at up to 200 m/s (`max_bistatic_range_rate_mps`), so
-  `ScanTracker` measures range alone and the filter infers the rate from successive ranges: a
+  `ScenarioTracker` measures range alone and the filter infers the rate from successive ranges: a
   rate RMSE of 12.0 m/s.
 - **A new scenario-003 track has a rate of zero.** With `initiator = "range_only"` a track is
   born from range alone: its rate is the prior's 0 m/s, with a standard deviation of
@@ -502,14 +504,14 @@ from here.
 tracker of scenario 003. [Page 7](07-many-targets.md) walks through track-oriented MHT, Murty's
 k best and what PMBM shares with it. The other many-target methods of scenario 011 (the IMM and
 `ConstantTurn`, PDA and the JPDA family, the rest of PMBM, confirmation by existence, GOSPA and
-trajectory GOSPA, and coverage) are configured as
+trajectory GOSPA, and detectable tracks) are configured as
 [above](#choosing-the-associator-and-the-motion-model); their docstrings and
 `spec/tracker-001.md` describe them. An IQ scenario takes JPDA or MHT only with one
 measurement model a scan, and PMBM and the IMM not at all.
 
 **Not yet supported:**
 
-- an initiator for `BistaticRangeAndRangeRate`: one bistatic measurement cannot fix a position, so
+- an initiator for `BistaticMeasurement`: one bistatic measurement cannot fix a position, so
   `DirectStateInitiator` returns None for it. Add its tracks with `Tracker.seed`.
 
 **Built-in assumptions.**

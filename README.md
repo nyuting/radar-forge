@@ -48,7 +48,7 @@ The [Quickstart](#quickstart) below runs on today's `main`.
 | Area | What it covers |
 | :--- | :--- |
 | **The radar chain** | `radar` (sites, transmitter, receiver, bistatic geometry), `coordinates` (geodetic, ECEF, ENU), `propagation` (the radar equation, Swerling models), `signal` (FMCW, pulsed and noise waveforms, IQ), `dsp` (range-Doppler processing, windows, MTI, dual-PRF unfolding), `migration`, `clutter`, `detection` (CFAR and clustering), `datachip`, `array` and `doa` (a receive array and direction finding), `tracking/` (KF, EKF and UKF over a batched track bank; IMM, the JPDA family, MHT and PMBM) |
-| **Scenarios** | `scenario` (a TOML file and its truth), `pipeline` (IQ scans to range-Doppler maps and plots), `scan_tracker` (plots to tracks), `trajectory` and `plot_simulator` (true trajectories and the plots a rotating radar makes of them), `verify` (the stepper and its stages, each checked against the file's `[verify]` table), `figures` |
+| **Scenarios** | `scenario` (a TOML file and its truth), `pipeline` (IQ scans to range-Doppler maps and plots), `scenario_tracker` (plots to tracks), `trajectory` and `plot_simulator` (true trajectories and the plots a rotating radar makes of them), `verify` (the stepper and its stages, each checked against the file's `[verify]` table), `figures` |
 | **`array`, beyond the receive array** | Planar, circular and conformal geometries, deterministic null steering, phase quantisation |
 | **`raytracing`** | A single scene abstraction over pluggable ray-tracing backends (RadarSimPy, Mitsuba/Dr.Jit, NVIDIA Omniverse RTX), all optional extras |
 | **Datasets** | ML dataset synthesis, with COCO-annotation and range-Doppler-cube exporters plus PyTorch dataset wrappers (planned) |
@@ -160,13 +160,13 @@ radar-forge/
         ├── datachip.py         # A crop around one target, and fine estimates on it
         ├── array.py            # The receive array: geometry, steering, weights, covariance
         ├── doa.py              # Direction of arrival: spectra, subspace and sparse estimators
-        ├── trajectory.py       # Closed-form true trajectories: legs and arcs
+        ├── trajectory.py       # Closed-form true trajectories: legs chained into a trajectory
         ├── plot_simulator.py   # The plots a rotating radar makes of a scene, scan by scan
         ├── tracking/           # Models, filters, association, IMM, MHT, PMBM, metrics
         ├── settings.py         # The settings a scenario's TOML tables hold
         ├── scenario.py         # A scenario TOML and its truth
         ├── pipeline.py         # IQ scans, range-Doppler products, plots
-        ├── scan_tracker.py     # A scenario's [tracking] table as one tracker, scan by scan
+        ├── scenario_tracker.py # A scenario's [tracking] table as one tracker, scan by scan
         ├── verify/             # The stepper and its stages, each checked against [verify]
         └── figures.py          # Figures (the visualisation extra)
 ```

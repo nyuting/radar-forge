@@ -38,10 +38,10 @@ from radar_forge.pipeline import (
     synthesise,
 )
 from radar_forge.radar import TargetGeometry
-from radar_forge.scan_tracker import ScanTracker
 from radar_forge.scenario import Scenario
+from radar_forge.scenario_tracker import ScenarioTracker
 from radar_forge.signal import thermal_noise
-from radar_forge.tracking.filters import TrackStatus, is_confirmed
+from radar_forge.tracking.bank import TrackStatus, is_confirmed
 from radar_forge.tracking.metrics import nees
 from radar_forge.units import power_to_db
 from radar_forge.verify import stepper
@@ -346,7 +346,7 @@ def track(ctx: stepper.Context) -> stepper.Context:
     if len(ctx.plots) != ctx.n_scans or settings is None:
         msg = "the track stage needs a [tracking] table and the rd stage's plots."
         raise ValueError(msg)
-    tracker = ScanTracker(scenario)
+    tracker = ScenarioTracker(scenario)
     period_m, show, rows = tracker.range_period_m, figures.display_axes(scenario.radar), []
     # Scans are sequential: each one's tracks are the next one's prior.
     for index, found in enumerate(ctx.plots):

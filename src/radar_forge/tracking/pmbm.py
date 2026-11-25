@@ -3,7 +3,7 @@ r"""Poisson multi-Bernoulli mixture (PMBM) tracking: the multi-target conjugate 
 The targets' density is a Poisson part, those never detected, at a uniform intensity over
 coverage, times a mixture of multi-Bernoullis [1] (7), (9): tracks, each opened by a
 measurement, whose single-target hypotheses are rows of one
-:class:`~radar_forge.tracking.filters.TrackBank` with an existence probability r and a
+:class:`~radar_forge.tracking.bank.TrackBank` with an existence probability r and a
 Gaussian; a global hypothesis takes one per track and weighs their product (35). A scan
 multiplies r by :math:`p_S` (§III-D); a prior hypothesis then has a misdetection child of
 weight :math:`1 - r P_D P_G` (31) and a detection child of weight :math:`r P_D g` and r = 1
@@ -34,11 +34,10 @@ from numpy.typing import ArrayLike, NDArray
 
 from radar_forge.tracking._linalg import symmetrise
 from radar_forge.tracking.association import chi_square_gate_threshold, gate
+from radar_forge.tracking.bank import TrackBank, TrackStatus
 from radar_forge.tracking.filters import (
     Linearisation,
     TaylorLinearisation,
-    TrackBank,
-    TrackStatus,
     innovate,
     predict,
     update,
@@ -48,7 +47,7 @@ from radar_forge.tracking.initiation import Initiator
 from radar_forge.tracking.measurement import MeasurementModel
 from radar_forge.tracking.motion import MotionModel
 from radar_forge.tracking.ranking import _CARRIED, Ranking, ScanTerms
-from radar_forge.tracking.tracker import Coverage, Scan
+from radar_forge.tracking.tracker import DetectableTracks, Scan
 
 __all__ = ["PmbmTracker"]
 
@@ -100,7 +99,7 @@ class PmbmTracker:
         prune_weight: float = 1e-4,
         max_birth_clutter_density: float | None = None,
         linearisation: Linearisation | None = None,
-        coverage: Coverage | None = None,
+        detectable_tracks: DetectableTracks | None = None,
         assignment: Literal["confirmed_first", "joint"] = "joint",
     ) -> None:
         p_d, p_s = detection_probability, survival_probability
@@ -124,7 +123,7 @@ class PmbmTracker:
             raise ValueError(msg)
         self.motion, self.measurement, self.initiator = motion, measurement, initiator
         self.linearisation = linearisation or TaylorLinearisation()
-        self.coverage, self.assignment = coverage, assignment
+        self.detectable_tracks, self.assignment = detectable_tracks, assignment
         self.detection_probability, self.gate_probability = p_d, gate_probability
         self.survival_probability, self.k_best = p_s, k_best
         self.prune_existence, self.prune_weight = prune_existence, prune_weight
@@ -172,8 +171,8 @@ class PmbmTracker:
         local = self.local
         time_s = max(scan.time_s, float(local.time_s.max(initial=scan.time_s)))
         seen = np.ones(local.n_tracks, dtype=bool)
-        if self.coverage is not None:
-            seen = np.asarray(self.coverage(local, scan), dtype=bool)
+        if self.detectable_tracks is not None:
+            seen = np.asarray(self.detectable_tracks(local, scan), dtype=bool)
         seen = np.isin(local.track_id, local.track_id[seen])
         p_d, p_g = self.detection_probability, self.gate_probability
         bank = predict(local.compact(seen), self.motion, self.linearisation, time_s)

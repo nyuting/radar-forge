@@ -13,9 +13,9 @@ import math
 import numpy as np
 import pytest
 
-from radar_forge.tracking.filters import TrackStatus
+from radar_forge.tracking.bank import TrackStatus
 from radar_forge.tracking.initiation import DirectStateInitiator
-from radar_forge.tracking.measurement import LinearMeasurement
+from radar_forge.tracking.measurement import DirectStateMeasurement
 from radar_forge.tracking.motion import ConstantVelocity
 from radar_forge.tracking.pmbm import PmbmTracker
 from radar_forge.tracking.tracker import Scan
@@ -37,7 +37,7 @@ def _pmbm(**settings: object) -> PmbmTracker:
     }
     return PmbmTracker(
         motion,
-        LinearMeasurement(motion.state_layout, ("x_m",)),
+        DirectStateMeasurement(motion.state_layout, ("x_m",)),
         DirectStateInitiator([0.0, 0.0], np.diag([1.0, 50.0**2])),
         **options,  # type: ignore[arg-type]
     )

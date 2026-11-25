@@ -1,13 +1,13 @@
 r"""The ``multitarget`` stage: many targets through the plot model and a configured tracker.
 
 A plot-level scenario (``[sensor]``) is played scan by scan
-(:func:`~radar_forge.plot_simulator.plot_scans`) into
-:class:`~radar_forge.scan_tracker.ScanTracker`.
-Each scan's confirmed tracks are scored against the aircraft in coverage by GOSPA [1], each
-truth at its track's own time; over the run the stage measures swaps at every crossing the arcs
-hold, the IMM's latency to its turn mode after each turn onset, the position NEES, the measured
-Pd and false-plot rate against the plot model's, and the JPDA cluster sizes, then trajectory
-GOSPA [2]. ``[tracking] trackers`` adds trackers scored in step on the same plots, each
+(:func:`~radar_forge.plot_simulator.simulate_scans`) into
+:class:`~radar_forge.scenario_tracker.ScenarioTracker`.
+Each scan's confirmed tracks are scored against the aircraft in coverage by GOSPA [1], each truth at
+its track's own time; over the run the stage measures swaps at every crossing the trajectories hold,
+the IMM's latency to its turn mode after each turn onset, the position NEES, the measured Pd and
+false-plot rate against the plot model's, and the JPDA cluster sizes, then trajectory GOSPA [2].
+``[tracking] trackers`` adds trackers scored in step on the same plots, each
 score prefixed by its name; MHT's leaf and hypothesis counts and PMBM's Bernoulli and cluster
 sizes are recorded, and a scene of two aircraft (V3, ``scenario_011_cst_sweep``) is scored as a
 pair: resolved or not, and its coalescence ratio. An IQ scenario (scenario 011's V5,
@@ -38,10 +38,10 @@ from scipy.stats import chi2
 
 from radar_forge import figures
 from radar_forge.coordinates import range_azimuth_to_east_north_m
-from radar_forge.plot_simulator import PlotScan, plot_scans
-from radar_forge.scan_tracker import ScanTracker, tracker_name
+from radar_forge.plot_simulator import PlotScan, simulate_scans
 from radar_forge.scenario import Scenario
-from radar_forge.tracking.filters import TrackBank, TrackStatus, is_confirmed
+from radar_forge.scenario_tracker import ScenarioTracker, tracker_name
+from radar_forge.tracking.bank import TrackBank, TrackStatus, is_confirmed
 from radar_forge.tracking.metrics import gospa, nees, trajectory_gospa
 from radar_forge.tracking.pmbm import PmbmTracker
 from radar_forge.verify import stepper
@@ -98,12 +98,12 @@ class _Run:
 
 def _truth(scenario: Scenario, time_s: NDArray[np.float64]) -> NDArray[np.float64]:
     """Return every target's position at each time, ``(n_targets, *time.shape, 2)``."""
-    return np.stack([target.arc.state(time_s)[0] for target in scenario.arcs])
+    return np.stack([target.trajectory.state(time_s)[0] for target in scenario.trajectories])
 
 
 def _score_scan(scenario: Scenario, plots_scan: PlotScan, bank: TrackBank, run: _Run) -> None:
     """Score one scan's confirmed tracks: GOSPA, its assignment, NEES and mode probability."""
-    aircraft = np.array([t.target_class == "aircraft" for t in scenario.arcs])
+    aircraft = np.array([t.target_class == "aircraft" for t in scenario.trajectories])
     present = np.flatnonzero(aircraft & plots_scan.echo_in_coverage)
     confirmed = np.flatnonzero(is_confirmed(bank.status))
     names = bank.state_layout.names
@@ -123,11 +123,11 @@ def _score_scan(scenario: Scenario, plots_scan: PlotScan, bank: TrackBank, run: 
             "n_tracks": len(confirmed),
         }
     )
-    assigned = np.full(len(scenario.arcs), -1, dtype=np.int64)
-    turn = np.full(len(scenario.arcs), np.nan)
-    times = np.full(len(scenario.arcs), np.nan)
-    error_m = np.full(len(scenario.arcs), np.nan)
-    estimate_m = np.full((len(scenario.arcs), 2), np.nan)
+    assigned = np.full(len(scenario.trajectories), -1, dtype=np.int64)
+    turn = np.full(len(scenario.trajectories), np.nan)
+    times = np.full(len(scenario.trajectories), np.nan)
+    error_m = np.full(len(scenario.trajectories), np.nan)
+    estimate_m = np.full((len(scenario.trajectories), 2), np.nan)
     for k, row in zip(present, score.assignment, strict=True):
         # A few aircraft a scan; each scored against the one track GOSPA gave it.
         if row < 0:
@@ -161,7 +161,7 @@ def _swap_fraction(scenario: Scenario, run: _Run, period_s: float) -> float:
     grid_s = np.arange(0.0, n_scans * period_s, 0.1) + scenario.start_time_s
     path = _truth(scenario, grid_s)
     swaps = []
-    aircraft = [k for k, t in enumerate(scenario.arcs) if t.target_class == "aircraft"]
+    aircraft = [k for k, t in enumerate(scenario.trajectories) if t.target_class == "aircraft"]
     # Every pair of aircraft, a few dozen: each pair's closest approach is one batched norm.
     for i, a in enumerate(aircraft):
         for b in aircraft[i + 1 :]:
@@ -188,12 +188,12 @@ def _mode_latency(scenario: Scenario, run: _Run, period_s: float) -> float:
     if not probability.size or np.all(np.isnan(probability)):
         return math.nan
     worst = []
-    for k, target in enumerate(scenario.arcs):
-        durations = [leg.duration_s for leg in target.arc.legs]
-        starts = target.arc.start_time_s + np.cumsum([0.0, *durations])
+    for k, target in enumerate(scenario.trajectories):
+        durations = [leg.duration_s for leg in target.trajectory.legs]
+        starts = target.trajectory.start_time_s + np.cumsum([0.0, *durations])
         tracked = np.flatnonzero(np.isfinite(times[:, k]))
         # Each aircraft's legs: a handful, each checked once.
-        for leg, onset_s in zip(target.arc.legs, starts, strict=False):
+        for leg, onset_s in zip(target.trajectory.legs, starts, strict=False):
             if leg.turn_rate_radps == 0 or leg.duration_s < _MIN_TURN_SCANS * period_s:
                 continue
             before = tracked[times[tracked, k] < onset_s]
@@ -304,7 +304,7 @@ def multitarget(ctx: stepper.Context) -> stepper.Context:
         times_s = scenario.start_time_s + np.arange(0.0, ctx.n_scans * scenario.scan_period_s, 1.0)
         truth = _truth(scenario, times_s)
         figure = figures.render_scene(
-            [(t.name, truth[k]) for k, t in enumerate(scenario.arcs)],
+            [(t.name, truth[k]) for k, t in enumerate(scenario.trajectories)],
             plot_enu_m=np.concatenate([*false_enu, *true_enu]),
             plot_is_false=np.concatenate(
                 [
@@ -330,15 +330,17 @@ def play(scenario: Scenario, n_scans: int | None = None, *, rows: bool = False) 
     settings = scenario.tracking
     primary = tracker_name(settings) if settings else "gnn"
     names = [primary, *(n for n in (settings.trackers if settings else ()) if n != primary)]
-    trackers = {name: ScanTracker(scenario, None if name == primary else name) for name in names}
+    trackers = {
+        name: ScenarioTracker(scenario, None if name == primary else name) for name in names
+    }
     runs = {name: _Run() for name in names}
     plot_rows: list[dict[str, Any]] = []
     track_rows: list[dict[str, Any]] = []
     false_enu: list[NDArray[np.float64]] = []
     true_enu: list[NDArray[np.float64]] = []
-    aircraft = np.array([t.target_class == "aircraft" for t in scenario.arcs])
+    aircraft = np.array([t.target_class == "aircraft" for t in scenario.trajectories])
     # Scans are sequential: each one's tracks are the next one's prior.
-    for plots_scan in plot_scans(scenario, n_scans=n_scans):
+    for plots_scan in simulate_scans(scenario, n_scans=n_scans):
         # A few trackers, each run over the same scan.
         for name, tracker in trackers.items():
             run = runs[name]
@@ -368,7 +370,7 @@ def play(scenario: Scenario, n_scans: int | None = None, *, rows: bool = False) 
     return runs, plot_rows, track_rows, false_enu, true_enu
 
 
-def _count_hypotheses(tracker: ScanTracker, run: _Run, n_tracks: int) -> NDArray[np.float64]:
+def _count_hypotheses(tracker: ScenarioTracker, run: _Run, n_tracks: int) -> NDArray[np.float64]:
     """Keep MHT's largest tree and cluster, PMBM's Bernoullis; return MHT's reported scores."""
     inner = tracker.tracker
     if isinstance(inner, PmbmTracker):
@@ -390,7 +392,7 @@ def pair_scores(scenario: Scenario, run: Any) -> tuple[float, float]:
     tracks over their true separation, over the scans both have one; 0 when never.
     NaN for a run under 20 scans or a scene not of two aircraft.
     """
-    aircraft = [k for k, t in enumerate(scenario.arcs) if t.target_class == "aircraft"]
+    aircraft = [k for k, t in enumerate(scenario.trajectories) if t.target_class == "aircraft"]
     if len(aircraft) != 2 or len(run.assigned) < _PAIR_SCANS:
         return math.nan, math.nan
     ids = np.array(run.assigned[-_PAIR_SCANS:])[:, aircraft]
@@ -577,7 +579,7 @@ def _trajectory_score(scenario: Scenario, run: _Run) -> Any:
     if not ids:
         return None
     column = {track_id: k for k, track_id in enumerate(ids)}
-    n_steps, n_targets = len(run.confirmed), len(scenario.arcs)
+    n_steps, n_targets = len(run.confirmed), len(scenario.trajectories)
     estimates = np.full((n_steps, len(ids), 2), np.nan)
     times = np.full((n_steps, len(ids)), np.nan)
     truths = np.full((n_steps, n_targets, len(ids), 2), np.nan)
@@ -594,7 +596,7 @@ def _trajectory_score(scenario: Scenario, run: _Run) -> Any:
         truths[step, present] = _truth(scenario, at)[present]
         scan_time_s = np.nanmean(time_s) if time_s.size else scenario.start_time_s
         present_at[step, present] = _truth(scenario, np.array(scan_time_s))[present]
-    aircraft = [k for k, t in enumerate(scenario.arcs) if t.target_class == "aircraft"]
+    aircraft = [k for k, t in enumerate(scenario.trajectories) if t.target_class == "aircraft"]
     return trajectory_gospa(
         estimates,
         present_at[:, aircraft],

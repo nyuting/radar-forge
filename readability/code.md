@@ -54,7 +54,7 @@ and add its near-miss approximations to `CONSTANT_LITERALS`.
 - Names that go together match across modules (`propagation.bistatic_range_from_delay_m`,
   `signal.bistatic_range_from_beat_frequency_m`).
 - Where two names look alike, say how they differ before using either. Example: `Tracker` is
-  the tracking algorithm; `ScanTracker` is not a second tracker, but builds a `Tracker` or
+  the tracking algorithm; `ScenarioTracker` is not a second tracker, but builds a `Tracker` or
   `PmbmTracker` from a scenario's `[tracking]` table and passes it each scan.
 - Prefer the field's current name: the one recent papers and the leading libraries (Stone
   Soup, SciPy, NumPy) use. The glossary records it with its source. A coined or older name

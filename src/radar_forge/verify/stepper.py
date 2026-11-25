@@ -54,7 +54,7 @@ from radar_forge.pipeline import Plots, RangeDopplerProduct, ScanIq, map_axes
 from radar_forge.propagation import received_power_w
 from radar_forge.radar import Radar, TargetGeometry
 from radar_forge.scenario import Scenario, truth_geometry
-from radar_forge.tracking.filters import TrackBank
+from radar_forge.tracking.bank import TrackBank
 
 __all__ = [
     "STAGES",

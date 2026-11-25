@@ -1,7 +1,7 @@
 r"""Track-oriented multiple hypothesis tracking (MHT): association deferred over trees of histories.
 
 Each target is a tree whose leaves are its surviving association histories, rows of one
-:class:`~radar_forge.tracking.filters.TrackBank`, each scored by the log-likelihood ratio of
+:class:`~radar_forge.tracking.bank.TrackBank`, each scored by the log-likelihood ratio of
 target against false alarm [1]: :math:`\ln(P_D g / \lambda)` added on a hit,
 :math:`\ln(1 - P_D P_G)` on a miss. A global hypothesis holds at most one leaf per tree and
 uses no measurement twice; trees sharing a gated measurement or a hypothesis form a cluster,
@@ -41,7 +41,7 @@ from radar_forge.tracking.association import (
     global_nearest_neighbour,
     non_assignment_cost,
 )
-from radar_forge.tracking.filters import TrackBank, is_confirmed
+from radar_forge.tracking.bank import TrackBank, is_confirmed
 from radar_forge.tracking.motion import CoordinateLayout
 from radar_forge.tracking.ranking import (
     _CARRIED,

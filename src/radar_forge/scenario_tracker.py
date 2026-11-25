@@ -1,6 +1,6 @@
 r"""A scenario's tracker: the ``[tracking]`` table as one tracker, fed one scan at a time.
 
-:class:`ScanTracker` builds a :class:`~radar_forge.tracking.Tracker` (GNN, the JPDA family or
+:class:`ScenarioTracker` builds a :class:`~radar_forge.tracking.Tracker` (GNN, the JPDA family or
 MHT) or a :class:`~radar_forge.tracking.pmbm.PmbmTracker` from ``[tracking]``, for either kind
 of scenario, and feeds it each scan. An IQ scenario's radar stares: a scan's accepted plots
 (:class:`~radar_forge.pipeline.Plots`) reach the tracker as one batch at the scan's time, the
@@ -38,14 +38,9 @@ from radar_forge.tracking.association import (
     JointProbabilisticDataAssociation,
     non_assignment_cost,
 )
+from radar_forge.tracking.bank import TrackBank, TrackStatus, is_confirmed
 from radar_forge.tracking.clutter_map import ClutterMap
-from radar_forge.tracking.filters import (
-    TaylorLinearisation,
-    TrackBank,
-    TrackStatus,
-    UnscentedTransform,
-    is_confirmed,
-)
+from radar_forge.tracking.filters import TaylorLinearisation, UnscentedTransform
 from radar_forge.tracking.hypotheses import TrackOrientedMHT
 from radar_forge.tracking.imm import InteractingMultipleModel
 from radar_forge.tracking.initiation import (
@@ -55,15 +50,15 @@ from radar_forge.tracking.initiation import (
 )
 from radar_forge.tracking.lifecycle import ExistencePolicy, LifecyclePolicy
 from radar_forge.tracking.measurement import (
-    LinearMeasurement,
-    RangeAzimuthElevationRangeRate,
+    DirectStateMeasurement,
+    SphericalMeasurement,
     marginal,
 )
 from radar_forge.tracking.motion import ConstantTurn, ConstantVelocity
 from radar_forge.tracking.pmbm import PmbmTracker
 from radar_forge.tracking.tracker import Scan, Tracker
 
-__all__ = ["VARIANTS", "ScanTracker", "tracker_name"]
+__all__ = ["VARIANTS", "ScenarioTracker", "tracker_name"]
 
 # The model IDs a staring scan is measured through: its own, and its range-only marginal; a
 # rotating scan's one model.
@@ -96,7 +91,7 @@ def tracker_name(settings: TrackingSettings) -> str:
     return next((name for name, value in VARIANTS.items() if value == chosen), "jpda")
 
 
-class ScanTracker:
+class ScenarioTracker:
     r"""A scenario's ``[tracking]`` table as a tracker, and the policy that feeds it each scan.
 
     Both kinds read alike the filter (``linearisation``, the motion model's
@@ -148,7 +143,9 @@ class ScanTracker:
         self.settings, self.sensor = settings, scenario.sensor
         self.scan_period_s = scenario.scan_period_s
         if self.sensor is None and (name == "pmbm" or settings.seed_truth):
-            msg = "PMBM and seed_truth need a plot-level scenario: its [sensor] and its arcs."
+            msg = (
+                "PMBM and seed_truth need a plot-level scenario: its [sensor] and its trajectories."
+            )
             raise ValueError(msg)
         if self.sensor is None:
             motion, models, initiator, density = self._staring(scenario, settings)
@@ -177,7 +174,7 @@ class ScanTracker:
             density if settings.cost != "nis" else None,
             assignment=settings.assignment,
             model_selector=self._select if len(models) > 1 else None,
-            coverage=None if self.sensor is None else self._covers,
+            detectable_tracks=None if self.sensor is None else self._detectable_tracks,
             existence=ExistencePolicy(settings.survival_probability)
             if settings.existence
             else None,
@@ -243,7 +240,7 @@ class ScanTracker:
             acceleration_correlation_time_s=settings.acceleration_correlation_time_s,
             white_noise=settings.white_noise,
         )
-        model = LinearMeasurement(
+        model = DirectStateMeasurement(
             motion.state_layout, names, periods={names[0]: self.range_period_m}
         )
         models: dict[str, Any] = {_MEASURED: model}
@@ -408,9 +405,9 @@ class ScanTracker:
         )
 
     @staticmethod
-    def _spherical(layout: Any) -> RangeAzimuthElevationRangeRate:
+    def _spherical(layout: Any) -> SphericalMeasurement:
         """Return (horizontal range, azimuth) from the radar at the origin, z fixed at 0."""
-        return RangeAzimuthElevationRangeRate(
+        return SphericalMeasurement(
             layout, np.zeros(3), ("range_m", "azimuth_rad"), fixed={"z_m": 0.0}
         )
 
@@ -437,16 +434,16 @@ class ScanTracker:
             prune_existence=settings.prune_existence,
             prune_weight=settings.prune_weight,
             max_birth_clutter_density=settings.max_birth_clutter_density_per_m_rad,
-            coverage=self._covers,
+            detectable_tracks=self._detectable_tracks,
             assignment=settings.assignment,
         )
 
     def _seed(self, scenario: Scenario) -> None:
         """Start a confirmed track on each aircraft at its truth at the start time: a cue."""
         start_s = scenario.start_time_s
-        aircraft = [t for t in scenario.arcs if t.target_class == "aircraft"]
+        aircraft = [t for t in scenario.trajectories if t.target_class == "aircraft"]
         # Position and velocity, east then north, per aircraft: (n, 4) in x, xdot, y, ydot order.
-        truth = np.array([np.ravel(np.array(t.arc.state(start_s)).T) for t in aircraft])
+        truth = np.array([np.ravel(np.array(t.trajectory.state(start_s)).T) for t in aircraft])
         names = self.tracker.bank.state_layout.names
         mean = np.zeros((len(aircraft), len(names)))
         for k, name in enumerate(_POSITION_VELOCITY):
@@ -463,7 +460,7 @@ class ScanTracker:
         sigma = {"x_m": 1.0, "y_m": 1.0, "xdot_mps": speed, "ydot_mps": speed}
         return [sigma.get(name, turn) for name in names]
 
-    def _covers(self, bank: TrackBank, scan: Scan) -> NDArray[np.bool_]:
+    def _detectable_tracks(self, bank: TrackBank, scan: Scan) -> NDArray[np.bool_]:
         """Return the tracks whose azimuth, extrapolated to the batch, lies in its sector."""
         if self.sensor is None:
             return np.ones(bank.n_tracks, dtype=bool)

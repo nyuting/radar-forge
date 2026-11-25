@@ -2,7 +2,7 @@
 
 > Status: built, in `src/radar_forge/tracking/` (`motion`, `measurement`, `filters`, `imm`,
 > `association`, `initiation`, `lifecycle`, `tracker`, `hypotheses`, `pmbm`, `metrics`,
-> `clutter_map`), and `scan_tracker.py` beside it. Where this page and the code differ in a
+> `clutter_map`), and `scenario_tracker.py` beside it. Where this page and the code differ in a
 > name, the code's name stands.
 >
 > The tracker after the tracking refactor: one Gaussian filter, a batched track bank, one
@@ -53,11 +53,11 @@ tracker in the filter, the tracker or `pipeline.py` breaks this. There is one `T
 
 **Dependencies.** `tracking/` imports NumPy, SciPy and the private `_periodic.fold` (the
 guarded half-open fold that `CoordinateLayout` shares with `dsp.fold_into_period`;
-`RangeAzimuthElevationRangeRate.predicted_measurement` and `ClutterMap` still wrap inline),
+`SphericalMeasurement.predicted_measurement` and `ClutterMap` still wrap inline),
 and nothing else of the package: never `settings`, `scenario`, `trajectory`, `plot_simulator`,
-`scan_tracker`, `pipeline`, `verify`, `dsp` or `figures`. `settings.py` and `scenario.py`
+`scenario_tracker`, `pipeline`, `verify`, `dsp` or `figures`. `settings.py` and `scenario.py`
 import nothing from `tracking/` but `hypotheses`' two default MHT thresholds, the defaults
-of `[tracking] confirm_score` and `delete_drop`. `scan_tracker.py` is the one bridge: it
+of `[tracking] confirm_score` and `delete_drop`. `scenario_tracker.py` is the one bridge: it
 reads a `Scenario` and builds and feeds the tracker, a staring scenario's `Scan` from
 `pipeline.Plots` and a rotating one's from `plot_simulator.PlotScan`.
 
@@ -138,9 +138,9 @@ interval at 99.9 %; covariances stay symmetric to `rtol=1e-12` with Cholesky suc
   correlated acceleration for steps long against τ. `"discrete"`,
   the discrete model (σₐ² in m²/s⁴, §6.3.2), is kept because scenario 003 pins it.
 - **State models are configurations**: a motion and a measurement model in one layout.
-  `scan_tracker.ScanTracker` builds the radial one from an IQ scenario's `[tracking]` table,
+  `scenario_tracker.ScenarioTracker` builds the radial one from an IQ scenario's `[tracking]` table,
   and a plot-level scenario's ENU one, `ConstantVelocity` (or an IMM) with a spherical model.
-- **Spherical measurements stay spherical.** `RangeAzimuthElevationRangeRate` maps an ENU state to
+- **Spherical measurements stay spherical.** `SphericalMeasurement` maps an ENU state to
   `(range_m, azimuth_rad, elevation_rad, range_rate_mps)` about a sensor pose: r = |p − pₛ|,
   azimuth atan2(Δe, Δn) clockwise from north (periodic), elevation atan2(Δu, g) with g the ground
   range √(Δe² + Δn²), range rate +(p − pₛ)·v/r. The geometry is written inline, not imported from
@@ -154,7 +154,7 @@ interval at 99.9 %; covariances stay symmetric to `rtol=1e-12` with Cholesky suc
   a false alarm matching in position but not Doppler fails. A Cartesian state carries no range-rate
   component (redundant with velocity, and it makes the covariance singular). The pipeline unfolds a
   folded Doppler first; a track that cannot yet trust its unfolding uses range alone (§5.4).
-- **Bistatic**: `BistaticRangeAndRangeRate` maps an ENU state to `(bistatic_range_m,
+- **Bistatic**: `BistaticMeasurement` maps an ENU state to `(bistatic_range_m,
   bistatic_range_rate_mps)` (or excess bistatic range) about transmitter and receiver poses. One
   bistatic measurement cannot fix a position, so seed such tracks with `Tracker.seed`.
 
@@ -243,7 +243,7 @@ Built with scenario 011a (`config/scenario_011_*.toml`); none changes the loop.
   `tracking/association.py`: `Associator.weights` returns weights `(n_tracks, n_measurements + 1)`
   and posterior existence, applied through `update_weighted`; clusters are enumerated exactly,
   with a bound that raises.
-- **Coverage**: a `Coverage` predicate tells `Tracker` which tracks a scan could see, so a rotating
+- **Detectable tracks**: a `DetectableTracks` predicate tells `Tracker` which tracks a scan could see, so a rotating
   radar's sector batches predict, gate and count each track once a scan.
 - **Track-oriented MHT** (scenario 011b), `tracking/hypotheses.py`: an associator with a
   `hypotheses` method; `Tracker` then keeps a `TrackTree` of leaves, rows of a bank, scored by
@@ -254,12 +254,12 @@ Built with scenario 011a (`config/scenario_011_*.toml`); none changes the loop.
 ## 7. Integration, performance and validation
 
 **Data flow.** `detection.Detection` (cell indices, W) is converted by `pipeline.scan_plots` to
-plots (bistatic m and m/s, positive receding), which `scan_tracker.ScanTracker` builds into a `Scan`
+plots (bistatic m and m/s, positive receding), which `scenario_tracker.ScenarioTracker` builds into a `Scan`
 and passes to `Tracker.process(scan)`; that returns the bank, each row with its NIS and the
 measurement it took. The stepper's track stage (`verify/chain.py`) writes `tracks.csv` and
 `metrics.csv` from them (`spec/data-001-formats.md` §6.6, §6.9). Settings come from the scenario
 TOML's `[tracking]` table, read once; scenario-only policy (track-aided unfolding) stays in
-`scan_tracker.py`. Every
+`scenario_tracker.py`. Every
 measurement in a scan carries the scan's time and scans arrive in order. Every sensor registers in
 one `Tracker`, so one target has one track whichever sensor sees it.
 
@@ -287,7 +287,7 @@ the metrics of `spec/data-001-formats.md` §6.9; for many targets GOSPA and traj
   built as a UKF (hides the KF a student looks for); Joseph form everywhere (the UKF has no H).
 - **Spherical measurements stay spherical.** Rejected: Cartesian conversion then a linear KF
   (state-dependent covariance, bias growing with range × angle error).
-- **Mechanism in `tracking/`, policy in `scan_tracker.py`** (the range-only selector), not in
+- **Mechanism in `tracking/`, policy in `scenario_tracker.py`** (the range-only selector), not in
   `Tracker`.
 - **D26: `ConstantTurn`, with the turn rate in the state**, in `tracking/motion.py`: exact
   discretisation with series forms near zero turn rate.

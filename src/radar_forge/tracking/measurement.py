@@ -3,9 +3,9 @@ r"""Measurement models: what a sensor reports of a state, batched over leading a
 Every model takes states ``(..., n_state)`` in a
 :class:`~radar_forge.tracking.motion.CoordinateLayout` and reports in its own
 ``measurement_layout``, so a bank of tracks or all its sigma points go through one call;
-``predicted_measurement`` is h(x) and ``jacobian`` is H. :class:`LinearMeasurement` reports
-state coordinates directly; :class:`RangeAzimuthElevationRangeRate` a monostatic radar's
-spherical measurement of an ENU state; :class:`BistaticRangeAndRangeRate` the path
+``predicted_measurement`` is h(x) and ``jacobian`` is H. :class:`DirectStateMeasurement` reports
+state coordinates directly; :class:`SphericalMeasurement` a monostatic radar's
+spherical measurement of an ENU state; :class:`BistaticMeasurement` the path
 :math:`R_T + R_R` and its rate; :func:`marginal` any of them over fewer components.
 
 Conventions: ENU metres (x east, y north, z up), azimuth clockwise from north. A range rate is
@@ -31,10 +31,10 @@ from numpy.typing import ArrayLike, NDArray
 from radar_forge.tracking.motion import Coordinate, CoordinateLayout
 
 __all__ = [
-    "BistaticRangeAndRangeRate",
-    "LinearMeasurement",
+    "BistaticMeasurement",
+    "DirectStateMeasurement",
     "MeasurementModel",
-    "RangeAzimuthElevationRangeRate",
+    "SphericalMeasurement",
     "marginal",
 ]
 
@@ -56,7 +56,7 @@ class MeasurementModel(Protocol):
         ...
 
 
-class LinearMeasurement:
+class DirectStateMeasurement:
     """A sensor that reports some state coordinates directly: z = H x + w.
 
     Parameters
@@ -161,7 +161,7 @@ _SPHERICAL = (
 _SPHERICAL_NAMES = tuple(c.name for c in _SPHERICAL)
 
 
-class RangeAzimuthElevationRangeRate:
+class SphericalMeasurement:
     r"""A monostatic radar's range, azimuth, elevation and range rate, chosen by name.
 
     With :math:`d = p - p_s`, :math:`r = |d|`, :math:`u = d / r` and ground range g: azimuth
@@ -256,7 +256,7 @@ class RangeAzimuthElevationRangeRate:
         return self._geometry.scatter(position_rows, velocity_rows if self._rate else None)
 
 
-class BistaticRangeAndRangeRate:
+class BistaticMeasurement:
     r"""Bistatic range :math:`R_T + R_R` and its rate, for a transmitter and a receiver.
 
     With :math:`u_k` the unit vector from site k to the target, the rate is :math:`(u_T + u_R)

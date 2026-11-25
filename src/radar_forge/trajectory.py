@@ -1,7 +1,7 @@
 r"""Closed-form trajectories: the true path of a target, evaluated exactly at any time.
 
-A target's truth is an :class:`Arc`, a start state and a chain of :class:`Leg` s: straight with
-constant acceleration along track, or a turn at constant rate and speed. Headings are clockwise
+A target's truth is a :class:`Trajectory`, a start state and a chain of :class:`Leg` s: straight
+with constant acceleration along track, or a turn at constant rate and speed. Headings are clockwise
 from north, a turn rate positive to the right; positions are ENU metres about the radar. The
 plot-level simulator (:mod:`radar_forge.plot_simulator`) and the scoring of scenario 011 read
 them; MATLAB calls one a waypoint trajectory, Stone Soup a ground-truth path.
@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["Arc", "Leg"]
+__all__ = ["Leg", "Trajectory"]
 
 
 def _heading(heading_rad: ArrayLike) -> NDArray[np.float64]:
@@ -42,7 +42,7 @@ class Leg:
 
 
 @dataclass(frozen=True, eq=False)
-class Arc:
+class Trajectory:
     r"""A closed-form trajectory: a start state, then its legs, then straight on for ever.
 
     Straight: :math:`p = p_0 + (v_0 \tau + a \tau^2/2) h(\psi_0)`; turning: :math:`\psi =
@@ -50,8 +50,8 @@ class Arc:
     \sin\psi_0)`, :math:`h(\psi) = (\sin\psi, \cos\psi)` east and north. Before
     ``start_time_s`` the target does not exist and every value is NaN.
 
-    >>> arc = Arc(0.0, (0.0, 0.0), 0.0, 72.0, (Leg(30.0, math.radians(3.0)),))
-    >>> position_m, velocity_mps = arc.state(30.0)
+    >>> trajectory = Trajectory(0.0, (0.0, 0.0), 0.0, 72.0, (Leg(30.0, math.radians(3.0)),))
+    >>> position_m, velocity_mps = trajectory.state(30.0)
     >>> np.round(position_m, 3), np.round(np.abs(velocity_mps), 6)
     (array([1375.099, 1375.099]), array([72.,  0.]))
     """
@@ -67,7 +67,7 @@ class Arc:
         """Find each leg's start time, position, heading and speed, ``(n_legs + 1, 4)``."""
         values = [self.start_time_s, *self.position_m, self.heading_rad, self.speed_mps]
         if len(self.position_m) != 2 or not np.all(np.isfinite(values)) or self.speed_mps < 0:
-            msg = f"an arc needs a finite start, a 2-D position and a speed >= 0; got {self}."
+            msg = f"a trajectory needs a finite start, a 2-D position and a speed >= 0; got {self}."
             raise ValueError(msg)
         rows = [[self.start_time_s, *self.position_m, self.heading_rad, self.speed_mps]]
         # A chain: each leg starts where the one before ended.

@@ -259,7 +259,7 @@ calls the same `extend` (steps 3 to 5, with `ScanTerms`, `Ranking` and `murty_k_
 | Hit, miss | $\ln(P_D\,g/\lambda_c)$, $\ln(1 - P_D P_G)$ | $\ln(r P_D\,g)$, $\ln(1 - r P_D P_G)$ |
 | A plot no leaf takes | adds 0 | adds $\ln(\lambda_c + e)$, with $e$ the density of first detections of targets not yet seen: clutter, or a new target |
 | A hypothesis's `log_weight` | a score: the sum of its leaves' $L$; duplicates keep the best (`"max"`) | a log probability, summing to one over a cluster; duplicates add (`"sum"`) |
-| Children per prior | `k_best` each | a share of its own `k_best` (100 by default: `ScanTracker` does not pass the scenario's) in proportion to the prior's weight (`per_prior="weighted"`); Murty stops early at a child lighter than `prune_weight` of the prior's best (`min_share`) |
+| Children per prior | `k_best` each | a share of its own `k_best` (100 by default: `ScenarioTracker` does not pass the scenario's) in proportion to the prior's weight (`per_prior="weighted"`); Murty stops early at a child lighter than `prune_weight` of the prior's best (`min_share`) |
 | Pruning | `delete_drop`, `k_best`, N-scan | by weight and by existence (`prune_weight`, `prune_existence`), `k_best`; no N-scan |
 | Report | the leaves of each cluster's best hypothesis | each track's average over all its leaves, weighted by their hypotheses, where its existence passes 0.5 |
 | Where it lives | an associator inside `Tracker` | a second tracker class beside it |
@@ -285,13 +285,13 @@ from radar_forge.tracking import Scan, Tracker
 from radar_forge.tracking.filters import TaylorLinearisation
 from radar_forge.tracking.hypotheses import TrackOrientedMHT
 from radar_forge.tracking.initiation import DirectStateInitiator
-from radar_forge.tracking.measurement import LinearMeasurement
+from radar_forge.tracking.measurement import DirectStateMeasurement
 from radar_forge.tracking.motion import ConstantVelocity
 
 # The state is north position and its rate; a plot is a north position, sigma 10 m.
 motion = ConstantVelocity("y", sigma_acceleration_mps2=0.5)
 tracker = Tracker(
-    {"north": LinearMeasurement(motion.state_layout, ("y_m",))},
+    {"north": DirectStateMeasurement(motion.state_layout, ("y_m",))},
     motion,
     TaylorLinearisation(),
     0.99,  # P_G

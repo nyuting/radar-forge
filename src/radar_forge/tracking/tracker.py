@@ -1,7 +1,7 @@
 r"""The scan loop over a bank of tracks: its lifecycle rules and :class:`Tracker`.
 
 :meth:`Tracker.process` takes one :class:`Scan` and runs, over every track the scan could see
-(``coverage``; default all) and every measurement at once: predict, by one model or an IMM;
+(``detectable_tracks``; default all) and every measurement at once: predict, by one model or an IMM;
 drop rows past ``max_coast_time_s``; innovate and gate through each model the selector offers,
 a pair keeping the first it passes; associate, confirmed tracks first (the default) or jointly
 (tracker-001 §5.1), by assignment or, for an associator that weights, by JPDA over confirmed
@@ -45,13 +45,11 @@ from radar_forge.tracking.association import (
     chi_square_gate_threshold,
     gate,
 )
+from radar_forge.tracking.bank import TrackBank, TrackStatus, is_confirmed
 from radar_forge.tracking.filters import (
     Innovation,
     Linearisation,
-    TrackBank,
-    TrackStatus,
     innovate,
-    is_confirmed,
     predict,
     update,
     update_weighted,
@@ -75,7 +73,7 @@ from radar_forge.tracking.motion import MotionModel, check_covariances
 from radar_forge.tracking.ranking import _CARRIED
 
 __all__ = [
-    "Coverage",
+    "DetectableTracks",
     "ModelSelector",
     "Scan",
     "Tracker",
@@ -150,7 +148,7 @@ class ModelSelector(Protocol):
         ...
 
 
-class Coverage(Protocol):
+class DetectableTracks(Protocol):
     """Which tracks a scan could have seen, such as those in a rotating radar's sector.
 
     A track the scan could not see is neither predicted, gated nor counted: its row waits,
@@ -203,7 +201,7 @@ class Tracker:
         *,
         assignment: Literal["confirmed_first", "joint"] = "confirmed_first",
         model_selector: ModelSelector | None = None,
-        coverage: Coverage | None = None,
+        detectable_tracks: DetectableTracks | None = None,
         existence: ExistencePolicy | None = None,
         max_birth_clutter_density: float | None = None,
     ) -> None:
@@ -242,7 +240,7 @@ class Tracker:
         self.cost = cost
         self.assignment = assignment
         self.model_selector = model_selector
-        self.coverage = coverage
+        self.detectable_tracks = detectable_tracks
         self.existence = existence
         self.max_birth_clutter_density = max_birth_clutter_density
         self.imm = motion if isinstance(motion, InteractingMultipleModel) else None
@@ -303,8 +301,8 @@ class Tracker:
             return self._branch(scan, model, self._mht, self.tree)
         time_s = max(scan.time_s, float(self.bank.time_s.max(initial=scan.time_s)))
         seen = np.ones(self.bank.n_tracks, dtype=bool)
-        if self.coverage is not None:
-            seen = np.asarray(self.coverage(self.bank, scan), dtype=bool)
+        if self.detectable_tracks is not None:
+            seen = np.asarray(self.detectable_tracks(self.bank, scan), dtype=bool)
         bank = self.bank if seen.all() else self.bank.compact(seen)
         bank = self._predict(bank, time_s)
         no_index = np.full(bank.n_tracks, -1, dtype=np.int64)
@@ -625,8 +623,8 @@ class Tracker:
         leaves = tree.bank
         time_s = max(scan.time_s, float(leaves.time_s.max(initial=scan.time_s)))
         seen = np.ones(leaves.n_tracks, dtype=bool)
-        if self.coverage is not None:
-            seen = np.asarray(self.coverage(leaves, scan), dtype=bool)
+        if self.detectable_tracks is not None:
+            seen = np.asarray(self.detectable_tracks(leaves, scan), dtype=bool)
         seen = np.isin(leaves.track_id, leaves.track_id[seen])
         bank = self._predict(leaves.compact(seen), time_s)
         none = np.full(bank.n_tracks, -1, dtype=np.int64)

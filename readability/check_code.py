@@ -651,17 +651,17 @@ PAGE_PATH = re.compile(r"docs/user-guide/\d\d-[\w-]+\.md")
 # The modules whose page is still to write or to point at, by the page planned for each
 # ("none": the module follows from its name and says what it models instead).
 _TRACKING_PAGE_06 = (
-    "association clutter_map filters initiation lifecycle measurement metrics motion tracker"
+    "association bank clutter_map filters initiation lifecycle measurement metrics motion tracker"
 )
 NO_PAGE_BY_PAGE = {
-    "06-tracking": ("scan_tracker", *(f"tracking/{m}" for m in _TRACKING_PAGE_06.split())),
+    "06-tracking": ("scenario_tracker", *(f"tracking/{m}" for m in _TRACKING_PAGE_06.split())),
     "08 the data chip": ("datachip",),
     "10 the receive array": ("array",),
     "11 direction of arrival": ("doa", "verify/doa"),
     "12 the plot-level scene": ("plot_simulator", "trajectory"),
     "13 many targets": (
         "verify/multitarget",
-        *(f"tracking/{m}" for m in ("imm", "hypotheses", "pmbm")),
+        *(f"tracking/{m}" for m in ("imm", "hypotheses", "pmbm", "ranking")),
     ),
     "none": ("clustering", "figures", "scenario", "settings", "verify/chain", "verify/stepper"),
 }

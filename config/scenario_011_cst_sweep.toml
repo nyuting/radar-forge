@@ -77,7 +77,7 @@ pmbm_resolved_lead_min = -0.05
 
 [[target]]
 name = "P1"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [244.34, -19998.51]   # 20 km at azimuth 179.3 deg
 heading_deg = 179.3
@@ -85,7 +85,7 @@ speed_mps = 72.0
 
 [[target]]
 name = "P2"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [-244.34, -19998.51]  # 20 km at azimuth 180.7 deg
 heading_deg = 180.7

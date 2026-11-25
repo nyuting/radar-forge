@@ -1,6 +1,6 @@
 r"""Track initiators: a new row's mean and covariance from one measurement and a prior.
 
-:class:`DirectStateInitiator` writes a linear measurement's coordinates and their R into the
+:class:`DirectStateInitiator` writes a direct-state measurement's coordinates and their R into the
 prior; :class:`DebiasedSphericalInitiator` converts a spherical measurement to an ENU position
 without the bias of the naive conversion (:func:`debiased_spherical_to_enu`). Every later
 update uses the measurement model itself; converting is allowed only to seed a track.
@@ -24,9 +24,9 @@ from numpy.typing import ArrayLike, NDArray
 
 from radar_forge.tracking._linalg import symmetrise
 from radar_forge.tracking.measurement import (
-    LinearMeasurement,
+    DirectStateMeasurement,
     MeasurementModel,
-    RangeAzimuthElevationRangeRate,
+    SphericalMeasurement,
 )
 from radar_forge.tracking.motion import check_covariances
 
@@ -87,11 +87,12 @@ class _PriorInitiator:
 
 
 class DirectStateInitiator(_PriorInitiator):
-    """Start a track by writing a linear measurement's coordinates and their R into a prior.
+    """Start a track by writing a direct-state measurement's coordinates and their R into a prior.
 
     Unmeasured coordinates keep the prior, whose measured block must be uncorrelated with the
     rest. ``seed_names`` copies only those, such as range while a folded rate is untrusted.
-    A model that is not a :class:`~radar_forge.tracking.measurement.LinearMeasurement` starts none.
+    A model that is not a :class:`~radar_forge.tracking.measurement.DirectStateMeasurement` starts
+    none.
 
     References
     ----------
@@ -115,7 +116,7 @@ class DirectStateInitiator(_PriorInitiator):
         model: MeasurementModel,
     ) -> Rows | None:
         """Return the seeded rows, or None for a model that is not linear."""
-        if not isinstance(model, LinearMeasurement):
+        if not isinstance(model, DirectStateMeasurement):
             return None
         names = self.seed_names or model.measurement_layout.names
         rows = np.asarray(model.measurement_layout.indices(names))
@@ -193,7 +194,7 @@ def debiased_spherical_to_enu(
 class DebiasedSphericalInitiator(_PriorInitiator):
     """Start a track at a spherical measurement's debiased position; the rest keeps the prior.
 
-    Needs a :class:`~radar_forge.tracking.measurement.RangeAzimuthElevationRangeRate` model that
+    Needs a :class:`~radar_forge.tracking.measurement.SphericalMeasurement` model that
     reports range and azimuth, with independent errors; the height keeps the prior when no
     elevation is reported. Every later update uses the spherical model itself.
 
@@ -209,7 +210,7 @@ class DebiasedSphericalInitiator(_PriorInitiator):
         model: MeasurementModel,
     ) -> Rows | None:
         """Return the converted rows, or None for a model without range and azimuth."""
-        if not isinstance(model, RangeAzimuthElevationRangeRate) or not (
+        if not isinstance(model, SphericalMeasurement) or not (
             {"range_m", "azimuth_rad"} <= set(model.names)
         ):
             return None
