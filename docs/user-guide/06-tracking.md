@@ -499,9 +499,10 @@ from here.
 ## Limits
 
 **Built, but not walked through on this page.** The page walks through the single-target
-tracker of scenario 003. The many-target methods of scenario 011 (the IMM and `ConstantTurn`,
-PDA and the JPDA family, Murty's k best, track-oriented MHT, PMBM, confirmation by existence,
-GOSPA and trajectory GOSPA, and coverage) are configured as
+tracker of scenario 003. [Page 7](07-many-targets.md) walks through track-oriented MHT, Murty's
+k best and what PMBM shares with it. The other many-target methods of scenario 011 (the IMM and
+`ConstantTurn`, PDA and the JPDA family, the rest of PMBM, confirmation by existence, GOSPA and
+trajectory GOSPA, and coverage) are configured as
 [above](#choosing-the-associator-and-the-motion-model); their docstrings and
 `spec/tracker-001.md` describe them. An IQ scenario takes JPDA or MHT only with one
 measurement model a scan, and PMBM and the IMM not at all.
