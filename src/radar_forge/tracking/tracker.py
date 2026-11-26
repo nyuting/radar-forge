@@ -46,6 +46,7 @@ from radar_forge.tracking.association import (
     gate,
 )
 from radar_forge.tracking.bank import TrackBank, TrackStatus, is_confirmed
+from radar_forge.tracking.extension import MEASUREMENT_IF_CARRIED, PARENT_IF_NEW_TREE
 from radar_forge.tracking.filters import (
     Innovation,
     Linearisation,
@@ -70,7 +71,6 @@ from radar_forge.tracking.lifecycle import (
 )
 from radar_forge.tracking.measurement import MeasurementModel, _MarginalModel
 from radar_forge.tracking.motion import MotionModel, check_covariances
-from radar_forge.tracking.ranking import _CARRIED
 
 __all__ = [
     "DetectableTracks",
@@ -636,18 +636,22 @@ class Tracker:
         size = scan.measurements.shape[1]
         seeds = self.initiator.initiate(np.zeros((0, size)), np.zeros((0, size, size)), model)
         may_start = self._may_start(scan) & (seeds is not None)
-        step = mht.hypothesise(
+        branching = mht.hypothesise(
             trees,
             covered,
             innovations[0][0].log_likelihood,
             chosen >= 0,
             clutter_density=scan.clutter_density,
             may_start=may_start,
-            linking=None if self.assignment == "joint" else is_confirmed(bank.status),
+            joining_leaves=None if self.assignment == "joint" else is_confirmed(bank.status),
         )
-        kept, new = step.measurement == _CARRIED, step.parent < 0
-        grown = ~kept & ~new
-        rows, taken = (np.cumsum(covered) - 1)[step.parent[grown]], step.measurement[grown]
+        is_carried = branching.measurement == MEASUREMENT_IF_CARRIED
+        is_new_tree = branching.parent == PARENT_IF_NEW_TREE
+        is_branched = ~is_carried & ~is_new_tree
+        rows, taken = (
+            (np.cumsum(covered) - 1)[branching.parent[is_branched]],
+            branching.measurement[is_branched],
+        )
         innovation, modes = innovations[0]
         scored = (innovation.take(rows), tuple(mode.take(rows) for mode in modes))
         children = self._update(bank.take(rows), [scored], chosen[rows], taken)
@@ -655,24 +659,30 @@ class Tracker:
         state = np.where(hit, TrackStatus.CONFIRMED, TrackStatus.COASTING)
         children = replace(
             children,
-            status=np.where(step.confirmed[grown], state, TrackStatus.TENTATIVE).astype(np.int8),
+            status=np.where(branching.confirmed[is_branched], state, TrackStatus.TENTATIVE).astype(
+                np.int8
+            ),
             n_hits=(children.n_hits + hit).astype(np.int32),
             n_misses=np.where(hit, 0, children.n_misses + 1).astype(np.int32),
             n_scans=(children.n_scans + 1).astype(np.int32),
             last_hit_time_s=np.where(hit, time_s, children.last_hit_time_s),
         )
-        free = step.measurement[new]
+        free = branching.measurement[is_new_tree]
         ids = np.arange(self._next_track_id, self._next_track_id + free.size, dtype=np.int64)
         start = self.initiator.initiate(scan.measurements[free], scan.noise_covariance[free], model)
-        status = np.where(step.confirmed[new], TrackStatus.CONFIRMED, TrackStatus.TENTATIVE)
+        status = np.where(
+            branching.confirmed[is_new_tree], TrackStatus.CONFIRMED, TrackStatus.TENTATIVE
+        )
         roots = bank.take(np.zeros(0, dtype=np.intp))
         if start is not None:
             roots = self._roots(*start, time_s, ids, status, free)
-        carried = leaves.take(step.parent[kept])
+        carried = leaves.take(branching.parent[is_carried])
         none = np.full(carried.n_tracks, -1, dtype=np.int64)
         carried = replace(carried, nis=np.full(carried.n_tracks, np.nan), measurement_index=none)
-        order = np.concatenate([np.flatnonzero(kept), np.flatnonzero(grown), np.flatnonzero(new)])
-        self.trees = step.grow(carried.join(children, roots).take(np.argsort(order)))
+        order = np.concatenate(
+            [np.flatnonzero(is_carried), np.flatnonzero(is_branched), np.flatnonzero(is_new_tree)]
+        )
+        self.trees = branching.grow(carried.join(children, roots).take(np.argsort(order)))
         report = self.trees.bank.take(self.trees.best_leaves())
         gone = self.bank.compact(~np.isin(self.bank.track_id, self.trees.bank.track_id))
         gone = replace(gone, status=np.full(gone.n_tracks, TrackStatus.DELETED, dtype=np.int8))

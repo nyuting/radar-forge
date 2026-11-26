@@ -30,20 +30,14 @@ from radar_forge.scenario import Scenario, load_scenario
 from radar_forge.scenario_tracker import ScenarioTracker
 from radar_forge.tracking.association import GlobalNearestNeighbour
 from radar_forge.tracking.bank import TrackStatus
+from radar_forge.tracking.extension import Ranking, ScanTerms, extend
 from radar_forge.tracking.filters import TaylorLinearisation
-from radar_forge.tracking.hypotheses import (
-    CONFIRM_SCORE,
-    DELETE_DROP,
-    GlobalHypotheses,
-    TrackOrientedMHT,
-    collapse,
-    extend,
-)
+from radar_forge.tracking.global_hypotheses import GlobalHypotheses, collapse
+from radar_forge.tracking.hypotheses import CONFIRM_SCORE, DELETE_DROP, TrackOrientedMHT
 from radar_forge.tracking.initiation import DirectStateInitiator, SphericalInitiator
 from radar_forge.tracking.lifecycle import LifecyclePolicy
 from radar_forge.tracking.measurement import DirectStateMeasurement, SphericalMeasurement
 from radar_forge.tracking.motion import ConstantVelocity
-from radar_forge.tracking.ranking import Ranking, ScanTerms
 from radar_forge.tracking.tracker import Scan, Tracker
 from radar_forge.trajectory import Trajectory
 

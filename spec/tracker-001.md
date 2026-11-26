@@ -299,7 +299,7 @@ the metrics of `spec/data-001-formats.md` §6.9; for many targets GOSPA and traj
 - **D29: track-oriented MHT inside the one loop**, its leaves a bank, its global hypotheses
   pairs per cluster; confirmation and deletion by score on its path only.
 - **D30: PMBM a second tracker**, sharing the models, `innovate`, `murty_k_best` and the
-  hypothesis machinery of `tracking/hypotheses.py`.
+  hypothesis machinery of `tracking/extension.py` and `tracking/global_hypotheses.py`.
 
 ## 9. Limitations
 

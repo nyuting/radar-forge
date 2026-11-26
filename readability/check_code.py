@@ -661,7 +661,7 @@ NO_PAGE_BY_PAGE = {
     "12 the plot-level scene": ("plot_simulator", "trajectory"),
     "13 many targets": (
         "verify/multitarget",
-        *(f"tracking/{m}" for m in ("imm", "hypotheses", "pmbm", "ranking")),
+        *(f"tracking/{m}" for m in ("imm", "hypotheses", "pmbm", "extension", "global_hypotheses")),
     ),
     "none": ("clustering", "figures", "scenario", "settings", "verify/chain", "verify/stepper"),
 }

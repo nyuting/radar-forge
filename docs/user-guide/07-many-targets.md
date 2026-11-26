@@ -358,7 +358,8 @@ one. At 2.3025, just more than one miss, a branch survives one miss but not two 
 ## Where next
 
 [7b. MHT in the code](07b-mht-in-the-code.md) walks each step through `tracking/hypotheses.py`,
-runs MHT in scenario 011, and lists its knobs, its surprises and its limits.
+`tracking/extension.py` and `tracking/global_hypotheses.py`, runs MHT in scenario 011, and lists
+its knobs, its surprises and its limits.
 
 ## References
 

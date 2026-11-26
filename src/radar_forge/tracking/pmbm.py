@@ -35,6 +35,13 @@ from numpy.typing import ArrayLike, NDArray
 from radar_forge.tracking._linalg import symmetrise
 from radar_forge.tracking.association import chi_square_gate_threshold, gate
 from radar_forge.tracking.bank import TrackBank, TrackStatus
+from radar_forge.tracking.extension import (
+    MEASUREMENT_IF_CARRIED,
+    PARENT_IF_NEW_TREE,
+    Ranking,
+    ScanTerms,
+    extend,
+)
 from radar_forge.tracking.filters import (
     Linearisation,
     TaylorLinearisation,
@@ -42,11 +49,10 @@ from radar_forge.tracking.filters import (
     predict,
     update,
 )
-from radar_forge.tracking.hypotheses import GlobalHypotheses, collapse, extend, split_clusters
+from radar_forge.tracking.global_hypotheses import GlobalHypotheses, collapse, split_clusters
 from radar_forge.tracking.initiation import Initiator
 from radar_forge.tracking.measurement import MeasurementModel
 from radar_forge.tracking.motion import MotionModel
-from radar_forge.tracking.ranking import _CARRIED, Ranking, ScanTerms
 from radar_forge.tracking.tracker import DetectableTracks, Scan
 
 __all__ = ["PmbmTracker"]
@@ -70,7 +76,7 @@ class PmbmTracker:
     where ``Scan.clutter_density`` exceeds ``max_birth_clutter_density``, the birth limit
     every tracker shares. ``initiator`` places a first detection's density. Under
     ``"confirmed_first"`` only Bernoullis of existence 0.5 or more join clusters, as the
-    tracker's confirmed tracks do (:func:`~radar_forge.tracking.hypotheses.extend`).
+    tracker's confirmed tracks do (:func:`~radar_forge.tracking.extension.extend`).
     :meth:`process` returns each track's marginal Bernoulli, moment-matched over its
     hypotheses ([2] §IV-A, (65)), where its existence passes 0.5, labelled by the
     measurement that opened the track. The estimators of [1] §VI report one global
@@ -196,50 +202,53 @@ class PmbmTracker:
             miss=miss,
             unassigned=unassigned,
             may_start=opened >= self.prune_existence,
-            linking=None if self.assignment == "joint" else existence >= 0.5,
+            joining_leaves=None if self.assignment == "joint" else existence >= 0.5,
         )
         ranking = Ranking(
             self.k_best, non_assignment_cost=0.0, per_prior="weighted", min_share=self.prune_weight
         )
-        step = extend(self.hypotheses, terms, ranking)
-        parent, code = step.parent, step.measurement
+        extension = extend(self.hypotheses, terms, ranking)
+        parent, measurement = extension.parent, extension.measurement
         # Index -1, a new track's parent, reads an appended last entry.
         row = np.append(np.cumsum(covered) - 1, -1)
         prior = np.append(existence, 1.0)[row[parent]]
         missed = prior * (1 - p_d * p_g) / (1 - prior * p_d * p_g)
         stored = np.append(local.existence, 1.0)[parent]
-        new_existence = np.where(code >= 0, 1.0, missed)
-        new_existence = np.where(code == _CARRIED, stored, new_existence)
+        new_existence = np.where(measurement >= 0, 1.0, missed)
+        new_existence = np.where(measurement == MEASUREMENT_IF_CARRIED, stored, new_existence)
         new_existence = np.where(
-            parent < 0, np.append(opened, 0.0)[np.where(parent < 0, code, -1)], new_existence
+            parent < 0, np.append(opened, 0.0)[np.where(parent < 0, measurement, -1)], new_existence
         )
-        used, hypotheses = self._prune(step.hypotheses, new_existence)
-        parent, code, new_existence = parent[used], code[used], new_existence[used]
-        kept, new = code == _CARRIED, parent < 0
-        grown = ~kept & ~new
-        rows, taken = row[parent[grown]], code[grown]
+        used, hypotheses = self._prune(extension.hypotheses, new_existence)
+        parent, measurement, new_existence = parent[used], measurement[used], new_existence[used]
+        is_carried = measurement == MEASUREMENT_IF_CARRIED
+        is_new_tree = parent == PARENT_IF_NEW_TREE
+        is_branched = ~is_carried & ~is_new_tree
+        rows, taken = row[parent[is_branched]], measurement[is_branched]
         children = update(bank.take(rows), innovation.take(rows), taken)
         nis = np.column_stack([innovation.nis, np.full(bank.n_tracks, np.nan)])[rows, taken]
         children = replace(
             children,
-            existence=new_existence[grown],
+            existence=new_existence[is_branched],
             measurement_index=taken.astype(np.int64),
             nis=nis,
         )
-        free = code[new]
+        free = measurement[is_new_tree]
         ids = np.arange(self._next_track_id, self._next_track_id + free.size, dtype=np.int64)
         roots = bank.take(np.zeros(0, dtype=np.intp))
         start = self.initiator.initiate(z[free], noise[free], self.measurement)
         if start is not None and free.size:
             status = np.full(free.size, TrackStatus.TENTATIVE)
             roots = roots.append(*start, time_s, ids, status, free, existence=opened[free])
-        carried = local.take(parent[kept])
+        carried = local.take(parent[is_carried])
         carried = replace(
             carried,
             nis=np.full(carried.n_tracks, np.nan),
             measurement_index=np.full(carried.n_tracks, -1, dtype=np.int64),
         )
-        order = np.concatenate([np.flatnonzero(kept), np.flatnonzero(grown), np.flatnonzero(new)])
+        order = np.concatenate(
+            [np.flatnonzero(is_carried), np.flatnonzero(is_branched), np.flatnonzero(is_new_tree)]
+        )
         self.local = carried.join(children, roots).take(np.argsort(order))
         self.hypotheses = _normalised(
             collapse(

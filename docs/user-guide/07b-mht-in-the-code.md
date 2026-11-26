@@ -1,8 +1,9 @@
 # 7b. MHT in the code
 
-Read this page with `tracking/hypotheses.py` open. It assumes [page 7](07-many-targets.md): the
-tree, branch, leaf and global hypothesis of its opening, its track score, and its four-scan
-example, whose scan numbers the steps below quote.
+Read this page with `tracking/hypotheses.py` open, beside `tracking/extension.py` for Cluster,
+Rank and Branch, and `tracking/global_hypotheses.py` for the global hypotheses. It assumes
+[page 7](07-many-targets.md): the tree, branch, leaf and global hypothesis of its opening, its
+track score, and its four-scan example, whose scan numbers the steps below quote.
 
 ## Each step in detail
 
@@ -15,71 +16,77 @@ steps 2 to 7 are `TrackOrientedMHT.hypothesise`, which takes likelihoods and ret
 `Branching`. The tracker's M-of-N lifecycle (`n_confirm_hits`, `n_delete_misses`) is not used:
 MHT's track score does the confirming and deleting.
 
-1. **Predict and gate** (`Tracker._branch`, `Tracker._score`). `Tracker._branch` predicts every
-   leaf of every covered tree; a tree is covered whole when any leaf is (page 6's
+1. **Predict and gate** (`tracker.py`: `Tracker._branch`, `Tracker._score`). `Tracker._branch`
+   predicts every leaf of every covered tree; a tree is covered whole when any leaf is (page 6's
    `DetectableTracks` says which). `Tracker._score` then, for every (leaf, plot) pair, forms
    the innovation, applies the gate, and returns the pair's association cost and its $\ln g$;
    MHT reads only the gate and $\ln g$.
    *Why:* without the gate every leaf would branch on every plot of the scan.
-2. **Score the choices** (`hypothesise`, `ScanTerms`). Each gated pair gets its hit term and
-   each leaf its miss term. `may_start`, computed by `Tracker._may_start` and passed in, marks
-   the plots that may start a tree: where the clutter is no denser than the tracker's *birth
-   limit*, `max_birth_clutter_density`, if the initiator can start a track from this scan's
-   measurement model.
+2. **Score the choices** (`hypotheses.py`: `_score_choices`; `extension.py`: `ScanTerms`). Each
+   gated pair gets its hit term and each leaf its miss term. `may_start`, computed by
+   `Tracker._may_start` and passed in, marks the plots that may start a tree: where the clutter
+   is no denser than the tracker's *birth limit*, `max_birth_clutter_density`, if the initiator
+   can start a track from this scan's measurement model.
    *Why:* the NIS says which plot is nearest. It cannot weigh a hit against a miss or a new
    track, nor be added up over scans; a log-likelihood ratio can.
-3. **Cluster** (`extend`, `_cluster_groups`). Clusters with no covered leaf are set aside; the
-   others join where their *joining gates* hold a common plot: every leaf's gate under
-   `"joint"`, only confirmed leaves' under `"confirmed_first"`. A group is ranked together and
-   is one cluster from then on (scan 2).
+3. **Cluster** (`extension.py`: `extend`, `_cluster`). Clusters with no covered leaf are set
+   aside; the others join where their *joining gates* hold a common plot: every leaf's gate
+   under `"joint"`, only confirmed leaves' under `"confirmed_first"`. A group is ranked together
+   and is one cluster from then on (scan 2).
    *Why:* without clusters, six separate pairs at ten hypotheses each would be a million joint
    hypotheses in place of sixty.
-4. **Rank** (`_joint_priors`, `murty_k_best`, `_ranked_children`). A *prior* is a hypothesis
-   kept from the last scan (not a Bayesian prior), or one from each joined cluster taken
-   together; the `k_best` best are kept. Murty gives each its `k_best` best assignments, the
-   *children*: every covered leaf takes one gated plot or a miss, at the break-even cost, and no
-   plot twice; under `"confirmed_first"` a tentative leaf may take only plots outside every
-   confirmed gate. Up to `k_best` priors with `k_best` children each makes up to `k_best`²
-   children, pooled and cut to the group's `k_best` best. A cluster with no gated plot, as on a
-   scan with no plots, is ranked too: one child per prior, every leaf missing.
+4. **Rank** (`extension.py`: `_rank`, `_joint_priors`, `_ranked_children`; `association.py`:
+   `murty_k_best`). A *prior* is a hypothesis kept from the last scan (not a Bayesian prior), or
+   one from each joined cluster taken together; the `k_best` best are kept. Murty gives each its
+   `k_best` best assignments, the *children*: every covered leaf takes one gated plot or a miss,
+   at the break-even cost, and no plot twice. Under `"confirmed_first"` a tentative leaf may take
+   a plot inside a confirmed gate only when that confirmed leaf is in its own group; otherwise
+   only plots outside every confirmed gate. Up to `k_best` priors with `k_best` children each
+   makes up to `k_best`² children, pooled and cut to the group's `k_best` best. A cluster with no
+   gated plot, as on a scan with no plots, is ranked too: one child per prior, every leaf
+   missing.
    *Why:* the assignments grow factorially and almost all are hopeless; Murty's method returns
    the best few in order. Without it the choice is to list them all, or to keep one.
-5. **Branch** (`_branch_child`, `_carry_prior`, `_extension`). Each kept child becomes a new
-   hypothesis, and each of its choices a new leaf, (old leaf, plot) or (old leaf, miss), made
-   once however many hypotheses use it. A leaf the scan does not cover is carried with its
-   score and node number unchanged. Under `"joint"` a `may_start` plot a child leaves over
-   starts a tree in it (scan 2: track 3). The set-aside clusters are carried; last, each lone
-   plot starts a tree in a cluster of its own (scan 1): one that may start a track, lies in no
-   joining gate and is taken by no group's best child. Clusters are numbered in that order.
+5. **Branch** (`extension.py`: `_branch`, `_branch_child`, `_carry_prior`, `_extension`). Each
+   kept child becomes a new hypothesis, and each of its choices a new leaf, (old leaf, plot) or
+   (old leaf, miss), made once however many hypotheses use it. A leaf the scan does not cover is
+   carried with its score and node number unchanged. Under `"joint"` a `may_start` plot a child
+   leaves over starts a tree in it (scan 2: track 3). The set-aside clusters are carried; last,
+   each lone plot starts a tree in a cluster of its own (scan 1): one that may start a track,
+   lies in no joining gate and is taken by no group's best child. Clusters are numbered in that
+   order.
    *Why:* a leaf is not overwritten with one plot; it is continued in every way a kept
    hypothesis asks for.
-6. **Add up the scores** (`_score_leaves`). Each new leaf gets its parent's score plus its hit
-   or miss (a new tree 0), the branch's highest score `peak`, whether the branch is confirmed,
-   a new `node` number and its `ancestry`.
+6. **Add up the scores** (`hypotheses.py`: `_add_up_scores`). Each new leaf gets its parent's
+   score plus its hit or miss (a new tree 0), the branch's highest score `peak`, whether the
+   branch is confirmed, a new `node` number and its `ancestry`.
    *Why:* confirming and deleting judge a whole branch, and step 7 must know where each leaf
    came from.
-7. **Prune** (`_prune`). Every leaf branches on every scan, so the leaves would grow
-   exponentially. Five cuts, in this order:
-   - *Delete* each leaf past `delete_drop`
+7. **Prune** (`hypotheses.py`: `_prune`). Every leaf branches on every scan, so the leaves would
+   grow exponentially. Five cuts, in this order:
+   - *Delete* (`_delete`) each leaf past `delete_drop`
      ([page 7](07-many-targets.md#the-track-score-quantities-and-equations)); a hypothesis that
-     held it then holds no leaf of that tree. Without it, the tree of an aircraft that has left
-     would coast for ever.
-   - *Keep the best:* `collapse` merges hypotheses that hold the same leaves and keeps each
-     cluster's `k_best` best.
+     held it then holds no leaf of that tree. Each hypothesis is then re-scored as the sum of
+     the scores of the leaves it still holds, so one that lost a leaf gives up that leaf's
+     score, and rises if that score was negative. Without it, the tree of an aircraft that has
+     left would coast for ever.
+   - *Keep the best:* `collapse` (`global_hypotheses.py`) merges hypotheses that hold the same
+     leaves and keeps each cluster's `k_best` best.
    - *N-scan:* `_n_scan` keeps a hypothesis only if it agrees with its cluster's best on every
      tree at least `n_scan_depth` scans old: the same such trees, each on a branch through the
      same node `n_scan_depth` scans back (scan 4 fixes scan 2). Without it a tree keeps
      branches that differ only in an old choice, which no new plot can settle.
-   - *Split:* leaves no hypothesis holds are dropped, and `split_clusters` moves each settled
-     tree to a cluster of its own (scan 4: track 2). Without it two aircraft that crossed once
-     would share one list of `k_best` hypotheses for good.
+   - *Split* (`_split`): leaves no hypothesis holds are dropped, and `split_clusters`
+     (`global_hypotheses.py`) moves each settled tree to a cluster of its own (scan 4: track 2).
+     Without it two aircraft that crossed once would share one list of `k_best` hypotheses for
+     good.
    - *Keep the best again:* `collapse` drops a cluster left with no leaf and cuts each cluster
      back to `k_best`.
-8. **Update and report** (`Tracker._branch`, `Branching.grow`, `TrackTrees.best_leaves`). Each
-   surviving leaf that took a plot gets its Kalman `update`, each new tree its first state from
-   the initiator. The report is the leaves of each cluster's best hypothesis: tentative until
-   the branch is confirmed, then confirmed on a hit and coasting on a miss. A tree with no leaf
-   left is reported once, deleted.
+8. **Update and report** (`tracker.py`: `Tracker._branch`; `hypotheses.py`: `Branching.grow`,
+   `TrackTrees.best_leaves`). Each surviving leaf that took a plot gets its Kalman `update`, each
+   new tree its first state from the initiator. The report is the leaves of each cluster's best
+   hypothesis: tentative until the branch is confirmed, then confirmed on a hit and coasting on a
+   miss. A tree with no leaf left is reported once, deleted.
    *Why update last:* a leaf pruned in step 7 never costs an update. *Why report the leader:*
    a user needs an answer on every scan.
 
@@ -100,9 +107,10 @@ MHT's track score does the confirming and deleting.
   copies. The pairs grow with the leaves; one table of every hypothesis against every tree
   would grow with their product (D29 again). "Track-oriented" names this: branches are stored
   and scored, and a global hypothesis only lists which go together.
-- **A `Branching` holds indices, not states**: for each surviving leaf its `parent` (−1 for a
-  new tree) and its `measurement` (a plot, −1 for a miss, −2 for a leaf the scan did not
-  cover). The `Tracker` does the updating, which makes MHT an associator.
+- **A `Branching` holds indices, not states**: for each surviving leaf its `parent` (an old
+  leaf's index, or `PARENT_IF_NEW_TREE`, −1, for a new tree) and its `measurement` (a plot's
+  index, `MEASUREMENT_IF_MISS`, −1, for a miss, or `MEASUREMENT_IF_CARRIED`, −2, for a leaf the
+  scan did not cover). The `Tracker` does the updating, which makes MHT an associator.
 - **`GlobalHypotheses`, `extend`, `collapse` and `split_clusters` know nothing of track
   scores.** They take terms and weights, which lets PMBM use them (tracker-001 §8, D30).
 
@@ -201,9 +209,10 @@ scans of deferral buy a little accuracy here and cannot save track 16; `delete_d
 - **A new track and a false plot both score 0.** MHT keeps no "false plot" branch. A plot no
   leaf takes costs nothing and may start a tree at 0; its next hits and misses say which it was.
 - **Two tentative tracks take the same plot.** Under `"confirmed_first"`, the default and
-  scenario 011's, only confirmed leaves' gates join clusters. Each tentative tree is ranked
-  alone, so two may take one plot, and a plot starts a tree only outside every confirmed gate,
-  if no group's best child took it. `"joint"` clusters every tree.
+  scenario 011's, only confirmed leaves' gates join clusters. A cluster with no confirmed leaf
+  is ranked alone, so two tentative tracks in different clusters may take one plot, and a plot
+  starts a tree only outside every confirmed gate, if no group's best child took it. `"joint"`
+  clusters every tree.
 - **A confirmed track's score is under `confirm_score`.** Once a branch reaches it, it stays
   confirmed; only `delete_drop` ends it. A cue from `Tracker.seed` starts at `confirm_score`.
 - **Cluster numbers change from scan to scan.** Clusters are renumbered every scan. A track's
