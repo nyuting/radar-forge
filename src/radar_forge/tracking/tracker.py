@@ -1,6 +1,6 @@
-r"""The scan loop over a bank of tracks: its lifecycle rules and :class:`Tracker`.
+r"""The tracker's scan loop: predict, gate, assign, update, confirm or delete, and start tracks.
 
-:meth:`Tracker.process` takes one :class:`Scan` and runs, over every track the scan could see
+:meth:`Tracker.process` takes one :class:`Scan` and runs, over every track the scan can see
 (``detectable_tracks``; default all) and every measurement at once: predict, by one model or an IMM;
 drop rows past ``max_coast_time_s``; innovate and gate through each model the selector offers,
 a pair keeping the first it passes; associate, confirmed tracks first (the default) or jointly
@@ -149,9 +149,9 @@ class ModelSelector(Protocol):
 
 
 class DetectableTracks(Protocol):
-    """Which tracks a scan could have seen, such as those in a rotating radar's sector.
+    """Which tracks a scan can see, such as those in a rotating radar's sector.
 
-    A track the scan could not see is neither predicted, gated nor counted: its row waits,
+    A track the scan cannot see is neither predicted, gated nor counted: its row waits,
     at its own time, for the scan that covers it.
     """
 

@@ -1,11 +1,10 @@
 # 7. Many targets: multiple hypothesis tracking
 
-`radar_forge.tracking.hypotheses` is track-oriented multiple hypothesis tracking (MHT). It is an
-associator, like the GNN of [page 6](06-tracking.md): it decides which plot belongs to which
-track. Where GNN decides on every scan and never looks back, MHT keeps a few answers open and
-lets the next scans choose between them. This page says what problem that solves, the score it
-adds up, the eight steps of one scan and why each is there, why the data is laid out as it is,
-and what it cannot do. JPDA, the IMM and GOSPA are not walked through here;
+`tracking/hypotheses.py` is track-oriented multiple hypothesis tracking (MHT): it defers data
+association over trees of candidate measurement histories. It is an associator, like the GNN
+of [page 6](06-tracking.md): it decides which plot belongs to which track. Where GNN decides on
+every scan and never looks back, MHT keeps a few answers open and lets the next scans choose
+between them. JPDA, the IMM and GOSPA are not walked through here;
 [page 6](06-tracking.md#choosing-the-associator-and-the-motion-model) lists them.
 
 ## What this stage does
@@ -22,9 +21,9 @@ Seven words carry the method. Each means one thing on this page and in the code.
 
 | Word | Meaning | In the code |
 | :-- | :-- | :-- |
-| tree | One track, with every way still open of explaining its plots. It starts on one plot | the rows of `TrackTree.bank` that share a `track_id` |
+| tree | One track, with every way still open of explaining its plots. It starts on one plot | the rows of `TrackTree.bank` that share a `track_id`; one `TrackTree` holds every tree |
 | branch | One path through a tree: scan by scan, the plot the track took, or a miss | a leaf's history; only its last few nodes are stored |
-| leaf | The end of a branch: one Kalman state and one score. A scan that covers it replaces it by one new leaf for every choice a kept hypothesis uses; any other scan carries it unchanged | a row of `TrackTree.bank` |
+| leaf | The end of a branch: one Kalman state and one score. A scan *covers* a leaf whose track it can see (page 6's `DetectableTracks`; a staring scan covers all). A covering scan replaces the leaf by one new leaf for every choice a kept hypothesis uses; any other scan carries it unchanged | a row of `TrackTree.bank` |
 | node | One step of a branch: what it took on one scan. Every new leaf gets a new node number; a carried leaf keeps its own | `TrackTree.node`, `TrackTree.ancestry` |
 | track score | The log of how much likelier a branch's plots are from one target than all false | `TrackTree.score` |
 | global hypothesis | At most one leaf from each tree of its cluster (none where the branch it held was deleted), with no plot used twice: one account of who took what. "Hypothesis" below means this | `GlobalHypotheses` |
@@ -143,15 +142,14 @@ a row.
 
 ## How it works, step by step
 
-`Tracker.process(scan)` runs `Tracker._branch` when its associator has a `hypotheses` method.
-One scan is eight steps. Steps 1 and 8 are the `Tracker`'s and use page 6's filter. Steps 2
-to 7 are `TrackOrientedMHT.hypotheses`, which never touches a Kalman state: it takes
+One scan is eight steps. Steps 1 and 8 are `Tracker._branch`'s and use page 6's filter. Steps
+2 to 7 are `TrackOrientedMHT.hypotheses`, which never touches a Kalman state: it takes
 likelihoods and returns a `Branching`, the list of surviving leaves, each with the old leaf it
 continues and what it took. [Try it](#try-it) runs all eight on four scans; the scan numbers
-below are that example's.
+below are its.
 
 1. **Predict and gate.** `Tracker._branch` predicts every leaf of every tree the scan covers,
-   and `Tracker._score` scores each against every plot: one `predict`, one `innovate` and one
+   and `Tracker._score` gates each against every plot: one `predict`, one `innovate` and one
    `gate` over all the leaves at once, as page 6 does for tracks. Each (leaf, plot) pair comes
    out in the gate or not, with its $\ln g$.
    *Why:* without the gate every leaf would branch on every plot of the scan.
@@ -177,16 +175,19 @@ below are that example's.
    *Why:* the assignments grow factorially with the tracks and plots in a cluster, and almost
    all are hopeless. Murty's method returns the best few in order without listing the rest.
    Without it the choice is to list them all, or to keep one, which is GNN.
-5. **Branch.** `_branch_child` makes each kept child a new hypothesis, and each of its choices
-   a new leaf: (old leaf, plot) or (old leaf, miss). A leaf the scan does not cover is carried
-   into it unchanged, and a leaf that several hypotheses use is made once (`_extension`). With
-   `assignment = "joint"`, a plot that a child leaves over opens a new tree in that hypothesis
-   (scan 2: track 3). After every group, the clusters set aside in step 3 are carried
-   (`_carry_prior`). Last, each lone plot opens a tree in a cluster of its own (scan 1): one
-   that may start a track, lies in no joining gate (any gate under `"joint"`, a confirmed
-   leaf's otherwise) and was taken by no group's best child. Clusters are numbered in that
-   order, extended, carried, lone, and the next scan works through them by number. The result
-   is an `Extension`.
+5. **Branch.** The result is an `Extension`, built in this order:
+   - `_branch_child` makes each kept child a new hypothesis, and each of its choices a new
+     leaf: (old leaf, plot) or (old leaf, miss). A leaf the scan does not cover is carried into
+     it unchanged, and a leaf that several hypotheses use is made once (`_extension`).
+   - With `assignment = "joint"`, a plot that a child leaves over opens a new tree in that
+     hypothesis (scan 2: track 3).
+   - After every group, the clusters set aside in step 3 are carried (`_carry_prior`).
+   - Last, each lone plot opens a tree in a cluster of its own (scan 1): one that may start a
+     track, lies in no joining gate (any gate under `"joint"`, a confirmed leaf's otherwise)
+     and is taken by no group's best child.
+   - Clusters are numbered in that order, extended, carried, lone; the next scan works through
+     them by number.
+
    *Why:* this is where the alternatives are kept. A leaf is not overwritten with one plot; it
    is continued in every way a kept hypothesis asks for.
 6. **Add up the scores.** `TrackOrientedMHT._grow` gives each new leaf its parent's score plus
@@ -296,7 +297,8 @@ tracker = Tracker(
     TaylorLinearisation(),
     0.99,  # P_G
     TrackOrientedMHT(0.9, 0.99, k_best=3, n_scan_depth=2),  # P_D, P_G
-    DirectStateInitiator(np.zeros(2), np.diag([10.0, 20.0]) ** 2),  # a new rate: 0 +- 20 m/s
+    # The plot and its R replace the prior's position; a new rate is 0 +- 20 m/s.
+    DirectStateInitiator(np.zeros(2), np.diag([1.0, 20.0**2])),
     assignment="joint",
 )
 # One scan every 4 s, its plots listed south to north.
@@ -440,8 +442,12 @@ scan 2: a lead of 0.49 is 1.6 to 1
 scan 3: a lead of 4.06 is 58 to 1
 ```
 
-A difference of scores is a log of odds. On scan 2 the tracker would have bet on the wrong
-pairing at 1.6 to 1; one scan later the right one leads at 58 to 1.
+S is 6610.7 m², almost all of it the unknown rate carried over 4 s (4² × 20² = 6400 m²), so a
+plot spreads 81.3 m about the prediction. g is that Gaussian's density at each plot: −13 lies
+47 m from the prediction and +14 lies 74 m, so −13 has the larger g and the larger hit. The
+gate, ±209 m about −60 m, holds both plots, which is why scan 2 has one cluster. A difference
+of scores is a log of odds. On scan 2 the tracker would have bet on the wrong pairing at 1.6
+to 1; one scan later the right one leads at 58 to 1.
 
 ## Try it in a scenario
 
@@ -467,11 +473,11 @@ scans 11 and 12. What to look at:
   rows (`tracker` = `mht`) carry `score`. Track 16, on X1a, is confirmed at 68.38 on scan 10,
   coasting at 66.17 on scan 11 and at 61.28 on scan 12, and absent from scan 13, where track 19
   starts on X1a at 0; it is confirmed on scan 14 at 15.06.
-- **Why track 16 was lost.** A hypothesis uses no plot twice, so while two aircraft give one
-  merged plot, one of their tracks must miss. Each branch of track 16's tree missed on two
-  scans running, fell 4.43 below its peak, and was deleted at `delete_drop` = 2.3025.
-- **The swap score.** `mht_swap_fraction = 1`: the stage found one crossing, and a track
-  changed there. It counts a track lost and restarted, as here, the same as two tracks
+- **Why track 16 is lost.** A hypothesis uses no plot twice, so while two aircraft give one
+  merged plot, one of their tracks must miss. Each branch of track 16's tree misses on two
+  scans running, falls 4.43 below its peak, and is deleted at `delete_drop` = 2.3025.
+- **The swap score.** `mht_swap_fraction = 1`: the stage finds one crossing, and a track
+  changes there. It counts a track lost and restarted, as here, the same as two tracks
   exchanged.
 
 The run ends `1 check(s) failed`: `swap_fraction = 1, not in [0.0, 0.6]`. That line has no
@@ -484,8 +490,8 @@ again with `--scans 30`. Now a scan fixes what each track took on the scan befor
 `mht_leaf_count_max` falls from 5 to 2 and `mht_hypothesis_count_max` from 6 to 2: a tree
 keeps only this scan's hit and miss. `mht_gospa_mean_m` rises from 250.247 to 256.892, and
 `mht_swap_fraction` stays 1: track 16 is lost one scan sooner, on scan 12. Every other
-tracker's lines are unchanged. Three scans of deferral bought a little accuracy here, and
-could not save track 16: that was `delete_drop`'s doing.
+tracker's lines are unchanged. Three scans of deferral buy a little accuracy here, and cannot
+save track 16: `delete_drop` decides that.
 
 ### The four knobs
 
@@ -500,7 +506,7 @@ could not save track 16: that was `delete_drop`'s doing.
   confirmed, so fewer tracks made of false plots are; lower it and tracks are confirmed sooner,
   false ones too.
 - **`delete_drop`** (2.3025): raise it and a track outlives more misses in a row, and a false
-  track lingers longer: a miss costs 2.216, so 4.5 would allow two. Lower it under 2.216 and
+  track lingers longer: a miss costs 2.216, so 4.5 allows two. Lower it under 2.216 and
   one miss deletes. `inf` never deletes, as `config/scenario_011_cst_sweep.toml` sets.
 
 ## Things that look like bugs and aren't
@@ -537,8 +543,8 @@ could not save track 16: that was `delete_drop`'s doing.
   resolution cell, one of its tracks must miss on every scan.
 - Deferral long enough for a slow crossing. `tests/tracking/test_hypotheses.py` records 200
   trials of scenario 011's 10° crossing, which spends about sixteen scans in one cell: a track
-  changed after 0.780 of the crossings under GNN, 0.845 under MHT and 0.850 under JPDA, and
-  most of those were tracks lost, not exchanged. Three scans of deferral cannot bridge sixteen.
+  changes after 0.780 of the crossings under GNN, 0.845 under MHT and 0.850 under JPDA, and
+  most of those are tracks lost, not exchanged. Three scans of deferral cannot bridge sixteen.
 - Revising a report. `tracks.csv` holds each scan as MHT saw it then; no smoothed history is
   written once a pairing is fixed.
 

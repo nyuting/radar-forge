@@ -665,6 +665,25 @@ def test_the_seeds_of_one_target_are_consistent_with_their_covariance(
     assert low < nees_per_plot.mean() < high
 
 
+def test_for_a_fixed_target_the_seed_errs_less_than_the_unbiased_conversion(
+    rng: np.random.Generator,
+) -> None:
+    """At 0.1 rad and 20 km the seeds' mean squared error is below the naive point over λ's."""
+    n_plots, range_m, sigma_range_m, sigma_azimuth_rad = 20_000, 20_000.0, 10.0, 0.1
+    measured_range_m = range_m + sigma_range_m * rng.standard_normal(n_plots)
+    measured_azimuth_rad = sigma_azimuth_rad * rng.standard_normal(n_plots)
+    seed_m, _ = spherical_to_enu_moments(
+        measured_range_m, measured_azimuth_rad, 0.0, sigma_range_m, sigma_azimuth_rad
+    )
+    direction = np.stack([np.sin(measured_azimuth_rad), np.cos(measured_azimuth_rad)], axis=1)
+    naive_m = measured_range_m[:, None] * direction
+    unbiased_m = naive_m / np.exp(-(sigma_azimuth_rad**2) / 2)
+    truth_m = np.array([0.0, range_m])
+    seed_mse_m2 = np.mean(np.sum((seed_m[:, :2] - truth_m) ** 2, axis=1))
+    unbiased_mse_m2 = np.mean(np.sum((unbiased_m - truth_m) ** 2, axis=1))
+    assert seed_mse_m2 < unbiased_mse_m2
+
+
 @pytest.mark.parametrize(
     "arguments",
     [(0.0, 0.0, 0.0, 1.0, 0.1), (1e3, np.nan, 0.0, 1.0, 0.1), (1e3, 0.0, 0.0, -1.0, 0.1)],

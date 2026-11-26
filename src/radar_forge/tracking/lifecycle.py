@@ -51,7 +51,7 @@ class LifecyclePolicy:
     max_position_sigma_m: float | None = None
 
     def __post_init__(self) -> None:
-        """Reject a policy that could not work."""
+        """Reject a policy that cannot work."""
         counts = (self.n_confirm_hits, self.n_confirm_scans, self.n_delete_misses)
         # A bool is an int in Python, so the exact type is tested.
         if any(type(n) is not int for n in (*counts, self.n_reacquire_misses)) or not (

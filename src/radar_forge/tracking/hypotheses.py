@@ -1,4 +1,4 @@
-r"""Track-oriented multiple hypothesis tracking (MHT): association deferred over trees of histories.
+r"""Track-oriented MHT: defer data association over trees of candidate measurement histories.
 
 Each target is a tree whose leaves are its surviving association histories, rows of one
 :class:`~radar_forge.tracking.bank.TrackBank`, each scored by the log-likelihood ratio of
@@ -554,7 +554,7 @@ class TrackOrientedMHT:
     delete_drop: float = DELETE_DROP
 
     def __post_init__(self) -> None:
-        """Refuse settings that could not work."""
+        """Refuse settings that cannot work."""
         p_d, p_g = self.detection_probability, self.gate_probability
         counts = (self.k_best, self.n_scan_depth)
         if any(type(n) is not int or n < 1 for n in counts) or not (0 < p_d < 1 and 0 < p_g < 1):

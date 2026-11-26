@@ -1,4 +1,4 @@
-r"""The interacting multiple model (IMM) estimator over a bank of tracks.
+r"""The interacting multiple model (IMM): a track's estimate under several motion models at once.
 
 An IMM bank (:class:`~radar_forge.tracking.bank.TrackBank` with ``n_modes`` > 0) holds each
 track's estimate under every mode and the mode probabilities; its ``mean`` and ``covariance``

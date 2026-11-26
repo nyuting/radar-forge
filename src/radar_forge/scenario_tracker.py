@@ -1,4 +1,4 @@
-r"""A scenario's tracker: the ``[tracking]`` table as one tracker, fed one scan at a time.
+r"""A scenario's tracker: the [tracking] table built into one tracker, fed one scan at a time.
 
 :class:`ScenarioTracker` builds a :class:`~radar_forge.tracking.Tracker` (GNN, the JPDA family or
 MHT) or a :class:`~radar_forge.tracking.pmbm.PmbmTracker` from ``[tracking]``, for either kind

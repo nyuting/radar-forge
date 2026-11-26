@@ -119,7 +119,7 @@ class Scenario:
     doa: DoaSettings | None = None
 
     def __post_init__(self) -> None:
-        """Reject a scenario that could not run."""
+        """Reject a scenario that cannot run."""
         bursts = len(self.radars)
         plot_level = (
             self.sensor is not None and bursts == 0 and self.trajectories and not self.targets

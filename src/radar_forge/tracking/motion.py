@@ -1,4 +1,4 @@
-r"""Coordinate layouts and motion models, batched over leading axes.
+r"""Coordinate layouts and motion models: what each slot of a state holds, and how the state moves.
 
 Every model takes states ``(..., n_state)``, so a bank of tracks or all its sigma points go
 through one call. :class:`CoordinateLayout` names each coordinate and wraps its periodic values;

@@ -1,4 +1,4 @@
-r"""Track initiators: a new row's mean and covariance from one measurement and a prior.
+r"""Track initiators: a new track's mean and covariance from one measurement.
 
 :class:`DirectStateInitiator` writes a direct-state measurement's coordinates and their R into the
 prior; :class:`SphericalInitiator` writes the mean and covariance of the true ENU position given
@@ -75,7 +75,7 @@ class _PriorInitiator:
         """Copy the prior per measurement, and replace the measured rows and their block."""
         index = np.asarray(rows, dtype=np.intp)
         # Replacing a block the prior ties to other coordinates would leave cross terms that
-        # no longer fit, and the covariance could stop being positive semidefinite.
+        # no longer fit, and the covariance can stop being positive semidefinite.
         if np.any(np.delete(self.prior_covariance[index], index, axis=1) != 0):
             msg = f"the prior ties the measured coordinates {index.tolist()} to the others."
             raise ValueError(msg)
@@ -115,7 +115,7 @@ class DirectStateInitiator(_PriorInitiator):
         noise_covariance: NDArray[np.float64],
         model: MeasurementModel,
     ) -> Rows | None:
-        """Return the seeded rows, or None for a model that is not linear."""
+        """Return the seeded rows, or None for any other model."""
         if not isinstance(model, DirectStateMeasurement):
             return None
         names = self.seed_names or model.measurement_layout.names

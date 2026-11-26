@@ -1,8 +1,8 @@
-r"""The Gaussian filter over a bank of tracks: the KF, the EKF and the UKF in one flow.
+r"""The Gaussian filter over a bank of tracks: the KF, EKF and UKF written once.
 
 A track is a row of a :class:`~radar_forge.tracking.bank.TrackBank`. :func:`predict` moves every
-row; :func:`innovate` scores every row against every measurement of a scan, ``(n_tracks, n_meas)``
-pairs from one batched Cholesky factorisation and no loop over pairs; :func:`update` is the one
+row; :func:`innovate` pairs every row with every measurement of a scan, ``(n_tracks, n_meas)``
+innovations from one batched Cholesky factorisation, no loop over pairs; :func:`update` is the one
 correction core, and :func:`update_weighted` the same core over a probabilistic association (PDA,
 JPDA). The filters differ only in their :class:`Linearisation` [2]: :class:`TaylorLinearisation` (KF
 on linear models, EKF otherwise) or :class:`UnscentedTransform` (UKF). Nothing asks which one it

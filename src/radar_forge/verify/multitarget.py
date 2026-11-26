@@ -1,4 +1,4 @@
-r"""The ``multitarget`` stage: many targets through the plot model and a configured tracker.
+r"""The multitarget stage: many targets through the plot model and a configured tracker.
 
 A plot-level scenario (``[sensor]``) is played scan by scan
 (:func:`~radar_forge.plot_simulator.simulate_scans`) into

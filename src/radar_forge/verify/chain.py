@@ -1,4 +1,4 @@
-r"""The five stages every scenario runs: ``geometry``, ``iq``, ``rd``, ``detect``, ``track``.
+r"""The chain's five stages: geometry, iq, rd, detect and track.
 
 Each takes and returns the run's :class:`~radar_forge.verify.stepper.Context`: it prints and records
 what it measured, checks the ``[verify]`` thresholds it registered, and writes its files.

@@ -1,4 +1,4 @@
-r"""Measurement models: what a sensor reports of a state, batched over leading axes.
+r"""Measurement models: what a sensor reports of a state, h(x) and its Jacobian H.
 
 Every model takes states ``(..., n_state)`` in a
 :class:`~radar_forge.tracking.motion.CoordinateLayout` and reports in its own

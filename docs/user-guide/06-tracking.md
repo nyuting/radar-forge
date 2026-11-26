@@ -4,18 +4,26 @@
 running estimate of one target: its state (for example its range and range rate), how
 uncertain that estimate is, and whether the tracker trusts it yet. Every track is one row of a
 `TrackBank`, and each step of the filter runs over every row at once. It is the last stage of
-[the chain](README.md#the-chain): it takes the plots from [page 5](05-detection.md), and
-`scenario_tracker.ScenarioTracker` builds it from a scenario's `[tracking]` table. This page says what is
-in the package, the equations it runs, the order a scan runs in, how to try it, and what it
-can't do yet.
+[the chain](README.md#the-chain): it takes the plots from [page 5](05-detection.md).
+
+Two names split the work. `Tracker` is the method: it takes `Scan`s and knows nothing of
+scenarios. A `Scan` is the measurements (its plots' coordinates) one sensor made at one time,
+each with its R. `ScenarioTracker` builds a `Tracker` from a scenario's `[tracking]` table,
+turns each radar scan into `Scan`s and chooses each track's measurement models.
+
+Scenarios come in two kinds. An **IQ scenario** (003) simulates a *staring* radar, which sees
+the whole scene at once, and detects its plots as pages 1–5 do: one radar scan, one `Scan`. A
+**plot-level scenario** (four of 011's six variants, those with a `[sensor]`) has a *rotating*
+radar, whose scan reaches the tracker one sector at a time, each sector handled as a staring
+`Scan`. A real rotating radar's plots also come from IQ; scenario 011 draws them straight from
+the truth (`simulate_scans`) only to spare the IQ chain's cost over many targets and scans.
 
 ## What this stage does
 
-One plot says where a target was at one moment, with some error. A track combines many of
-them: it predicts where the target should be next, compares that with what the radar reports,
-and corrects itself. Doing that well means answering three questions every scan. Which plot
-belongs to which track? How much should a new plot move the estimate? And when is a track real
-enough to report, or gone for good?
+One plot says where a target was at one moment, with some error. A track combines many: it
+predicts where the target should be next, compares that with what the radar reports, and
+corrects itself. Every scan it answers three questions: which plot belongs to which track, how
+far a new plot should move the estimate, and when a track is real enough to report or gone.
 
 The scenarios' state is the map's own: bistatic range $R_b = R_T + R_R$ and its rate
 $\dot R_b$, the time derivative, **positive receding**. For a monostatic radar $R_b$ is twice
@@ -30,36 +38,34 @@ One line per module. **Tracker** code estimates; **scoring** compares tracks wit
 
 | Module | Kind | What it is for |
 | :-- | :-- | :-- |
-| `tracking/motion.py` | tracker | The state's named coordinates, `CoordinateLayout`, which wraps a periodic one, and the motion models, F and Q: `ConstantVelocity` (on ENU axes, or on `[bistatic_range_m, bistatic_range_rate_mps]` built by `ConstantVelocity.bistatic_range`), `ConstantAcceleration`, `ConstantTurn` (the coordinated turn); `check_covariances`, the one boundary check. |
-| `tracking/measurement.py` | tracker | The measurement models, h and H: `DirectStateMeasurement` (state coordinates reported directly, optionally folded at a period), `SphericalMeasurement` (a monostatic radar's spherical measurement of an ENU state), `BistaticMeasurement` ($R_T + R_R$ and its rate) and `marginal` (some of a model's components, such as range alone). |
-| `tracking/bank.py` | tracker | `TrackBank`, every track a row of one immutable struct of arrays, with `TrackStatus`, `is_confirmed` and the read-only `TrackSnapshot`. |
-| `tracking/filters.py` | tracker | The one Gaussian filter over a bank, `predict`, `innovate`, `update` and `update_weighted`, through `TaylorLinearisation` (the KF on a linear model, the EKF otherwise) or `UnscentedTransform` (the UKF). |
-| `tracking/initiation.py` | tracker | A new track's prior from one measurement: `DirectStateInitiator`, `SphericalInitiator`. |
-| `tracking/association.py` | tracker | The gate and the cost (`chi_square_gate_threshold`, `gate`, `association_cost`); GNN and greedy assignment; PDA, JPDA and its coalescence fixes; Murty's k best. |
-| `tracking/lifecycle.py` | tracker | `LifecyclePolicy`, the M-of-N rule this page uses, with deletion and re-acquisition; `ExistencePolicy`, confirmation by existence probability (JIPDA). |
-| `tracking/imm.py` | tracker | The interacting multiple model: each track's estimate under every mode, mixed, predicted and corrected. |
-| `tracking/hypotheses.py` | tracker | Track-oriented MHT: each target a tree of association histories, scored, ranked by Murty's method and pruned N scans back. |
-| `tracking/ranking.py` | tracker | `ScanTerms` and `Ranking`, what MHT and PMBM hand `extend`: one scan's gates and log-weight terms, and how Murty's method ranks each group of clusters. |
-| `tracking/pmbm.py` | tracker | `PmbmTracker`, the Poisson multi-Bernoulli mixture tracker. |
-| `tracking/clutter_map.py` | tracker | `ClutterMap`, the clutter density per (m rad) learnt from the plots no confirmed track took. |
-| `tracking/tracker.py` | tracker | `Scan`, every measurement one sensor made at one time with its R, checked and frozen; `Tracker`, which runs one scan at a time; `DetectableTracks`, which tracks a scan could see. |
-| `tracking/metrics.py` | scoring | `nees`, `consistency_interval` and `rmse` for one target; `gospa` and `trajectory_gospa` for a many-target scene. |
-| `scenario_tracker.py` | tracker | `ScenarioTracker`: a scenario's `[tracking]` table built into one tracker, and the policy that feeds it each scan ([below](#the-scenarios-tracker)). |
-| `trajectory.py` | simulation | `Trajectory` and `Leg`: the closed-form true trajectories of scenario 011's targets. |
-| `plot_simulator.py` | simulation | `simulate_scans`: the plots a rotating surveillance radar makes of those trajectories, scan by scan (merged echoes, missed detections, false plots), each carrying the clutter density at it. |
-| `verify/chain.py` | scoring | The stepper's `track` stage (one target, from IQ): scores the tracks against the truth and checks the scores against `[verify]`. |
-| `verify/multitarget.py` | scoring | The `multitarget` stage (many targets, from plots): the same scoring and check (011's IQ check: detection statistics only). |
+| `tracking/motion.py` | tracker | Coordinate layouts and motion models: what each slot of a state holds, and how the state moves. A layout says which slot of a vector holds which named coordinate, with its unit and its period (a NumPy structured dtype names its fields too, but has no unit or period): `CoordinateLayout`, not `StateSpace` (it also lays out measurements), `Coordinates` (it clashes with its `coordinates` field) or `CoordinateSystem` and `Frame` (they suggest ENU or spherical). The motion models give F and Q: `ConstantVelocity` (on ENU axes, or on `[bistatic_range_m, bistatic_range_rate_mps]` built by `ConstantVelocity.bistatic_range`), `ConstantAcceleration`, `ConstantTurn` (the coordinated turn); `check_covariances`, the one boundary check. |
+| `tracking/measurement.py` | tracker | Measurement models: what a sensor reports of a state, h(x) and its Jacobian H. `DirectStateMeasurement` (state coordinates reported as they are, optionally folded at a period: "direct" marks the one model that needs no conversion), `SphericalMeasurement` (a monostatic radar's spherical measurement of an ENU state), `BistaticMeasurement` ($R_T + R_R$ and its rate) and `marginal` (some of a model's components, such as range alone). |
+| `tracking/bank.py` | tracker | The track bank: every track a row of one immutable struct of arrays. `TrackBank`, with `TrackStatus`, `is_confirmed` and the read-only `TrackSnapshot`. |
+| `tracking/filters.py` | tracker | The Gaussian filter over a bank of tracks: the KF, EKF and UKF written once. `predict`, `innovate`, `update` and `update_weighted`, through `TaylorLinearisation` (the KF on a linear model, the EKF otherwise) or `UnscentedTransform` (the UKF). |
+| `tracking/initiation.py` | tracker | Track initiators: a new track's mean and covariance from one measurement. `DirectStateInitiator`, `SphericalInitiator` ([step 6](#how-it-works-step-by-step)). |
+| `tracking/association.py` | tracker | Gating and assignment: which measurement belongs to which track, for a whole scan at once. The gate and the cost (`chi_square_gate_threshold`, `gate`, `association_cost`); GNN and greedy assignment; PDA, JPDA and its coalescence fixes; Murty's k best. |
+| `tracking/lifecycle.py` | tracker | When a track is confirmed or deleted: M-of-N with miss counts, or by existence (JIPDA). `LifecyclePolicy`, the M-of-N rule this page uses, with re-acquisition; `ExistencePolicy`. |
+| `tracking/imm.py` | tracker | The interacting multiple model (IMM): a track's estimate under several motion models at once. Each mode's estimate is mixed, predicted and corrected. |
+| `tracking/hypotheses.py` | tracker | Track-oriented MHT: defer data association over trees of candidate measurement histories. One tree per target, each history scored, the best ranked by Murty's method, and the trees pruned N scans back ([page 7](07-many-targets.md)). |
+| `tracking/ranking.py` | tracker | Ranking one scan's assignments, group by group of clusters, for MHT and PMBM. `ScanTerms`, one scan's gates and log-weight terms, and `Ranking`. |
+| `tracking/pmbm.py` | tracker | PMBM: undetected targets as a Poisson density, the detected as weighted sets of possible tracks. `PmbmTracker`, the Poisson multi-Bernoulli mixture tracker. |
+| `tracking/clutter_map.py` | tracker | The clutter map: the clutter density per (m rad) per scan, learnt from the plots. `ClutterMap` learns it from the plots no confirmed track took. |
+| `tracking/tracker.py` | tracker | The tracker's scan loop: predict, gate, assign, update, confirm or delete, and start tracks. `Scan`, the measurements one sensor made at one time with their R; `Tracker`, which runs the loop one `Scan` at a time; `DetectableTracks`, which picks the tracks a scan can see. |
+| `tracking/metrics.py` | scoring | Scores of a tracker against the truth: filter consistency and accuracy. `nees`, `consistency_interval` and `rmse` for one target; `gospa` and `trajectory_gospa` for a many-target scene. |
+| `scenario_tracker.py` | tracker | A scenario's tracker: the [tracking] table built into one tracker, fed one scan at a time. `ScenarioTracker` ([below](#the-scenarios-tracker)). |
+| `trajectory.py` | simulation | Closed-form trajectories: the true path of a target, evaluated exactly at any time. A `Trajectory` is a target's whole path: a start, then a chain of `Leg`s, each straight (accelerating or not) or a turn at a constant rate. |
+| `plot_simulator.py` | simulation | A plot-level simulator: the plots a rotating surveillance radar makes of a scene, scan by scan. `simulate_scans` makes merged echoes, missed detections and false plots, each plot carrying the clutter density at it. |
+| `verify/chain.py` | scoring | The chain's five stages: geometry, iq, rd, detect and track. Its `track` stage (one target, from IQ) scores the tracks against the truth and checks the scores against `[verify]`. |
+| `verify/multitarget.py` | scoring | The multitarget stage: many targets through the plot model and a configured tracker. The same scoring and check (011's IQ check: detection statistics only). |
 
 `radar_forge.tracking` exports `Scan` and `Tracker`; everything else is imported from its
 module. The package imports nothing else from `radar_forge` but the shared fold
-(`_periodic`): the last four rows, which know about scenarios, TOML and the truth, live
-outside it. Four of scenario 011's six variants track the plot simulator's plots in place of
-IQ.
+(`_periodic`): the last five rows, which know about scenarios, TOML and the truth, live
+outside it.
 
 ## Quantities and equations
 
-The filter is written once, as a Gaussian filter, for the KF, EKF and UKF alike. The worked
-values are for scenario 003's UKF on the S1 waveform
+The worked values are for scenario 003's UKF on the S1 waveform
 ([`config/scenario_003_ukf_fmcw_low_prf.toml`](../../config/scenario_003_ukf_fmcw_low_prf.toml)),
 whose scans come once a second. S1 folds the rate at ±15.30 m/s, so this tracker measures range
 alone and infers the rate.
@@ -96,50 +102,36 @@ This is continuous white-noise acceleration (`"continuous"`). The off-diagonal t
 because the rate is the range's derivative: a receding target's range grows. Discrete
 white-noise acceleration (`"discrete"`), which scenario 003's Kalman path uses, holds one
 acceleration of standard deviation $\sigma_a$ through each step instead:
-$Q(T) = \sigma_a^2 \begin{bmatrix} T^4/4 & T^3/2 \\ T^3/2 & T^2 \end{bmatrix}$, so
-[[25, 50], [50, 100]] at its $\sigma_a$ = 10 m/s².
+$Q(T) = \sigma_a^2 \begin{bmatrix} T^4/4 & T^3/2 \\ T^3/2 & T^2 \end{bmatrix}$
+([what that changes](#choosing-the-process-noise)).
 
-$$\mathbf{x}^- = F\mathbf{x}, \qquad P^- = FPF^\mathsf{T} + Q(T)$$
-
-Predict: move the estimate forward, and grow its uncertainty by what the target could have done
-in the meantime.
-
-$$d^2 = \boldsymbol{\nu}^\mathsf{T} S^{-1} \boldsymbol{\nu} \le \chi^2_m(P_G)$$
-
-Gate: a measurement is a candidate for a track only if it is no more surprising than a true one
-would be, $P_G$ of the time.
-
-$$K = P_{xz}S^{-1}, \qquad \mathbf{x}^+ = \mathbf{x}^- + K\boldsymbol{\nu}$$
-
-Update: move the estimate towards the measurement, further when the prediction is uncertain
-($P^-$ large) and less when the measurement is noisy ($R_z$ large).
-
-With an $H$ (the Taylor linearisation) the covariance update is the Joseph form,
-$P^+ = (I-KH)P^-(I-KH)^\mathsf{T} + KR_zK^\mathsf{T}$, which stays symmetric and positive in
-floating point. The UKF has no $H$: it pushes sigma points through $h$ instead, and uses
-$P^+ = P^- - KSK^\mathsf{T}$. At the optimal gain the two are equal.
+- **Predict** moves the estimate forward and grows $P$ by what the target can do meanwhile.
+- **Gate** passes a measurement no more surprising than a true one is, $P_G$ of the time.
+- **Update** moves the estimate towards z: further when $P^-$ is large, less when $R_z$ is.
 
 A consistent filter's NEES is $\chi^2$ with as many degrees of freedom as the state has, and
 its NIS with as many as the measurement has. The average of $N$ such draws is $\chi^2_{nN}/N$,
 whose interval `consistency_interval(n, N)` gives. A filter whose NEES sits below its interval
-is pessimistic (its $P$ is too large); above, optimistic.
+is *underconfident (pessimistic)*: its $P$ is too large, so its gate is wide and lets in false
+plots. Above, it is *overconfident (optimistic)*: its $P$ is too small, so true plots fall
+outside its gate and the track breaks, as in [the knob below](#try-it-in-a-scenario), where
+`nees_fraction`, the share of a track's confirmed scans whose NEES lies inside $\chi^2_2$'s
+two-sided 95 % interval (0.051 to 7.38), falls to 0.16.
 
 ## How it works, step by step
 
-`Tracker.process(scan)` takes one `Scan`: every measurement from one sensor at one time, shape
-`(n_meas, m)`, with its R. It runs these steps over every track and measurement at once:
+`Tracker.process(scan)` takes one `Scan`, its measurements of shape `(n_meas, m)`. It runs
+these steps over every track and measurement at once:
 
 1. **Predict.** Move every row to the scan time (`predict`). A row that has gone longer than
    `max_coast_time_s` without a hit is no longer live, and is deleted.
-2. **Gate and score.** `innovate` scores every row against every measurement, an
-   `(n_tracks, n_meas)` array of pairs from one batched Cholesky factorisation of S, with no
-   loop over pairs. `gate` keeps a pair whose NIS is at most $\chi^2_m(P_G)$. A
-   `model_selector` may offer a row more than one model, best first, such as range and rate
-   and then range alone (a `marginal`); a pair keeps the first model it passes. Each kept pair
-   is costed by its NIS, or by the negative log-likelihood ratio
-   $-\ln g + \ln \lambda$, where $g$ is the pair's Gaussian likelihood and $\lambda$ a clutter
-   density per model. NIS grows with the dimension, so it cannot compare a range-only pair with
-   a range-and-rate one, and a scan that mixes them under `cost="nis"` raises.
+2. **Gate and cost.** `innovate` forms every row's innovation against every measurement,
+   `(n_tracks, n_meas)` pairs from one batched Cholesky factorisation of S. `gate` keeps a pair
+   whose NIS is at most $\chi^2_m(P_G)$. A `model_selector` may offer a row several models,
+   best first (range and rate, then range alone, a `marginal`); a pair keeps the first it
+   passes. Each kept pair is costed by its NIS, or by the negative log-likelihood ratio
+   $-\ln g + \ln \lambda$ ($g$ the pair's Gaussian likelihood, $\lambda$ a clutter density per
+   model). NIS grows with the dimension, so a scan that mixes dimensions under `cost="nis"` raises.
 3. **Assign.** `GlobalNearestNeighbour` solves the scan's assignment with
    `scipy.optimize.linear_sum_assignment`, making as many pairs as the gate allows before
    minimising cost. By default (`assignment="confirmed_first"`) confirmed tracks pick first,
@@ -157,69 +149,100 @@ is pessimistic (its $P$ is too large); above, optimistic.
    - On the miss that opens those extra misses, the coordinates named in `reacquire_reset`
      return to the initiator's prior variance, so the gate widens and the track can find its
      target again under the same ID.
-6. **Start.** Begin a tentative row from each measurement no track took (`DirectStateInitiator`,
-   which copies the measured coordinates into a prior). With `seed_names` it copies only those,
-   such as range while a folded rate is untrusted. In two-stage assignment, a measurement inside
-   a confirmed track's gate starts none.
+6. **Start.** The tracker's one initiator starts a tentative row from each measurement no
+   track took, unless it returns None for a model it cannot seed. Under `"confirmed_first"`, a
+   measurement inside a confirmed track's gate starts none.
+   - `DirectStateInitiator` copies the measured coordinates and their R into a prior. With
+     `seed_names` it copies only those, such as range while a folded rate is untrusted.
+   - `SphericalInitiator` (scenario 011) seeds from a plot's range and azimuth. The measured
+     point falls short as a seed: an angle error swings it along an arc about the radar, so it
+     is not the mean of where the target can be, which lies a little inside the arc. The seed
+     is that mean given the plot, with its covariance (`spherical_to_enu_moments`, after Jiao
+     et al.). Given the plot its error is zero-mean and its covariance fits: over 20,000 plots
+     of one target its mean NEES lies inside its 99.9 % interval. For a fixed target it has a
+     smaller mean squared error than the unbiased conversion, though it is not itself unbiased
+     (both tests are in [`test_tracker.py`](../../tests/tracking/test_tracker.py)).
+
+How far the seed moves from the measured point decides whether this matters:
+
+```python
+import numpy as np
+
+from radar_forge.tracking.initiation import spherical_to_enu_moments
+
+# One plot 20 km due north, so the measured point is (0, 20 km).
+for case, sigma_range_m, sigma_azimuth_rad in (
+    ("scenario 011", 33.4, np.radians(0.15)),
+    ("0.1 rad", 10.0, 0.1),
+):
+    seed_m, _ = spherical_to_enu_moments(20_000.0, 0.0, 0.0, sigma_range_m, sigma_azimuth_rad)
+    print(f"{case}: the seed lies {20_000.0 - seed_m[1]:.2f} m inside the measured point")
+```
+
+```text
+scenario 011: the seed lies 0.07 m inside the measured point
+0.1 rad: the seed lies 99.75 m inside the measured point
+```
+
+At scenario 011's errors the seed moves 7 cm, against a 33.4 m range error, so any conversion
+would do; at 0.1 rad it moves 100 m, ten times a 10 m range error.
 
 `process` returns the bank with this scan's deleted rows in it, once; `tracker.bank` keeps the
 living. The bank is replaced only when a scan completes, so a scan that raises leaves the
-tracker as it was. `tracker.py`'s module docstring works an M-of-N example: at M = 3, N = 5,
-hit, miss, hit, miss, hit confirms on scan 5, and hit, miss, miss, miss deletes on scan 4.
+tracker as it was.
 
 ### The scenario's tracker
 
-`scenario_tracker.ScenarioTracker(scenario)` builds a `Tracker` from `[tracking]` (`linearisation`,
-`white_noise`, `initiator`, `cost`, `assignment`, `association`, the lifecycle counts) and
-feeds it each scan ([below](#how-a-scan-reaches-the-tracker)). For an IQ scenario such as 003
-the motion model is `ConstantVelocity.bistatic_range`. Range is measured modulo the map's
-period, 149,896 m for S1, while the state stays continuous. The rate is measured only where it
-cannot fold: after dual-PRF pairing, from one burst whose rate interval covers
-`max_bistatic_range_rate_mps`, or once a track can unfold it
-(`rate_unfolding = "track_aided"`); otherwise range alone. Track-aided unfolding lets a track
-unfold once it holds N associated ranges, the least N whose least-squares slope is certain to a
-`unfold_sigma_gate`-th of the rate period:
-
-$$\frac{\sigma_R}{T}\sqrt{\frac{12}{N(N^2-1)}} < \frac{v_{\mathrm{period}}}{g}$$
-
-with $v_{\mathrm{period}}$ the rate period and $g$ the gate. On S1, $\sigma_R$ = 43.27 m,
-$v_{\mathrm{period}}$ = 30.591 m/s and $g$ = 6 give N = 10. Of the tracks that may unfold, the
-one with the longest range history then gives each plot the fold nearest its rate, unless that
-lies over half a period from the slope of its last `n_slope_scans` ranges (the **fold monitor**):
-a wrong fold agrees with the prediction that chose it, never with the range.
+`ScenarioTracker(scenario)` builds a `Tracker` from `[tracking]` (`linearisation`,
+`white_noise`, `initiator`, `cost`, `assignment`, `association`, the lifecycle counts). For an
+IQ scenario the motion model is `ConstantVelocity.bistatic_range`, and range is measured modulo
+the map's period, 149,896 m for S1, while the state stays continuous. The rate is measured only
+where it cannot fold: after dual-PRF pairing, from one burst whose rate interval covers
+`max_bistatic_range_rate_mps`, or once a track holds enough ranges for their least-squares
+slope to fix the fold (`rate_unfolding = "track_aided"`; N = 10 on S1); otherwise range alone.
 
 ### How a scan reaches the tracker
 
-`ScenarioTracker.process` takes one scan and returns one `(bank, association)` pair for each batch
-it ran, in order; `association` holds a weighting associator's clusters, and is None for GNN,
-MHT and PMBM. What a batch is depends on how the radar looks at the scene:
+`ScenarioTracker.process` takes one radar scan and returns one `(bank, association)` pair for
+each `Scan` it ran, in order; `association` holds a weighting associator's clusters, and is
+None for GNN, MHT and PMBM.
 
-- **Staring**, an IQ scenario with no `[sensor]`: the radar sees the whole scene in one scan,
-  so `process(plots, time_s)` makes the scan's accepted `Plots` one `Scan` at the scan's time.
-  The state is bistatic range and its rate, and every plot carries the map's uniform clutter
-  density: one false plot a scan over the range period and the rate span a plot can take.
-- **Rotating**, a plot-level scenario with a `[sensor]` (scenario 011): the beam crosses each
-  azimuth at its own time, so `process(plot_scan)` cuts the `PlotScan` into `n_sectors`
-  batches by azimuth, each a `Scan` at its sector's centre time, each sector's tracks the next
-  one's prior. The `Tracker`'s `detectable_tracks`, here `ScenarioTracker`'s sector test, hands a batch only
-  the tracks whose azimuth, extrapolated to its time, lies in its sector: a track outside is
-  neither predicted, gated nor charged a miss, and waits at its own time for the sector that
-  sees it (`tracking.tracker.DetectableTracks`). The state is ENU position and velocity on the ground
-  plane, z is (horizontal range, azimuth), and each plot carries the clutter density at it:
-  the scene's (`clutter_density_source = "oracle"`) or a `ClutterMap`'s (`"map"`).
-  `n_sectors = 1` makes a rotating scan one batch, as `scenario_011_cst_sweep.toml` does.
-
-MATLAB delivers a rotating radar's scan the same way, a field of view at a time, and sets
-`IsScanDone` at the end of the rotation.
+- **Staring** (an IQ scenario): `process(plots, time_s)` makes the scan's accepted `Plots`
+  (page 5's plots of one scan) one `Scan` at the scan's time. The state is bistatic range and
+  its rate, and every plot carries the map's uniform clutter density: one false plot a scan
+  over the range period and the rate span a plot can take.
+- **Rotating** (a plot-level scenario): `process(plot_scan)` takes a `PlotScan`, one
+  rotation's plots, each with its own time, since the beam crosses each azimuth at its own
+  time.
+  - It cuts them by azimuth into `n_sectors` `Scan`s, each at its sector's centre time, each
+    sector's tracks the next one's prior. `n_sectors = 1` makes a rotation one `Scan`, as
+    `scenario_011_cst_sweep.toml` does.
+  - The `Tracker`'s `detectable_tracks` (a `DetectableTracks`, here `ScenarioTracker`'s sector
+    test) picks the tracks, not the plots, that a `Scan` can see: those whose azimuth,
+    extrapolated to its time, lies in its sector. A track outside is neither predicted, gated
+    nor charged a miss, and waits at its own time for the sector that sees it.
+  - The state is ENU position and velocity on the ground plane, z is (horizontal range,
+    azimuth), and each plot carries the clutter density at it: the scene's
+    (`clutter_density_source = "oracle"`) or a `ClutterMap`'s (`"map"`).
 
 ### Choosing the associator and the motion model
 
-`[tracking]` chooses both, for either kind of scenario. `ScenarioTracker` refuses when built what it
-cannot run (JPDA or MHT beside a range-only fallback; PMBM or `seed_truth` on an IQ scenario),
-rather than on the first scan; an IQ scenario's `track` stage does not read `motion` or
-`trackers`:
+The table says which `[tracking]` keys choose each associator and motion model, and where each
+runs. `ScenarioTracker` refuses, when it is built and not on the first scan, what it cannot run:
 
-| Choice | `[tracking]` keys | Staring (IQ) | Rotating (plots) |
+- JPDA or MHT beside a range-only fallback: they weigh or branch on one measurement model a
+  scan, and a fallback (`range_only_retry = true` or `rate_unfolding = "track_aided"`, as in
+  both `scenario_003_tracking*.toml` files) offers two. The three `scenario_003_ukf_*` files
+  offer one, and take them.
+- PMBM on an IQ scenario: it runs on ENU position and velocity, seeded from a `[sensor]`'s
+  spherical plots.
+- `seed_truth` on an IQ scenario: it starts each track at a trajectory's truth, which only a
+  plot-level scenario has.
+
+An IQ scenario's `track` stage does not read `motion` (its state is range and rate) or
+`trackers` (only the `multitarget` stage runs extra trackers).
+
+| Choice | `[tracking]` keys | IQ scenario (staring; 003) | Plot-level scenario (rotating; 011's four `[sensor]` variants) |
 | :-- | :-- | :-- | :-- |
 | GNN | `association = "gnn"`, the default; with `detection_probability`, a pair costlier than ln(P_D / (1 − P_D P_G)) is left unassigned | yes | yes |
 | JPDA, JPDA*, set JPDA | `association = "jpda"`, `coalescence = "none"`, `"jpda_star"` or `"set"`, and `detection_probability` | with one measurement model a scan | yes |
@@ -228,39 +251,14 @@ rather than on the first scan; an IQ scenario's `track` stage does not read `mot
 | PMBM | `trackers = [..., "pmbm"]` beside the configured tracker, or `ScenarioTracker(scenario, "pmbm")`; `detection_probability`, `birth_intensity_per_scan`, `survival_probability`, `prune_existence`, `prune_weight` | `ScenarioTracker(scenario, "pmbm")` refused; `trackers` not read | yes, on one CV model |
 | IMM | `motion = "imm"`: modes CV quiet, constant turn and CV agile, `mode_sigma_acceleration_mps2`, `sojourn_time_s`, `turn_rate_noise_density_rad2ps3`, `turn_rate_sigma_degps` | not read: the state is range and rate | yes, under GNN, JPDA or MHT; PMBM takes the agile mode alone |
 
-JPDA and MHT weigh or branch on one measurement model a scan. An IQ scenario offers two where
-a track may fall back to range alone, with `range_only_retry = true` or
-`rate_unfolding = "track_aided"` as in both `scenario_003_tracking*.toml` files; there
-`ScenarioTracker` refuses them when built. The three `scenario_003_ukf_*` files offer one, and take
-them. For example, two lines added to the `[tracking]` table of
-`config/scenario_003_ukf_fmcw_dual_prf.toml`:
+For example, a copy of `config/scenario_003_ukf_fmcw_dual_prf.toml` with
+`association = "jpda"` and `detection_probability = 0.9` added to `[tracking]` passes all 11
+of its checks over the 120-scan window, as GNN does: a range RMSE of 5.05 m under both, and a
+`nees_fraction` of 0.856 against 0.864 (`tests/test_scenario_tracker.py`).
 
-```toml
-association = "jpda"
-detection_probability = 0.9
-```
-
-A copy of the file with these lines passes all 11 of its checks over the 120-scan window, as
-GNN does: a range RMSE of 5.05 m under both, and a `nees_fraction` of 0.856 against 0.864.
-`tests/test_scenario_tracker.py` confirms the target's track under them.
-
-A rotating scenario sets the same keys beside its motion model. This is the `[tracking]` table
-of `config/scenario_011_terminal_dense.toml`, cut to the keys that choose: an IMM under JIPDA
-with a clutter map, and GNN, MHT and PMBM scored beside it on the same plots, each score
-prefixed by its tracker's name:
-
-```toml
-motion = "imm"
-mode_sigma_acceleration_mps2 = [0.5, 0.5, 3.1623]
-sojourn_time_s = [120.0, 30.0, 20.0]
-association = "jpda"
-coalescence = "none"
-existence = true
-detection_probability = 0.90
-clutter_density_source = "map"
-trackers = ["gnn", "mht", "pmbm"]
-```
-
+A plot-level scenario sets the same keys beside its motion model:
+[`scenario_011_terminal_dense.toml`](../../config/scenario_011_terminal_dense.toml) runs an IMM
+under JIPDA with a clutter map, and GNN, MHT and PMBM beside it on the same plots.
 `uv run python scripts/run_scenario.py config/scenario_011_terminal_dense.toml --scans 10`
 runs all four in about 40 s and passes the checks a ten-scan run can make.
 
@@ -274,16 +272,39 @@ may stray from it, given as two physical numbers:
   a 3σ bound gives $\sigma_a$ = `a_max` / 3.
 - `acceleration_correlation_time_s`, $\tau$: roughly how long one acceleration lasts.
 
-`"continuous"` turns them into $q = 2\sigma_a^2\tau$ and builds $Q(T)$ from the actual step
-at every prediction ([the equations above](#quantities-and-equations)). That $Q$ is exact for
-any step under continuous white-noise acceleration; $q = 2\sigma_a^2\tau$ itself is Singer's
-intensity, an approximation to a correlated acceleration that holds for steps long against
-$\tau$. `"discrete"` reads $\sigma_a$ alone. The two add equal velocity variance per step only when
-$\tau = T/2$. The UKF scenario's 8 m/s² and 1 s are measured from scenario 001's truth: 4.0 m/s²
-radial, with a correlation that falls to about a half after 1 s.
+`"continuous"` turns them into Singer's intensity $q = 2\sigma_a^2\tau$ (for steps long against
+$\tau$); `"discrete"` reads $\sigma_a$ alone. Cutting one step in two shows how they differ:
 
-If $\sigma_a$ is too small, the track lags a manoeuvring target until its plots fall outside the
-gate, and it breaks. If it is too large, the track follows the noise.
+```python
+import numpy as np
+
+from radar_forge.tracking.motion import ConstantVelocity
+
+# sigma_a = 10 m/s^2, and tau = 1 s for "continuous". Two 0.5 s predictions from P = 0
+# add F Q F^T + Q.
+for white_noise in ("continuous", "discrete"):
+    motion = ConstantVelocity.bistatic_range(10.0, white_noise=white_noise)
+    one_step = motion.process_noise(np.zeros(2), 1.0)
+    half_f = motion.jacobian(np.zeros(2), 0.5)
+    half_q = motion.process_noise(np.zeros(2), 0.5)
+    two_steps = half_f @ half_q @ half_f.T + half_q
+    print(f"{white_noise}, one 1 s step:    {one_step.round(3).tolist()}")
+    print(f"{white_noise}, two 0.5 s steps: {two_steps.round(3).tolist()}")
+```
+
+```text
+continuous, one 1 s step:    [[66.667, 100.0], [100.0, 200.0]]
+continuous, two 0.5 s steps: [[66.667, 100.0], [100.0, 200.0]]
+discrete, one 1 s step:    [[25.0, 50.0], [50.0, 100.0]]
+discrete, two 0.5 s steps: [[15.625, 25.0], [25.0, 50.0]]
+```
+
+The continuous model's acceleration changes at every instant, so $Q$ depends only on the time
+elapsed, in one step or two. The discrete model holds one acceleration through each step, so two
+half steps draw two independent accelerations and give half the velocity variance, 50 m²/s²
+against 100. Under it, what the filter believes depends on how often it predicts. With a fixed
+scan period either works once $\sigma_a$ is tuned to it; where the step varies, as between a
+rotating radar's sectors or for a track that waits for its sector, choose `"continuous"`.
 
 ## Try it
 
@@ -312,7 +333,7 @@ tracker = Tracker(
     UnscentedTransform(),
     0.997,
     GlobalNearestNeighbour(),
-    DirectStateInitiator(np.zeros(2), np.diag([43.27, 200.0]) ** 2),
+    DirectStateInitiator(np.zeros(2), np.eye(2)),  # a prior that both measured coordinates replace
     LifecyclePolicy(n_confirm_hits=3, n_confirm_scans=5),
 )
 
@@ -329,8 +350,9 @@ for time_s in range(5):
     )
 ```
 
-The rule is 3-of-5, so the track is confirmed on its third hit. Its range grows while its rate
-is positive, and its range uncertainty falls below one measurement's 43.27 m:
+Both coordinates are measured, so a track starts at z with R and the initiator's prior is never
+used. The rule is 3-of-5, so the track is confirmed on its third hit. Its range grows while its
+rate is positive, and its range uncertainty falls below one measurement's 43.27 m:
 
 ```text
 0 s: track 1, tentative, 35972.9 m, 60.028 m/s, sigma 43.3 m
@@ -350,8 +372,7 @@ from radar_forge.scenario import load_scenario
 from radar_forge.tracking.association import chi_square_gate_threshold
 from radar_forge.tracking.motion import ConstantVelocity
 
-# The UKF on S1: [tracking] gives sigma_a = 8 m/s^2 of bistatic range, tau = 1 s and
-# continuous white noise.
+# The UKF on S1: sigma_a = 8 m/s^2 of bistatic range, tau = 1 s, continuous white noise.
 scenario = load_scenario("config/scenario_003_ukf_fmcw_low_prf.toml")
 settings = scenario.tracking
 motion = ConstantVelocity.bistatic_range(
@@ -386,6 +407,7 @@ gate at P_G = 0.997: 8.81 (range), 11.62 (range and rate)
 gate at P_G = 0.99: 6.63 (range), 9.21 (range and rate)
 ```
 
+What a gate's value means is under [the gate is a number](#things-that-look-like-bugs-and-arent).
 $P_G$ = 0.99 is scenario 003's Kalman path. Last, the bank at work: 200 Monte Carlo runs of
 one UKF are the 200 rows of one bank, so one `predict`, `innovate` and `update` step them all,
 and NEES and NIS check that the filter knows its own uncertainty:
@@ -421,26 +443,27 @@ for time_s in np.arange(1.0, 21.0):
     truth = motion.transition(truth, 1.0) + kick
     measured = truth[:, :1] + 43.27 * rng.standard_normal((n_runs, 1))
     bank = predict(bank, motion, ukf, time_s)
-    scored = innovate(bank, model, ukf, measured, noise_m2)  # every row, every measurement
-    bank = update(bank, scored, own)
+    innovation = innovate(bank, model, ukf, measured, noise_m2)  # every row, every measurement
+    bank = update(bank, innovation, own)
 
-print("pairs scored in one scan:", scored.nis.shape)
+print("NIS of every pair in one scan:", innovation.nis.shape)
 low, high = consistency_interval(2, n_runs)
 mean_nees = nees(bank.mean, bank.covariance, truth).mean()
 print(f"mean NEES {mean_nees:.3f}, 99.9 % interval ({low:.3f}, {high:.3f})")
 low, high = consistency_interval(1, n_runs)
-print(f"mean NIS {scored.nis[own, own].mean():.3f}, 99.9 % interval ({low:.3f}, {high:.3f})")
+print(f"mean NIS {innovation.nis[own, own].mean():.3f}, 99.9 % interval ({low:.3f}, {high:.3f})")
 ```
 
 ```text
-pairs scored in one scan: (200, 200)
+NIS of every pair in one scan: (200, 200)
 mean NEES 1.979, 99.9 % interval (1.567, 2.498)
 mean NIS 1.079, 99.9 % interval (0.703, 1.362)
 ```
 
-After 20 scans both averages sit inside their intervals: the truth moves as the motion model
-says, so the filter is consistent. A real target does not, which is what the stepper's
-`nees_fraction` measures.
+The truth here was drawn from the very motion model the filter assumes, so a correct filter's
+mean NEES must lie in its interval, and after 20 scans both averages do. White-noise
+acceleration never holds a turn, as scenario 003's aircraft does; the stepper's
+`nees_fraction` checks the filter against that aircraft.
 
 ## Try it in a scenario
 
@@ -452,10 +475,9 @@ uv run python scripts/run_scenario.py config/scenario_003_ukf_fmcw_low_prf.toml
 
 `[track]` prints its scores of the target's primary track: `range_rmse_m = 15.1152`,
 `range_rate_rmse_mps = 12.0151`, `nees_fraction = 0.889831`, `confirmation_latency_scans = 2`
-and `n_confirmed_tracks = 1`, and all 11 checks pass. The one track is confirmed in 118 of the
+and `n_confirmed_tracks = 1`, and all 11 checks pass: the one track is confirmed in 118 of the
 120 scans. `runs/scenario_003_ukf_fmcw_low_prf/` holds `tracks.csv` (one row per track per
-scan, with its NIS and the detection it took), `metrics.csv` and `track.png`. A run shorter
-than 2 × `n_confirm_scans` scans, 10 here, skips the tracker's checks.
+scan, its `range_m` halved for display), `metrics.csv` and `track.png`.
 
 **Knob:** in a copy of the TOML in `config/`, set `sigma_acceleration_mps2 = 0.6` in
 `[tracking]` (0.3 m/s² radial: the filter now believes the aircraft barely accelerates), and run
@@ -464,50 +486,31 @@ track falls behind until its plots land outside the gate. `[track]` now counts *
 confirmed tracks where there was one: the target's track broke and restarted. The primary track
 is confirmed in only 63 scans, its range RMSE grows to 77.2 m and its rate RMSE to 16.6 m/s,
 and the copy ends `2 check(s) failed`, on `range_rate_rmse_mps` and on `nees_fraction` (0.16).
-`nees_fraction` is the share of the primary track's confirmed scans whose NEES lies inside
-$\chi^2_2$'s two-sided 95 % interval, 0.051 to 7.38.
 
-For the hard case, run [scenario 003](../../config/scenario_003_tracking.toml) itself: a Kalman
-path that measures the rate once track-aided unfolding has a fold, re-acquisition, and the
-likelihood-ratio cost.
-
-Want an open problem? [Where does the tracker break?](../interns/tracker-breakpoint.md) and
-[Does the tracker know its own uncertainty?](../interns/conformal-tracking.md) both start
-from here.
+For the hard case, run [scenario 003](../../config/scenario_003_tracking.toml) itself. Open
+problems: [where does the tracker break?](../interns/tracker-breakpoint.md) and
+[does it know its own uncertainty?](../interns/conformal-tracking.md)
 
 ## Things that look like bugs and aren't
 
-- **A track's range is twice the target's distance.** The state is bistatic range,
-  $R_T + R_R$: $2R$ for a monostatic radar. `tracks.csv` shows it halved, as `range_m`, through
-  `figures.display_axes`; the bank never is.
 - **A receding target has a positive rate but a negative Doppler.** The rate is the range's
   time derivative, so $F$ has $+T$, and $f_d = -\dot R_b / \lambda$.
 - **The gate is a number, not a distance in metres.** It bounds $d^2$, which has no unit, and
-  its value depends on the measurement's dimension: 8.81 for range alone, 11.62 for range and
-  rate, at the same $P_G$. A track that starts range-only and later uses the rate changes
-  dimension mid-run, so the gate is never hard-coded.
-- **The UKF on S1 never measures a rate, yet reports one.** S1 folds the rate at ±15.30 m/s,
-  and the target may open or close at up to 200 m/s (`max_bistatic_range_rate_mps`), so
-  `ScenarioTracker` measures range alone and the filter infers the rate from successive ranges: a
-  rate RMSE of 12.0 m/s.
+  its value depends on the measurement's dimension. At the same $P_G$, 8.81 = 2.97² is a
+  ±2.97σ window on range alone, and 11.62 bounds an ellipse on range and rate. A track that
+  starts range-only and later uses the rate changes dimension mid-run, so the gate is never
+  hard-coded.
 - **A new scenario-003 track has a rate of zero.** With `initiator = "range_only"` a track is
   born from range alone: its rate is the prior's 0 m/s, with a standard deviation of
   `max_bistatic_range_rate_mps`, 400 m/s, because the plot's rate is folded and would start the
-  track confidently wrong.
-- **A scenario-003 track measures range only until it holds ten ranges.** Track-aided unfolding
-  needs a range slope certain to a sixth of the rate period first, which takes N = 10 ranges
+  track confidently wrong. It measures range alone until it holds ten ranges
   ([the scenario's tracker](#the-scenarios-tracker)).
 
 ## Limits
 
-**Built, but not walked through on this page.** The page walks through the single-target
-tracker of scenario 003. [Page 7](07-many-targets.md) walks through track-oriented MHT, Murty's
-k best and what PMBM shares with it. The other many-target methods of scenario 011 (the IMM and
-`ConstantTurn`, PDA and the JPDA family, the rest of PMBM, confirmation by existence, GOSPA and
-trajectory GOSPA, and detectable tracks) are configured as
-[above](#choosing-the-associator-and-the-motion-model); their docstrings and
-`spec/tracker-001.md` describe them. An IQ scenario takes JPDA or MHT only with one
-measurement model a scan, and PMBM and the IMM not at all.
+**Built, but not walked through:** scenario 011's IMM, JPDA family, PMBM (beyond
+[page 7](07-many-targets.md)), existence and GOSPA; their docstrings and `spec/tracker-001.md`
+describe them.
 
 **Not yet supported:**
 
@@ -521,9 +524,9 @@ measurement model a scan, and PMBM and the IMM not at all.
 - Covariances are positive definite, not just semidefinite: a zero variance in a prior, a seed
   or a scan's R is refused at the boundary (`check_covariances`).
 - Track-aided unfolding takes one reference track per scan: a single-target policy.
-- One target that gives several plots in one scan can start several tracks; only two-stage
-  assignment holds back a plot inside a confirmed track's gate. The fix belongs in detection,
-  which keeps one plot per range cell (`merge_range_bins`).
+- One target that gives several plots in one scan can start several tracks; only
+  `"confirmed_first"` holds back a plot inside a confirmed track's gate. The fix belongs in
+  detection, which keeps one plot per range cell (`merge_range_bins`).
 
 ## References
 
@@ -538,6 +541,9 @@ measurement model a scan, and PMBM and the IMM not at all.
   Electron. Syst. Mag.*, vol. 19, no. 1, pp. 5–18, 2004 (the log-likelihood-ratio score).
 - D. F. Crouse, "On implementing 2D rectangular assignment algorithms," *IEEE Trans. Aerosp.
   Electron. Syst.*, vol. 52, no. 4, pp. 1679–1696, 2016.
+- L. Jiao, Q. Pan, Y. Liang and F. Yang, "A nonlinear tracking algorithm with range-rate
+  measurements based on unbiased measurement conversion," *Proc. 15th Int. Conf. Inf. Fusion
+  (FUSION)*, 2012 (the spherical seed).
 - S. Särkkä, *Bayesian Filtering and Smoothing*, Cambridge University Press, 2013: ch. 5 (the
   EKF and UKF) and ch. 6 (one Gaussian filter, with the Taylor and unscented approximations).
 - E. A. Wan and R. van der Merwe, "The unscented Kalman filter for nonlinear estimation,"

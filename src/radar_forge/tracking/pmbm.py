@@ -1,4 +1,4 @@
-r"""Poisson multi-Bernoulli mixture (PMBM) tracking: the multi-target conjugate prior, carried.
+r"""PMBM: undetected targets as a Poisson density, the detected as weighted sets of possible tracks.
 
 The targets' density is a Poisson part, those never detected, at a uniform intensity over
 coverage, times a mixture of multi-Bernoullis [1] (7), (9): tracks, each opened by a
