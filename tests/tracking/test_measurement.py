@@ -16,8 +16,8 @@ from numpy.typing import NDArray
 from radar_forge.tracking.measurement import (
     BistaticMeasurement,
     DirectStateMeasurement,
+    MarginalMeasurement,
     SphericalMeasurement,
-    _MarginalModel,
     marginal,
 )
 from radar_forge.tracking.motion import ConstantVelocity, Coordinate, CoordinateLayout
@@ -221,7 +221,7 @@ def test_a_marginal_keeps_the_named_components_rows_and_periods() -> None:
     base = SphericalMeasurement(LAYOUT_3D, np.zeros(3))
     part = marginal(base, ("azimuth_rad", "range_m"))
     state = _state([3000.0, 4000.0, 1200.0], [10.0, 0.0, 0.0])
-    assert isinstance(part, _MarginalModel) and part.base is base
+    assert isinstance(part, MarginalMeasurement) and part.base is base
     np.testing.assert_array_equal(
         part.predicted_measurement(state), base.predicted_measurement(state)[[1, 0]]
     )

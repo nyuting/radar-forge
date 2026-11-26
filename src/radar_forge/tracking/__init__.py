@@ -3,7 +3,8 @@
 ``motion`` holds the state layouts and motion models; ``measurement`` the measurement models;
 ``bank`` the track bank; ``filters`` the one Gaussian filter (KF, EKF, UKF) over it; ``imm`` the
 interacting multiple model; ``association`` gating, assignment, JPDA and Murty's k best;
-``initiation`` the initiators; ``lifecycle`` M-of-N and existence; ``tracker`` the scan loop;
+``initiation`` the initiators; ``lifecycle`` M-of-N and existence; ``tracker`` the scan loop,
+and ``filter_steps`` the filter's steps it runs over a bank each scan;
 ``hypotheses`` track-oriented MHT; ``extension`` one scan's cluster, rank and branch, and
 ``global_hypotheses`` the global hypotheses as pairs, which MHT and PMBM share; ``pmbm`` the
 PMBM tracker; ``metrics`` NEES, RMSE and GOSPA;
@@ -18,6 +19,7 @@ from radar_forge.tracking import (
     bank,
     clutter_map,
     extension,
+    filter_steps,
     filters,
     global_hypotheses,
     hypotheses,
@@ -39,6 +41,7 @@ __all__ = [
     "bank",
     "clutter_map",
     "extension",
+    "filter_steps",
     "filters",
     "global_hypotheses",
     "hypotheses",

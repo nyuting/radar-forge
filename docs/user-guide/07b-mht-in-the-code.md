@@ -8,25 +8,29 @@ track score, and its four-scan example, whose scan numbers the steps below quote
 ## Each step in detail
 
 MHT is not a second tracker. `Tracker` asks its associator for an assignment (GNN), weights
-(JPDA) or, when the associator has a `hypothesise` method, a branching, which `Tracker._branch`
-carries out with page 6's predict, gate and update run over leaves instead of tracks; swapping
-GNN for `TrackOrientedMHT` changes one constructor argument
-([tracker-001 §2 and §6](../../spec/tracker-001.md)). Steps 1 and 8 are `Tracker._branch`'s;
-steps 2 to 7 are `TrackOrientedMHT.hypothesise`, which takes likelihoods and returns a
-`Branching`. The tracker's M-of-N lifecycle (`n_confirm_hits`, `n_delete_misses`) is not used:
-MHT's track score does the confirming and deleting.
+(JPDA) or, when the associator has a `hypothesise` method, a branching, which
+`Tracker._grow_trees` carries out with page 6's predict, gate and update run over leaves instead
+of tracks; swapping GNN for `TrackOrientedMHT` changes one constructor argument
+([tracker-001 §2 and §6](../../spec/tracker-001.md)). Steps 1 and 8 are the tracker's,
+`Tracker._predict_and_gate` and `Tracker._update_and_report`; steps 2 to 7 are
+`TrackOrientedMHT.hypothesise`, which takes likelihoods and returns a `Branching`. The
+tracker's `LifecyclePolicy` is not used: neither M-of-N (`n_confirm_hits`, `n_delete_misses`)
+nor `max_coast_time_s`, `max_position_sigma_m`, `n_reacquire_misses` or `reacquire_reset`. MHT's
+track score does the confirming and deleting.
 
-1. **Predict and gate** (`tracker.py`: `Tracker._branch`, `Tracker._score`). `Tracker._branch`
-   predicts every leaf of every covered tree; a tree is covered whole when any leaf is (page 6's
-   `DetectableTracks` says which). `Tracker._score` then, for every (leaf, plot) pair, forms
-   the innovation, applies the gate, and returns the pair's association cost and its $\ln g$;
-   MHT reads only the gate and $\ln g$.
+1. **Predict and gate** (`tracker.py`: `Tracker._predict_and_gate`; `filter_steps.py`:
+   `FilterSteps.predict_rows`, `FilterSteps.gate_and_cost`). `Tracker._predict_and_gate`
+   predicts every leaf of every covered tree; a tree is covered whole when any leaf is (page
+   6's `DetectableTracks` says which). `FilterSteps.gate_and_cost` then, for every (leaf, plot)
+   pair, forms the innovation, applies the gate, and returns the pair's association cost and
+   its $\ln g$; MHT reads only the gate and $\ln g$.
    *Why:* without the gate every leaf would branch on every plot of the scan.
 2. **Score the choices** (`hypotheses.py`: `_score_choices`; `extension.py`: `ScanTerms`). Each
-   gated pair gets its hit term and each leaf its miss term. `may_start`, computed by
-   `Tracker._may_start` and passed in, marks the plots that may start a tree: where the clutter
-   is no denser than the tracker's *birth limit*, `max_birth_clutter_density`, if the initiator
-   can start a track from this scan's measurement model.
+   gated pair gets its hit term and each leaf its miss term. `may_start`, which
+   `Tracker._grow_trees` passes in, marks the plots that may start a tree: where the clutter is
+   no denser than the tracker's *birth limit*, `max_birth_clutter_density`
+   (`Tracker._under_birth_limit`), if the initiator can start a track from this scan's
+   measurement model (`Tracker._initiator_starts`).
    *Why:* the NIS says which plot is nearest. It cannot weigh a hit against a miss or a new
    track, nor be added up over scans; a log-likelihood ratio can.
 3. **Cluster** (`extension.py`: `extend`, `_cluster`). Clusters with no covered leaf are set
@@ -82,11 +86,12 @@ MHT's track score does the confirming and deleting.
      good.
    - *Keep the best again:* `collapse` drops a cluster left with no leaf and cuts each cluster
      back to `k_best`.
-8. **Update and report** (`tracker.py`: `Tracker._branch`; `hypotheses.py`: `Branching.grow`,
-   `TrackTrees.best_leaves`). Each surviving leaf that took a plot gets its Kalman `update`, each
-   new tree its first state from the initiator. The report is the leaves of each cluster's best
-   hypothesis: tentative until the branch is confirmed, then confirmed on a hit and coasting on a
-   miss. A tree with no leaf left is reported once, deleted.
+8. **Update and report** (`tracker.py`: `Tracker._update_and_report`, `_update_branched`,
+   `_start_trees`; `filter_steps.py`: `FilterSteps.update`; `hypotheses.py`: `Branching.grow`,
+   `TrackTrees.best_leaves`). Each surviving leaf that took a plot gets its Kalman `update`,
+   each new tree its first state from the initiator. The report is the leaves of each
+   cluster's best hypothesis: tentative until the branch is confirmed, then confirmed on a hit
+   and coasting on a miss. A tree with no leaf left is reported once, deleted.
    *Why update last:* a leaf pruned in step 7 never costs an update. *Why report the leader:*
    a user needs an answer on every scan.
 
@@ -233,9 +238,9 @@ scans of deferral buy a little accuracy here and cannot save track 16; `delete_d
 
 **Built-in assumptions.**
 
-- One measurement model a scan, and a `Scan.clutter_density` for every plot; `Tracker._branch`
-  raises without them. An IQ scenario therefore takes MHT only where it offers one model
-  ([page 6](06-tracking.md#choosing-the-associator-and-the-motion-model)).
+- One measurement model a scan, and a `Scan.clutter_density` for every plot;
+  `Tracker._predict_and_gate` raises without them. An IQ scenario therefore takes MHT only
+  where it offers one model ([page 6](06-tracking.md#choosing-the-associator-and-the-motion-model)).
 - One $P_D$ for every track on every scan. Scenario 011's sensor detects at 0.30 in its MTI
   notch, but a miss there costs what a miss at 0.9 costs.
 - The clutter density is given, by the scene or by a `ClutterMap`. The hit term divides by it,

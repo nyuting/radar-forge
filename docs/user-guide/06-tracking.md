@@ -39,7 +39,7 @@ One line per module. **Tracker** code estimates; **scoring** compares tracks wit
 | Module | Kind | What it is for |
 | :-- | :-- | :-- |
 | `tracking/motion.py` | tracker | Coordinate layouts and motion models: what each slot of a state holds, and how the state moves. A layout says which slot of a vector holds which named coordinate, with its unit and its period (a NumPy structured dtype names its fields too, but has no unit or period): `CoordinateLayout`, not `StateSpace` (it also lays out measurements), `Coordinates` (it clashes with its `coordinates` field) or `CoordinateSystem` and `Frame` (they suggest ENU or spherical). The motion models give F and Q: `ConstantVelocity` (on ENU axes, or on `[bistatic_range_m, bistatic_range_rate_mps]` built by `ConstantVelocity.bistatic_range`), `ConstantAcceleration`, `ConstantTurn` (the coordinated turn); `check_covariances`, the one boundary check. |
-| `tracking/measurement.py` | tracker | Measurement models: what a sensor reports of a state, h(x) and its Jacobian H. `DirectStateMeasurement` (state coordinates reported as they are, optionally folded at a period: "direct" marks the one model that needs no conversion), `SphericalMeasurement` (a monostatic radar's spherical measurement of an ENU state), `BistaticMeasurement` ($R_T + R_R$ and its rate) and `marginal` (some of a model's components, such as range alone). |
+| `tracking/measurement.py` | tracker | Measurement models: what a sensor reports of a state, h(x) and its Jacobian H. `DirectStateMeasurement` (state coordinates reported as they are, optionally folded at a period: "direct" marks the one model that needs no conversion), `SphericalMeasurement` (a monostatic radar's spherical measurement of an ENU state), `BistaticMeasurement` ($R_T + R_R$ and its rate) and `marginal`, which returns a `MarginalMeasurement` (some of a model's components, such as range alone). |
 | `tracking/bank.py` | tracker | The track bank: every track a row of one immutable struct of arrays. `TrackBank`, with `TrackStatus`, `is_confirmed` and the read-only `TrackSnapshot`. |
 | `tracking/filters.py` | tracker | The Gaussian filter over a bank of tracks: the KF, EKF and UKF written once. `predict`, `innovate`, `update` and `update_weighted`, through `TaylorLinearisation` (the KF on a linear model, the EKF otherwise) or `UnscentedTransform` (the UKF). |
 | `tracking/initiation.py` | tracker | Track initiators: a new track's mean and covariance from one measurement. `DirectStateInitiator`, `SphericalInitiator` ([step 6](#how-it-works-step-by-step)). |
@@ -51,7 +51,8 @@ One line per module. **Tracker** code estimates; **scoring** compares tracks wit
 | `tracking/global_hypotheses.py` | tracker | Global hypotheses held as pairs over the leaves, and the two functions MHT and PMBM prune with. `GlobalHypotheses`, `collapse` and `split_clusters`. |
 | `tracking/pmbm.py` | tracker | PMBM: undetected targets as a Poisson density, the detected as weighted sets of possible tracks. `PmbmTracker`, the Poisson multi-Bernoulli mixture tracker. |
 | `tracking/clutter_map.py` | tracker | The clutter map: the clutter density per (m rad) per scan, learnt from the plots. `ClutterMap` learns it from the plots no confirmed track took. |
-| `tracking/tracker.py` | tracker | The tracker's scan loop: predict, gate, assign, update, confirm or delete, and start tracks. `Scan`, the measurements one sensor made at one time with their R; `Tracker`, which runs the loop one `Scan` at a time; `DetectableTracks`, which picks the tracks a scan can see. |
+| `tracking/filter_steps.py` | tracker | The filter's steps over a bank of rows: predict, gate and cost, and update. `FilterSteps`, which the tracker builds from its settings each scan and runs over its tracks, or over MHT's leaves; `GatedPairs`, every (row, measurement) pair's gate and cost; `ModelInnovations`, the pairs' innovations through one model. |
+| `tracking/tracker.py` | tracker | The tracker's scan loop: predict, gate and cost, assign, update, confirm or delete, and start. `Scan`, the measurements one sensor made at one time with their R; `Tracker`, which runs the loop one `Scan` at a time; `DetectableTracks`, which picks the tracks a scan can see. |
 | `tracking/metrics.py` | scoring | Scores of a tracker against the truth: filter consistency and accuracy. `nees`, `consistency_interval` and `rmse` for one target; `gospa` and `trajectory_gospa` for a many-target scene. |
 | `scenario_tracker.py` | tracker | A scenario's tracker: the [tracking] table built into one tracker, fed one scan at a time. `ScenarioTracker` ([below](#the-scenarios-tracker)). |
 | `trajectory.py` | simulation | Closed-form trajectories: the true path of a target, evaluated exactly at any time. A `Trajectory` is a target's whole path: a start, then a chain of `Leg`s, each straight (accelerating or not) or a turn at a constant rate. |
@@ -124,35 +125,72 @@ two-sided 95 % interval (0.051 to 7.38), falls to 0.16.
 `Tracker.process(scan)` takes one `Scan`, its measurements of shape `(n_meas, m)`. It runs
 these steps over every track and measurement at once:
 
-1. **Predict.** Move every row to the scan time (`predict`). A row that has gone longer than
-   `max_coast_time_s` without a hit is no longer live, and is deleted.
-2. **Gate and cost.** `innovate` forms every row's innovation against every measurement,
-   `(n_tracks, n_meas)` pairs from one batched Cholesky factorisation of S. `gate` keeps a pair
-   whose NIS is at most $\chi^2_m(P_G)$. A `model_selector` may offer a row several models,
-   best first (range and rate, then range alone, a `marginal`); a pair keeps the first it
-   passes. Each kept pair is costed by its NIS, or by the negative log-likelihood ratio
-   $-\ln g + \ln \lambda$ ($g$ the pair's Gaussian likelihood, $\lambda$ a clutter density per
-   model). NIS grows with the dimension, so a scan that mixes dimensions under `cost="nis"` raises.
-3. **Assign.** `GlobalNearestNeighbour` solves the scan's assignment with
-   `scipy.optimize.linear_sum_assignment`, making as many pairs as the gate allows before
-   minimising cost. By default (`assignment="confirmed_first"`) confirmed tracks pick first,
-   from all the measurements, and tentative tracks pick from what is left; `"joint"` assigns
-   every track in one solve.
-4. **Update.** Correct each assigned row (`update`), once per model offered, reusing the
-   innovation from step 2.
-5. **Confirm or delete.** Count a hit or a miss for every live row, as integer arithmetic on
-   the bank's count columns, and apply `LifecyclePolicy`:
+1. **Predict** (`tracker.py`: `Tracker._predict`). Move every row the scan covers to the scan
+   time (`predict`): every row, unless a `DetectableTracks` picks some
+   ([below](#how-a-scan-reaches-the-tracker)). A row that has gone longer than
+   `max_coast_time_s` without a hit is no longer *live*: it gates nothing, and step 5 deletes
+   it.
+2. **Gate and cost** (`filter_steps.py`: `FilterSteps.gate_and_cost`). `innovate` forms every
+   row's innovation against every measurement, `(n_tracks, n_meas)` pairs from one batched
+   Cholesky factorisation of S. `gate` keeps a pair whose NIS is at most $\chi^2_m(P_G)$. A
+   `model_selector` may offer a row several models, best first (range and rate, then range
+   alone, a `marginal`); a pair keeps the first it passes. A marginal sees the scan through its
+   own components, those columns of z and that block of R
+   (`FilterSteps.measurements_through`), and the selector may offer nothing but the scan's own
+   model and its marginals. Each kept pair is costed by its NIS, or by the negative
+   log-likelihood ratio $-\ln g + \ln \lambda$ ($g$ the pair's Gaussian likelihood, $\lambda$ a
+   clutter density per model). NIS grows with the dimension, so a scan that mixes dimensions
+   under `cost="nis"` raises.
+3. **Assign** (`tracker.py`: `Tracker._assign`, `Tracker._weigh`). `GlobalNearestNeighbour`
+   solves the scan's assignment with `scipy.optimize.linear_sum_assignment`, making as many
+   pairs as the gate allows before minimising cost. By default (`assignment="confirmed_first"`)
+   confirmed tracks pick first, from all the measurements, and tentative tracks pick from what
+   is left; `"joint"` assigns every track in one solve.
+   - An associator that weighs, `JointProbabilisticDataAssociation`, assigns nothing: it gives
+     each row a weight on each measurement in its gate and one on none (`Tracker._weigh`).
+     Confirmed tracks are weighed together, since they compete for the plots they share: joint
+     probabilistic data association (JPDA), or JIPDA when an `ExistencePolicy` also weighs
+     whether each target exists. Under `"confirmed_first"` each tentative track is weighed
+     alone over the measurements outside every confirmed gate (PDA, or IPDA under an existence
+     policy), so a new track's wide gate never joins a confirmed track's cluster; `"joint"`
+     weighs every track together.
+4. **Update** (`filter_steps.py`: `FilterSteps.update`, `FilterSteps.update_by_weights`).
+   Correct each assigned row (`update`), once per model offered, reusing the innovation from
+   step 2. A row that takes a measurement this scan has a *hit*, which step 5 counts: under an
+   assignment, an assigned row.
+   - A weighed row is corrected by all the measurements in its gate at once, each by its weight
+     (`update_weighted`). It has a hit when they outweigh none, their weights summing over one
+     half, and records the likeliest as the measurement it took. Under an existence policy its
+     existence becomes the association's.
+5. **Confirm or delete** (`tracker.py`: `Tracker._confirm_or_delete`). Count a hit or a miss
+   for every live row, as integer arithmetic on the bank's count columns, and apply
+   `LifecyclePolicy`:
    - A tentative track is confirmed on its M-th hit within its first N scans, and deleted as
      soon as M can no longer be reached.
    - A confirmed track that misses *coasts*: it is predicted forward with nothing to update it,
-     status `COASTING` until its next hit. It is deleted after `n_delete_misses` misses in a
-     row, or `n_reacquire_misses` more if it was confirmed.
+     status `COASTING` until its next hit. A track is deleted after `n_delete_misses` misses in
+     a row; a confirmed one after `n_reacquire_misses` more.
    - On the miss that opens those extra misses, the coordinates named in `reacquire_reset`
      return to the initiator's prior variance, so the gate widens and the track can find its
      target again under the same ID.
-6. **Start.** The tracker's one initiator starts a tentative row from each measurement no
-   track took, unless it returns None for a model it cannot seed. Under `"confirmed_first"`, a
-   measurement inside a confirmed track's gate starts none.
+   - Under an `ExistencePolicy` (JIPDA), the probability that the target exists confirms and
+     deletes in place of M-of-N and `n_delete_misses`: a tentative track is confirmed once it
+     reaches `confirm`, and any track is deleted once it falls below `delete`. A confirmed
+     track still coasts on a miss, and the coordinates named in `reacquire_reset` are still
+     reset on its `n_delete_misses`-th miss in a row.
+   - A row no longer live is deleted, and so, with `max_position_sigma_m` set, is a confirmed
+     track whose position is too uncertain: the square root of the largest eigenvalue of its
+     position covariance above that limit. Both hold under either policy.
+
+   The rows the scan did not cover then rejoin the bank as they were, with no measurement
+   this scan (`Tracker._rejoin_uncovered`), and wait for the scan that covers them.
+6. **Start** (`tracker.py`: `Tracker._start`). The tracker's one initiator starts a row from
+   each unassigned measurement, unless it returns None for a model it cannot seed. The row is
+   tentative, unless its rule confirms it at once: M-of-N with M = 1, or an existence policy
+   whose `initial` reaches `confirm`. A measurement starts none where the clutter is denser than
+   the *birth limit*, `max_birth_clutter_density`, which a `Scan` without `clutter_density`
+   does not apply. Under `"confirmed_first"`, a measurement inside a confirmed track's gate
+   starts none; under an associator that weighs, neither does one inside any track's gate.
    - `DirectStateInitiator` copies the measured coordinates and their R into a prior. With
      `seed_names` it copies only those, such as range while a folded rate is untrusted.
    - `SphericalInitiator` (scenario 011) seeds from a plot's range and azimuth. The measured
@@ -190,7 +228,7 @@ would do; at 0.1 rad it moves 100 m, ten times a 10 m range error.
 
 `process` returns the bank with this scan's deleted rows in it, once; `tracker.bank` keeps the
 living. The bank is replaced only when a scan completes, so a scan that raises leaves the
-tracker as it was.
+bank as it was.
 
 ### The scenario's tracker
 

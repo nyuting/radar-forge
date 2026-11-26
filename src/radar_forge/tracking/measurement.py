@@ -6,7 +6,8 @@ Every model takes states ``(..., n_state)`` in a
 ``predicted_measurement`` is h(x) and ``jacobian`` is H. :class:`DirectStateMeasurement` reports
 state coordinates directly; :class:`SphericalMeasurement` a monostatic radar's
 spherical measurement of an ENU state; :class:`BistaticMeasurement` the path
-:math:`R_T + R_R` and its rate; :func:`marginal` any of them over fewer components.
+:math:`R_T + R_R` and its rate; :func:`marginal` any of them over fewer components,
+as a :class:`MarginalMeasurement`.
 
 Conventions: ENU metres (x east, y north, z up), azimuth clockwise from north. A range rate is
 the range's time derivative, positive receding, and ``doppler_hz = -bistatic_range_rate_mps /
@@ -33,6 +34,7 @@ from radar_forge.tracking.motion import Coordinate, CoordinateLayout
 __all__ = [
     "BistaticMeasurement",
     "DirectStateMeasurement",
+    "MarginalMeasurement",
     "MeasurementModel",
     "SphericalMeasurement",
     "marginal",
@@ -316,8 +318,11 @@ class BistaticMeasurement:
         return self._geometry.scatter(by_position, by_velocity)
 
 
-class _MarginalModel:
+class MarginalMeasurement:
     """The named components of ``base``: those rows of its prediction and Jacobian.
+
+    ``base`` is the model the components come from, and ``indices`` their positions in its
+    measurement, in the order named.
 
     References
     ----------
@@ -345,7 +350,7 @@ class _MarginalModel:
         return self.base.jacobian(state)[..., list(self.indices), :]
 
 
-def marginal(model: MeasurementModel, names: Sequence[str]) -> _MarginalModel:
+def marginal(model: MeasurementModel, names: Sequence[str]) -> MarginalMeasurement:
     """Return the marginal of ``model`` over the named components, such as range alone.
 
     A track that cannot yet trust a measured rate updates on its range through one
@@ -355,4 +360,4 @@ def marginal(model: MeasurementModel, names: Sequence[str]) -> _MarginalModel:
     ----------
     Särkkä [3], Appendix A.1 (the marginal of a joint Gaussian).
     """
-    return _MarginalModel(model, names)
+    return MarginalMeasurement(model, names)
