@@ -44,9 +44,9 @@ from radar_forge.tracking.filters import TaylorLinearisation, UnscentedTransform
 from radar_forge.tracking.hypotheses import TrackOrientedMHT
 from radar_forge.tracking.imm import InteractingMultipleModel
 from radar_forge.tracking.initiation import (
-    DebiasedSphericalInitiator,
     DirectStateInitiator,
     Initiator,
+    SphericalInitiator,
 )
 from radar_forge.tracking.lifecycle import ExistencePolicy, LifecyclePolicy
 from radar_forge.tracking.measurement import (
@@ -215,8 +215,8 @@ class ScenarioTracker:
         self, scenario: Scenario, settings: TrackingSettings
     ) -> tuple[ConstantVelocity, dict[str, Any], Initiator, dict[str, float]]:
         """Build the bistatic range-and-rate models, the scan policy and the density."""
-        if settings.initiator == "debiased_spherical":
-            msg = '[tracking] initiator = "debiased_spherical" needs a plot-level [sensor].'
+        if settings.initiator == "spherical":
+            msg = '[tracking] initiator = "spherical" needs a plot-level [sensor].'
             raise ValueError(msg)
         range_axis_m, rate_axis_mps = map_axes(scenario.radar, scenario.n_pulses_per_burst[0])
         range_bin_m = float(range_axis_m[1] - range_axis_m[0])
@@ -358,8 +358,8 @@ class ScenarioTracker:
     ) -> tuple[Any, dict[str, Any], Initiator, dict[str, float]]:
         """Build the ground-plane models, the clutter map and the regions' mean density."""
         sensor = scenario.sensor
-        if sensor is None or settings.initiator != "debiased_spherical":
-            msg = '[tracking] of a plot-level scenario needs initiator = "debiased_spherical".'
+        if sensor is None or settings.initiator != "spherical":
+            msg = '[tracking] of a plot-level scenario needs initiator = "spherical".'
             raise ValueError(msg)
         self.components = scenario.clutter_plots.components
         quiet, turn, agile = settings.mode_sigma_acceleration_mps2
@@ -390,7 +390,7 @@ class ScenarioTracker:
         return (
             motion,
             {_PLOTS: self._spherical(layout)},
-            DebiasedSphericalInitiator(np.zeros(layout.dimension), prior),
+            SphericalInitiator(np.zeros(layout.dimension), prior),
             {_PLOTS: self.mean_density(scenario.start_time_s)},
         )
 
@@ -425,7 +425,7 @@ class ScenarioTracker:
         return PmbmTracker(
             cv,
             self._spherical(cv.state_layout),
-            DebiasedSphericalInitiator(np.zeros(cv.state_layout.dimension), prior),
+            SphericalInitiator(np.zeros(cv.state_layout.dimension), prior),
             detection_probability=settings.detection_probability,
             gate_probability=settings.gate_probability,
             coverage_volume=2 * np.pi * (sensor.range_max_m - sensor.range_min_m),

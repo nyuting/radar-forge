@@ -40,7 +40,7 @@ from radar_forge.tracking.association import (
 from radar_forge.tracking.bank import TrackBank
 from radar_forge.tracking.filters import TaylorLinearisation, innovate, update, update_weighted
 from radar_forge.tracking.hypotheses import TrackOrientedMHT
-from radar_forge.tracking.initiation import DebiasedSphericalInitiator
+from radar_forge.tracking.initiation import SphericalInitiator
 from radar_forge.tracking.lifecycle import LifecyclePolicy
 from radar_forge.tracking.measurement import DirectStateMeasurement, SphericalMeasurement
 from radar_forge.tracking.motion import ConstantVelocity
@@ -458,7 +458,7 @@ def _coalescence_ratio(coalescence: str, trials: int, seed: int) -> NDArray[np.f
     azimuths = np.radians(45.0) + np.array([-0.5, 0.5]) * ALPHA_AZIMUTH_RAD
     ratios = []
     # One scene per trial: each is a 40-scan run of its own tracker.
-    initiator = DebiasedSphericalInitiator(np.zeros(4), np.diag([1.0, 150.0**2, 1.0, 150.0**2]))
+    initiator = SphericalInitiator(np.zeros(4), np.diag([1.0, 150.0**2, 1.0, 150.0**2]))
     for _ in range(trials):
         tracker: Tracker | PmbmTracker
         if coalescence == "pmbm":

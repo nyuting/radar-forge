@@ -39,7 +39,7 @@ from radar_forge.tracking.hypotheses import (
     collapse,
     extend,
 )
-from radar_forge.tracking.initiation import DebiasedSphericalInitiator, DirectStateInitiator
+from radar_forge.tracking.initiation import DirectStateInitiator, SphericalInitiator
 from radar_forge.tracking.lifecycle import LifecyclePolicy
 from radar_forge.tracking.measurement import DirectStateMeasurement, SphericalMeasurement
 from radar_forge.tracking.motion import ConstantVelocity
@@ -139,7 +139,7 @@ def test_k_best_one_n_scan_depth_one_is_gnn_with_the_finite_non_assignment_cost(
             TaylorLinearisation(),
             P_G,
             associator,
-            DebiasedSphericalInitiator(np.zeros(4), np.diag([1.0, 150.0**2, 1.0, 150.0**2])),
+            SphericalInitiator(np.zeros(4), np.diag([1.0, 150.0**2, 1.0, 150.0**2])),
             LifecyclePolicy(1, 1, 1000, max_coast_time_s=1e6),
             "negative_log_likelihood_ratio",
             {"plots": CLUTTER},

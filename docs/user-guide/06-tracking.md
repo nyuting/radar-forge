@@ -34,7 +34,7 @@ One line per module. **Tracker** code estimates; **scoring** compares tracks wit
 | `tracking/measurement.py` | tracker | The measurement models, h and H: `DirectStateMeasurement` (state coordinates reported directly, optionally folded at a period), `SphericalMeasurement` (a monostatic radar's spherical measurement of an ENU state), `BistaticMeasurement` ($R_T + R_R$ and its rate) and `marginal` (some of a model's components, such as range alone). |
 | `tracking/bank.py` | tracker | `TrackBank`, every track a row of one immutable struct of arrays, with `TrackStatus`, `is_confirmed` and the read-only `TrackSnapshot`. |
 | `tracking/filters.py` | tracker | The one Gaussian filter over a bank, `predict`, `innovate`, `update` and `update_weighted`, through `TaylorLinearisation` (the KF on a linear model, the EKF otherwise) or `UnscentedTransform` (the UKF). |
-| `tracking/initiation.py` | tracker | A new track's prior from one measurement: `DirectStateInitiator`, `DebiasedSphericalInitiator`. |
+| `tracking/initiation.py` | tracker | A new track's prior from one measurement: `DirectStateInitiator`, `SphericalInitiator`. |
 | `tracking/association.py` | tracker | The gate and the cost (`chi_square_gate_threshold`, `gate`, `association_cost`); GNN and greedy assignment; PDA, JPDA and its coalescence fixes; Murty's k best. |
 | `tracking/lifecycle.py` | tracker | `LifecyclePolicy`, the M-of-N rule this page uses, with deletion and re-acquisition; `ExistencePolicy`, confirmation by existence probability (JIPDA). |
 | `tracking/imm.py` | tracker | The interacting multiple model: each track's estimate under every mode, mixed, predicted and corrected. |

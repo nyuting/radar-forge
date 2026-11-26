@@ -1,17 +1,17 @@
 r"""Track initiators: a new row's mean and covariance from one measurement and a prior.
 
 :class:`DirectStateInitiator` writes a direct-state measurement's coordinates and their R into the
-prior; :class:`DebiasedSphericalInitiator` converts a spherical measurement to an ENU position
-without the bias of the naive conversion (:func:`debiased_spherical_to_enu`). Every later
-update uses the measurement model itself; converting is allowed only to seed a track.
+prior; :class:`SphericalInitiator` writes the mean and covariance of the true ENU position given
+a spherical plot (:func:`spherical_to_enu_moments`). Every later update uses the measurement
+model itself; converting is allowed only to seed a track.
 
 References
 ----------
 .. [1] Y. Bar-Shalom, X. R. Li and T. Kirubarajan, *Estimation with Applications to Tracking
        and Navigation*, Wiley, 2001.
-.. [2] S. Bordonaro, P. Willett and Y. Bar-Shalom, "Decorrelated unbiased converted
-       measurement Kalman filter," *IEEE Trans. Aerosp. Electron. Syst.*, vol. 50, no. 2,
-       pp. 1431-1444, 2014, as restated by W. Wang et al., arXiv:1412.5524, §III-B.
+.. [2] L. Jiao, Q. Pan, Y. Liang and F. Yang, "A nonlinear tracking algorithm with range-rate
+       measurements based on unbiased measurement conversion," *Proc. 15th Int. Conf. Inf.
+       Fusion (FUSION)*, 2012; arXiv:1412.5524.
 """
 
 from __future__ import annotations
@@ -31,11 +31,11 @@ from radar_forge.tracking.measurement import (
 from radar_forge.tracking.motion import check_covariances
 
 __all__ = [
-    "DebiasedSphericalInitiator",
     "DirectStateInitiator",
     "Initiator",
     "Rows",
-    "debiased_spherical_to_enu",
+    "SphericalInitiator",
+    "spherical_to_enu_moments",
 ]
 
 Rows = tuple[NDArray[np.float64], NDArray[np.float64]]
@@ -142,7 +142,7 @@ def _angle_moments(
     )
 
 
-def debiased_spherical_to_enu(
+def spherical_to_enu_moments(
     range_m: ArrayLike,
     azimuth_rad: ArrayLike,
     elevation_rad: ArrayLike,
@@ -150,21 +150,25 @@ def debiased_spherical_to_enu(
     sigma_azimuth_rad: ArrayLike,
     sigma_elevation_rad: ArrayLike = 0.0,
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    r"""Return the ENU offset ``(..., 3)`` and covariance of the true position, without bias.
+    r"""Return the mean ENU offset ``(..., 3)`` and covariance of the true position given a plot.
 
-    The naive conversion is biased towards the radar: the mean of cos(θ + w) is λ cos θ with
-    λ = exp(-sigma²/2). Given z, the true range and angles are Gaussians about the measured
-    ones, so with p = r d, :math:`E[p] = r_m E[d]` and :math:`\operatorname{cov} p = (r_m^2 +
-    \sigma_r^2) E[d d^T] - r_m^2 E[d] E[d]^T`: exact for Gaussian errors, and the posterior
-    under a flat prior. Azimuth is clockwise from north; elevation 0 for a 2-D radar.
+    The true range and angles are taken as Gaussians about the measured ones; with p = r d,
+    :math:`E[p] = r_m E[d]` and :math:`\operatorname{cov} p = (r_m^2 + \sigma_r^2) E[d d^T] -
+    E[p] E[p]^T`, where :math:`E[\cos a] = \lambda \cos a_m` and λ = exp(-σ²/2). The seed's
+    error is then zero-mean given the plot, so this covariance is consistent, and its mean
+    squared error is smaller than that of the unbiased conversion, the naive point divided by
+    λ per angle. It is not unbiased for a fixed target: averaged over the noise it is the target
+    shrunk by λ² per angle, r(1 - λ²) short along the ray, 199 m in the example below (1.4 of
+    its standard deviations along the ray) and 14 cm at 20 km with scenario 011's errors.
+    Azimuth is clockwise from north; elevation 0 for a 2-D radar.
 
-    >>> position_m, _ = debiased_spherical_to_enu(20_000.0, 0.0, 0.0, 10.0, 0.1)
+    >>> position_m, _ = spherical_to_enu_moments(20_000.0, 0.0, 0.0, 10.0, 0.1)
     >>> round(float(position_m[1]), 1)
     19900.2
 
     References
     ----------
-    Bordonaro, Willett and Bar-Shalom [2], restated as eqs. (8)-(14) of arXiv:1412.5524.
+    Jiao, Pan, Liang and Yang [2], eqs. (8)-(14), position rows; their bearing runs from x.
     """
     given = (range_m, azimuth_rad, elevation_rad, sigma_range_m, sigma_azimuth_rad)
     values = np.broadcast_arrays(
@@ -191,8 +195,8 @@ def debiased_spherical_to_enu(
     return position_m, symmetrise(covariance_m2)
 
 
-class DebiasedSphericalInitiator(_PriorInitiator):
-    """Start a track at a spherical measurement's debiased position; the rest keeps the prior.
+class SphericalInitiator(_PriorInitiator):
+    """Start a track at the mean of its position given a spherical plot; the rest keeps the prior.
 
     Needs a :class:`~radar_forge.tracking.measurement.SphericalMeasurement` model that
     reports range and azimuth, with independent errors; the height keeps the prior when no
@@ -200,7 +204,7 @@ class DebiasedSphericalInitiator(_PriorInitiator):
 
     References
     ----------
-    Bordonaro, Willett and Bar-Shalom [2].
+    Jiao, Pan, Liang and Yang [2], eqs. (8)-(14).
     """
 
     def initiate(
@@ -218,11 +222,11 @@ class DebiasedSphericalInitiator(_PriorInitiator):
         rows = np.asarray(model.measurement_layout.indices(names))
         block = noise_covariance[:, rows[:, None], rows[None, :]]
         if np.any(block != block * np.eye(len(rows))):
-            msg = f"the debiased conversion needs independent errors in {names}."
+            msg = f"the spherical seed needs independent errors in {names}."
             raise ValueError(msg)
         value, sigma = measurements[:, rows], np.sqrt(np.diagonal(block, axis1=1, axis2=2))
         elevation = len(rows) == 3
-        position_m, covariance_m2 = debiased_spherical_to_enu(
+        position_m, covariance_m2 = spherical_to_enu_moments(
             value[:, 0],
             value[:, 1],
             value[:, 2] if elevation else 0.0,

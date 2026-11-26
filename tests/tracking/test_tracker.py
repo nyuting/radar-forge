@@ -2,8 +2,8 @@
 
 Ground truth is hand-countable wherever it can be: M-of-N confirmation and deletion scan by
 scan, dead reckoning through a miss as exactly F x, two targets that cross, a covariance
-reset to exactly the prior's variance, and the debiased conversion against its closed form
-and against quadrature.
+reset to exactly the prior's variance, and the spherical seed against its closed form, against
+quadrature, and against its covariance over many plots of one target.
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ from radar_forge.tracking.bank import TrackBank, TrackStatus
 from radar_forge.tracking.filters import Linearisation, TaylorLinearisation, UnscentedTransform
 from radar_forge.tracking.imm import InteractingMultipleModel
 from radar_forge.tracking.initiation import (
-    DebiasedSphericalInitiator,
     DirectStateInitiator,
-    debiased_spherical_to_enu,
+    SphericalInitiator,
+    spherical_to_enu_moments,
 )
 from radar_forge.tracking.lifecycle import ExistencePolicy, LifecyclePolicy
 from radar_forge.tracking.measurement import (
@@ -33,6 +33,7 @@ from radar_forge.tracking.measurement import (
     SphericalMeasurement,
     marginal,
 )
+from radar_forge.tracking.metrics import consistency_interval, nees
 from radar_forge.tracking.motion import ConstantVelocity
 from radar_forge.tracking.tracker import Scan, Tracker
 
@@ -474,10 +475,10 @@ def test_a_bistatic_tracker_tracks_a_seeded_target_and_starts_none(
 def test_every_linearisation_tracks_a_target_from_spherical_measurements(
     linearisation: Linearisation, rng: np.random.Generator
 ) -> None:
-    """The debiased start, then spherical updates: one confirmed track, on the target."""
+    """A spherical seed, then spherical updates: one confirmed track, on the target."""
     motion = ConstantVelocity()
     model = SphericalMeasurement(motion.state_layout, np.zeros(3))
-    prior = DebiasedSphericalInitiator(np.zeros(6), np.diag([1e8, 200.0**2] * 3))
+    prior = SphericalInitiator(np.zeros(6), np.diag([1e8, 200.0**2] * 3))
     tracker = Tracker(
         {"radar": model}, motion, linearisation, 0.997, GlobalNearestNeighbour(), prior
     )
@@ -574,10 +575,10 @@ def test_a_nonlinear_model_starts_no_direct_track() -> None:
     assert initiator.initiate(np.zeros((1, 2)), np.eye(2)[None], model) is None
 
 
-def test_the_debiased_mean_is_the_naive_point_shrunk_by_the_damping_factors() -> None:
+def test_the_seed_is_the_naive_point_shrunk_by_the_damping_factors() -> None:
     """E[cos(θ + w)] = exp(-σ²/2) cos θ: north and east shrink by both factors, up by one."""
     sigma_az, sigma_el, azimuth, elevation = 0.1, 0.05, 0.7, 0.3
-    position_m, _ = debiased_spherical_to_enu(1e4, azimuth, elevation, 10.0, sigma_az, sigma_el)
+    position_m, _ = spherical_to_enu_moments(1e4, azimuth, elevation, 10.0, sigma_az, sigma_el)
     naive = 1e4 * np.array(
         [
             np.cos(elevation) * np.sin(azimuth),
@@ -591,7 +592,7 @@ def test_the_debiased_mean_is_the_naive_point_shrunk_by_the_damping_factors() ->
 
 
 def test_with_no_angle_error_the_conversion_is_the_naive_one() -> None:
-    position_m, covariance_m2 = debiased_spherical_to_enu(1e4, 0.7, 0.3, 0.0, 0.0, 0.0)
+    position_m, covariance_m2 = spherical_to_enu_moments(1e4, 0.7, 0.3, 0.0, 0.0, 0.0)
     assert np.linalg.norm(position_m) == pytest.approx(1e4, rel=1e-14)
     np.testing.assert_allclose(covariance_m2, 0.0, atol=1e-6)
 
@@ -599,7 +600,7 @@ def test_with_no_angle_error_the_conversion_is_the_naive_one() -> None:
 def test_with_small_errors_the_covariance_is_the_linearised_one() -> None:
     """J R Jᵀ, with J the Jacobian of (r, θ, φ) to ENU, as the errors go to zero."""
     r, azimuth, elevation, sr, sa, se = 1e4, 0.7, 0.3, 1.0, 1e-5, 1e-5
-    _, covariance_m2 = debiased_spherical_to_enu(r, azimuth, elevation, sr, sa, se)
+    _, covariance_m2 = spherical_to_enu_moments(r, azimuth, elevation, sr, sa, se)
     ce, se_, ca, sa_ = np.cos(elevation), np.sin(elevation), np.cos(azimuth), np.sin(azimuth)
     jacobian = np.array(
         [
@@ -613,14 +614,14 @@ def test_with_small_errors_the_covariance_is_the_linearised_one() -> None:
     np.testing.assert_allclose(covariance_m2, expected, rtol=1e-6, atol=1e-9)
 
 
-def test_the_debiased_moments_are_those_of_the_true_position_given_the_measurement() -> None:
+def test_the_seed_moments_are_those_of_the_true_position_given_the_plot() -> None:
     """Integrate p = r d over Gaussian (r, θ, φ) about the measured ones, by quadrature.
 
     40-point Gauss-Hermite rules per axis integrate these smooth functions to roundoff, so
     the comparison is exact rather than a Monte Carlo interval.
     """
     r, azimuth, elevation, sr, sa, se = 2e4, 0.2, 0.1, 30.0, 0.05, 0.03
-    position_m, covariance_m2 = debiased_spherical_to_enu(r, azimuth, elevation, sr, sa, se)
+    position_m, covariance_m2 = spherical_to_enu_moments(r, azimuth, elevation, sr, sa, se)
     nodes, weights = np.polynomial.hermite_e.hermegauss(40)
     weights = weights / weights.sum()
     rr, aa, ee = np.meshgrid(
@@ -639,18 +640,44 @@ def test_the_debiased_moments_are_those_of_the_true_position_given_the_measureme
 
 
 @pytest.mark.parametrize(
+    ("sigma_range_m", "sigma_azimuth_rad"),
+    [(10.0, 0.1), (33.414, np.deg2rad(0.15))],
+    ids=["large_angle_error", "scenario_011"],
+)
+def test_the_seeds_of_one_target_are_consistent_with_their_covariance(
+    sigma_range_m: float, sigma_azimuth_rad: float, rng: np.random.Generator
+) -> None:
+    """Over many plots of one target 20 km north, the seeds' mean NEES is the dimension, 2."""
+    n_plots, range_m = 20_000, 20_000.0
+    position_m, covariance_m2 = spherical_to_enu_moments(
+        range_m + sigma_range_m * rng.standard_normal(n_plots),
+        sigma_azimuth_rad * rng.standard_normal(n_plots),
+        0.0,
+        sigma_range_m,
+        sigma_azimuth_rad,
+    )
+    nees_per_plot = nees(position_m[:, :2], covariance_m2[:, :2, :2], [0.0, range_m])
+    # The interval holds 99.9 % of means of chi-square(2) draws, whose variance is 4. At 0.1 rad
+    # these NEES values have a sample variance near 23 (quadrature gives 23 too), so the interval
+    # is taken at the number of chi-square draws whose mean spreads as much as these; at
+    # 0.15 deg the two counts agree.
+    low, high = consistency_interval(2, round(n_plots * 4 / nees_per_plot.var()))
+    assert low < nees_per_plot.mean() < high
+
+
+@pytest.mark.parametrize(
     "arguments",
     [(0.0, 0.0, 0.0, 1.0, 0.1), (1e3, np.nan, 0.0, 1.0, 0.1), (1e3, 0.0, 0.0, -1.0, 0.1)],
 )
 def test_an_impossible_spherical_measurement_is_refused(arguments: tuple[float, ...]) -> None:
     with pytest.raises(ValueError, match="positive ranges"):
-        debiased_spherical_to_enu(*arguments)
+        spherical_to_enu_moments(*arguments)
 
 
 def test_a_spherical_start_places_the_track_from_the_site_and_keeps_its_velocity() -> None:
     site_m = np.array([100.0, -200.0, 30.0])
     model = SphericalMeasurement(LAYOUT, site_m)
-    initiator = DebiasedSphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
+    initiator = SphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
     z = np.array([[1000.0, np.pi / 2, 0.0, -5.0]])
     mean, _ = initiator.initiate(z, np.diag([25.0, 1e-8, 1e-8, 1.0])[None], model)  # type: ignore[misc]
     # atol 1e-3 m: a 1e-4 rad sigma pulls the point in by 1e-5 m at 1 km.
@@ -660,7 +687,7 @@ def test_a_spherical_start_places_the_track_from_the_site_and_keeps_its_velocity
 
 def test_without_elevation_the_height_keeps_the_prior() -> None:
     model = SphericalMeasurement(LAYOUT, np.zeros(3), ("range_m", "azimuth_rad"))
-    initiator = DebiasedSphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
+    initiator = SphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
     mean, covariance = initiator.initiate(
         np.array([[1000.0, 0.0]]), np.diag([25.0, 1e-6])[None], model
     )  # type: ignore[misc]
@@ -668,7 +695,7 @@ def test_without_elevation_the_height_keeps_the_prior() -> None:
 
 
 def test_a_spherical_model_without_azimuth_or_another_model_starts_no_track() -> None:
-    initiator = DebiasedSphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
+    initiator = SphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
     range_only = SphericalMeasurement(LAYOUT, np.zeros(3), ("range_m",))
     assert initiator.initiate(np.ones((1, 1)), np.eye(1)[None], range_only) is None
     assert (
@@ -681,7 +708,7 @@ def test_a_spherical_model_without_azimuth_or_another_model_starts_no_track() ->
 
 def test_coupled_range_and_angle_errors_are_refused() -> None:
     model = SphericalMeasurement(LAYOUT, np.zeros(3), ("range_m", "azimuth_rad"))
-    initiator = DebiasedSphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
+    initiator = SphericalInitiator(PRIOR_MEAN, PRIOR_COVARIANCE)
     with pytest.raises(ValueError, match="independent"):
         initiator.initiate(
             np.array([[1000.0, 0.0]]), np.array([[[25.0, 1e-4], [1e-4, 1e-6]]]), model
