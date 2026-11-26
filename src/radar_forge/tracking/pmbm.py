@@ -42,7 +42,7 @@ from radar_forge.tracking.filters import (
     predict,
     update,
 )
-from radar_forge.tracking.hypotheses import GlobalHypotheses, collapse, extend, split
+from radar_forge.tracking.hypotheses import GlobalHypotheses, collapse, extend, split_clusters
 from radar_forge.tracking.initiation import Initiator
 from radar_forge.tracking.measurement import MeasurementModel
 from radar_forge.tracking.motion import MotionModel
@@ -170,12 +170,12 @@ class PmbmTracker:
             raise ValueError(msg)
         local = self.local
         time_s = max(scan.time_s, float(local.time_s.max(initial=scan.time_s)))
-        seen = np.ones(local.n_tracks, dtype=bool)
+        covered = np.ones(local.n_tracks, dtype=bool)
         if self.detectable_tracks is not None:
-            seen = np.asarray(self.detectable_tracks(local, scan), dtype=bool)
-        seen = np.isin(local.track_id, local.track_id[seen])
+            covered = np.asarray(self.detectable_tracks(local, scan), dtype=bool)
+        covered = np.isin(local.track_id, local.track_id[covered])
         p_d, p_g = self.detection_probability, self.gate_probability
-        bank = predict(local.compact(seen), self.motion, self.linearisation, time_s)
+        bank = predict(local.compact(covered), self.motion, self.linearisation, time_s)
         existence = bank.existence * self.survival_probability
         z, noise = scan.measurements, scan.noise_covariance
         innovation = innovate(bank, self.measurement, self.linearisation, z, noise)
@@ -189,13 +189,13 @@ class PmbmTracker:
         miss = np.log1p(-existence * p_d * p_g)
         cost = np.where(in_gate, -hit + unassigned[None, :] + miss[:, None], np.inf)
         terms = ScanTerms(
-            seen,
+            covered,
             cost,
             in_gate,
             hit=hit,
             miss=miss,
             unassigned=unassigned,
-            born=opened >= self.prune_existence,
+            may_start=opened >= self.prune_existence,
             linking=None if self.assignment == "joint" else existence >= 0.5,
         )
         ranking = Ranking(
@@ -204,7 +204,7 @@ class PmbmTracker:
         step = extend(self.hypotheses, terms, ranking)
         parent, code = step.parent, step.measurement
         # Index -1, a new track's parent, reads an appended last entry.
-        row = np.append(np.cumsum(seen) - 1, -1)
+        row = np.append(np.cumsum(covered) - 1, -1)
         prior = np.append(existence, 1.0)[row[parent]]
         missed = prior * (1 - p_d * p_g) / (1 - prior * p_d * p_g)
         stored = np.append(local.existence, 1.0)[parent]
@@ -243,7 +243,7 @@ class PmbmTracker:
         self.local = carried.join(children, roots).take(np.argsort(order))
         self.hypotheses = _normalised(
             collapse(
-                split(hypotheses, self.local.track_id, np.zeros(self.local.n_tracks)),
+                split_clusters(hypotheses, self.local.track_id, np.zeros(self.local.n_tracks)),
                 self.k_best,
                 "sum",
             )

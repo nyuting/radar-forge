@@ -87,14 +87,14 @@ def test_a_hit_adds_the_log_likelihood_ratio_and_a_miss_the_missed_detection_ter
     tracker = _one_axis_mht(k_best=1, n_scan_depth=1, delete_drop=math.inf)
     tracker.process(_scan(0.0, [0.0]))
     tracker.process(_scan(1.0, [5.0]))
-    assert tracker.tree is not None
+    assert tracker.trees is not None
     variance = 1.0 + 100.0**2 + 1.0 / 3 + 1.0
     log_g = -0.5 * (math.log(2 * math.pi * variance) + 25.0 / variance)
     # rtol 1e-12: the same few operations in another order.
-    np.testing.assert_allclose(tracker.tree.score, [math.log(P_D / 0.01) + log_g], rtol=1e-12)
+    np.testing.assert_allclose(tracker.trees.score, [math.log(P_D / 0.01) + log_g], rtol=1e-12)
     tracker.process(_scan(2.0, []))
     expected = math.log(P_D / 0.01) + log_g + math.log(1 - P_D * P_G)
-    np.testing.assert_allclose(tracker.tree.score, [expected], rtol=1e-12)
+    np.testing.assert_allclose(tracker.trees.score, [expected], rtol=1e-12)
 
 
 def test_a_branch_confirms_at_the_threshold_and_dies_falling_the_drop_below_its_peak() -> None:
@@ -104,8 +104,8 @@ def test_a_branch_confirms_at_the_threshold_and_dies_falling_the_drop_below_its_
     for time_s, hit in enumerate("hhhhhhmhmm"):
         bank = tracker.process(_scan(float(time_s), [10.0 * time_s] if hit == "h" else []))
         statuses.append(bank.status.tolist())
-        assert tracker.tree is not None
-        scores.append(tracker.tree.score.max(initial=-math.inf))
+        assert tracker.trees is not None
+        scores.append(tracker.trees.score.max(initial=-math.inf))
     first = next(k for k, score in enumerate(scores) if score >= CONFIRM_SCORE)
     assert all(s == [TrackStatus.TENTATIVE] for s in statuses[:first])
     assert statuses[first] == [TrackStatus.CONFIRMED]
@@ -204,11 +204,11 @@ def test_no_tree_holds_more_leaves_than_k_best_and_every_tree_agrees_n_scan_back
         clutter = rng.uniform(0.0, 300.0, rng.poisson(3.0)).tolist()
         found = [x + rng.normal() for x in targets if rng.random() < P_D]
         tracker.process(_scan(float(time_s), found + clutter))
-        tree = tracker.tree
-        assert tree is not None
-        assert tree.leaf_count().max(initial=0) <= 4
-        for tree_id in np.unique(tree.bank.track_id):
-            decided = tree.ancestry[tree.bank.track_id == tree_id, 0]
+        trees = tracker.trees
+        assert trees is not None
+        assert trees.leaf_count().max(initial=0) <= 4
+        for tree_id in np.unique(trees.bank.track_id):
+            decided = trees.ancestry[trees.bank.track_id == tree_id, 0]
             assert np.unique(decided).size == 1
 
 
@@ -242,7 +242,7 @@ def test_extend_refuses_a_covered_leaf_that_no_hypothesis_holds() -> None:
         hit=np.zeros((2, 1)),
         miss=np.zeros(2),
         unassigned=np.zeros(1),
-        born=np.ones(1, dtype=bool),
+        may_start=np.ones(1, dtype=bool),
     )
     with pytest.raises(ValueError, match="covered leaf"):
         extend(hypotheses, terms, Ranking(1, non_assignment_cost=0.0))

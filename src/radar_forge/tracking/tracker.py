@@ -54,7 +54,7 @@ from radar_forge.tracking.filters import (
     update,
     update_weighted,
 )
-from radar_forge.tracking.hypotheses import Hypothesiser, TrackTree
+from radar_forge.tracking.hypotheses import Hypothesiser, TrackTrees
 from radar_forge.tracking.imm import (
     InteractingMultipleModel,
     imm_innovate,
@@ -254,10 +254,10 @@ class Tracker:
         self._weighs = (
             associator.weights(empty, empty.astype(bool), clutter_density=np.zeros(0)) is not None
         )
-        # An associator that branches (MHT) keeps its leaves in a tree; the bank then reports.
-        branches = callable(getattr(associator, "hypotheses", None))
+        # An associator that branches (MHT) keeps its leaves in trees; the bank then reports.
+        branches = callable(getattr(associator, "hypothesise", None))
         self._mht = cast("Hypothesiser", associator) if branches else None
-        self.tree = TrackTree.empty(layout, n_modes) if branches else None
+        self.trees = TrackTrees.empty(layout, n_modes) if branches else None
 
     def seed(self, mean: ArrayLike, covariance: ArrayLike, time_s: float) -> NDArray[np.int64]:
         """Add tracks ``(n_new, n_state)`` from a cue, surely there, and return their IDs."""
@@ -267,15 +267,15 @@ class Tracker:
         n_new = len(np.asarray(mean))
         ids = np.arange(self._next_track_id, self._next_track_id + n_new, dtype=np.int64)
         self._next_track_id += n_new
-        if self._mht is None or self.tree is None:
+        if self._mht is None or self.trees is None:
             # A cue is a confirmed track: under an existence policy, it surely exists.
             self.bank = self._append(self.bank, mean, covariance, time_s, ids, None, 1.0)
             return ids
         # A cue is a confirmed track: its tree starts at the confirmation score.
         status = np.full(n_new, TrackStatus.CONFIRMED)
         roots = self._roots(mean, covariance, time_s, ids, status, None)
-        self.tree = self.tree.plant(roots, self._mht.confirm_score)
-        self.bank = self.tree.bank.take(self.tree.best_leaves())
+        self.trees = self.trees.plant(roots, self._mht.confirm_score)
+        self.bank = self.trees.bank.take(self.trees.best_leaves())
         return ids
 
     def _roots(
@@ -297,13 +297,13 @@ class Tracker:
     def process(self, scan: Scan) -> TrackBank:
         """Run one scan; return survivors then births, this scan's deleted rows included once."""
         model = self._check(scan)
-        if self._mht is not None and self.tree is not None:
-            return self._branch(scan, model, self._mht, self.tree)
+        if self._mht is not None and self.trees is not None:
+            return self._branch(scan, model, self._mht, self.trees)
         time_s = max(scan.time_s, float(self.bank.time_s.max(initial=scan.time_s)))
-        seen = np.ones(self.bank.n_tracks, dtype=bool)
+        covered = np.ones(self.bank.n_tracks, dtype=bool)
         if self.detectable_tracks is not None:
-            seen = np.asarray(self.detectable_tracks(self.bank, scan), dtype=bool)
-        bank = self.bank if seen.all() else self.bank.compact(seen)
+            covered = np.asarray(self.detectable_tracks(self.bank, scan), dtype=bool)
+        bank = self.bank if covered.all() else self.bank.compact(covered)
         bank = self._predict(bank, time_s)
         no_index = np.full(bank.n_tracks, -1, dtype=np.int64)
         bank = replace(bank, nis=np.full(bank.n_tracks, np.nan), measurement_index=no_index)
@@ -319,8 +319,8 @@ class Tracker:
         else:
             bank, hit, used = weighed
         bank = self._count(bank, hit, live, time_s)
-        if not seen.all():
-            bank = self._merge(seen, bank)
+        if not covered.all():
+            bank = self._merge(covered, bank)
         bank, next_track_id = self._start(bank, scan, model, used, time_s)
         self.bank = bank.compact(bank.status != TrackStatus.DELETED)
         self.time_s, self._next_track_id = time_s, next_track_id
@@ -384,8 +384,8 @@ class Tracker:
             bank = replace(bank, existence=bank.existence * self.existence.survival_probability)
         return bank
 
-    def _merge(self, seen: NDArray[np.bool_], part: TrackBank) -> TrackBank:
-        """Return the bank with the seen rows replaced by ``part``; the rest took nothing."""
+    def _merge(self, covered: NDArray[np.bool_], part: TrackBank) -> TrackBank:
+        """Return the bank with the covered rows replaced by ``part``; the rest took nothing."""
         columns: dict[str, Any] = {}
         for column in fields(TrackBank)[1:]:
             values = getattr(self.bank, column.name).copy()
@@ -393,7 +393,7 @@ class Tracker:
                 values[:] = np.nan
             elif column.name == "measurement_index":
                 values[:] = -1
-            values[seen] = getattr(part, column.name)
+            values[covered] = getattr(part, column.name)
             columns[column.name] = values
         return TrackBank(self.bank.state_layout, **columns)
 
@@ -612,7 +612,7 @@ class Tracker:
         return result
 
     def _branch(
-        self, scan: Scan, model: MeasurementModel, mht: Hypothesiser, tree: TrackTree
+        self, scan: Scan, model: MeasurementModel, mht: Hypothesiser, trees: TrackTrees
     ) -> TrackBank:
         """Grow every tree the scan covers by one scan of MHT; report each best hypothesis.
 
@@ -620,13 +620,13 @@ class Tracker:
         the confirmation score, coasting on a miss after; a tree left with no leaf is reported
         once, deleted.
         """
-        leaves = tree.bank
+        leaves = trees.bank
         time_s = max(scan.time_s, float(leaves.time_s.max(initial=scan.time_s)))
-        seen = np.ones(leaves.n_tracks, dtype=bool)
+        covered = np.ones(leaves.n_tracks, dtype=bool)
         if self.detectable_tracks is not None:
-            seen = np.asarray(self.detectable_tracks(leaves, scan), dtype=bool)
-        seen = np.isin(leaves.track_id, leaves.track_id[seen])
-        bank = self._predict(leaves.compact(seen), time_s)
+            covered = np.asarray(self.detectable_tracks(leaves, scan), dtype=bool)
+        covered = np.isin(leaves.track_id, leaves.track_id[covered])
+        bank = self._predict(leaves.compact(covered), time_s)
         none = np.full(bank.n_tracks, -1, dtype=np.int64)
         bank = replace(bank, nis=np.full(bank.n_tracks, np.nan), measurement_index=none)
         _, chosen, innovations = self._score(bank, scan, np.ones(bank.n_tracks, dtype=bool))
@@ -635,19 +635,19 @@ class Tracker:
             raise ValueError(msg)
         size = scan.measurements.shape[1]
         seeds = self.initiator.initiate(np.zeros((0, size)), np.zeros((0, size, size)), model)
-        born = self._may_start(scan) & (seeds is not None)
-        step = mht.hypotheses(
-            tree,
-            seen,
+        may_start = self._may_start(scan) & (seeds is not None)
+        step = mht.hypothesise(
+            trees,
+            covered,
             innovations[0][0].log_likelihood,
             chosen >= 0,
             clutter_density=scan.clutter_density,
-            born=born,
+            may_start=may_start,
             linking=None if self.assignment == "joint" else is_confirmed(bank.status),
         )
         kept, new = step.measurement == _CARRIED, step.parent < 0
         grown = ~kept & ~new
-        rows, taken = (np.cumsum(seen) - 1)[step.parent[grown]], step.measurement[grown]
+        rows, taken = (np.cumsum(covered) - 1)[step.parent[grown]], step.measurement[grown]
         innovation, modes = innovations[0]
         scored = (innovation.take(rows), tuple(mode.take(rows) for mode in modes))
         children = self._update(bank.take(rows), [scored], chosen[rows], taken)
@@ -672,9 +672,9 @@ class Tracker:
         none = np.full(carried.n_tracks, -1, dtype=np.int64)
         carried = replace(carried, nis=np.full(carried.n_tracks, np.nan), measurement_index=none)
         order = np.concatenate([np.flatnonzero(kept), np.flatnonzero(grown), np.flatnonzero(new)])
-        self.tree = step.grow(carried.join(children, roots).take(np.argsort(order)))
-        report = self.tree.bank.take(self.tree.best_leaves())
-        gone = self.bank.compact(~np.isin(self.bank.track_id, self.tree.bank.track_id))
+        self.trees = step.grow(carried.join(children, roots).take(np.argsort(order)))
+        report = self.trees.bank.take(self.trees.best_leaves())
+        gone = self.bank.compact(~np.isin(self.bank.track_id, self.trees.bank.track_id))
         gone = replace(gone, status=np.full(gone.n_tracks, TrackStatus.DELETED, dtype=np.int8))
         self.bank, self.time_s = report, time_s
         self._next_track_id += free.size

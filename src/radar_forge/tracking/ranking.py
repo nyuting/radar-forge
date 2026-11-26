@@ -29,7 +29,7 @@ from radar_forge.tracking.association import murty_k_best
 __all__ = ["Ranking", "ScanTerms"]
 
 # A new leaf's codes in hypotheses.Extension: its measurement is _MISS when it took none and
-# _CARRIED when the scan did not cover it; its parent is _NEW_TREE when it opens a tree. They
+# _CARRIED when the scan did not cover it; its parent is _NEW_TREE when it starts a tree. They
 # live here, not beside Extension, because hypotheses imports this module.
 _MISS, _CARRIED, _NEW_TREE = -1, -2, -1
 
@@ -38,33 +38,33 @@ _MISS, _CARRIED, _NEW_TREE = -1, -2, -1
 class ScanTerms:
     """One scan's gates and log-weight terms, over the covered leaves and the measurements.
 
-    ``seen`` ``(n_leaves,)`` marks the covered leaves, which are the rows of the other arrays.
-    ``cost``, ``in_gate`` and ``hit`` are ``(n_seen, n_meas)``; ``cost`` must rank
+    ``covered`` ``(n_leaves,)`` marks the covered leaves, which are the rows of the other arrays.
+    ``cost``, ``in_gate`` and ``hit`` are ``(n_covered, n_meas)``; ``cost`` must rank
     assignments as their log weight does.
-    ``miss`` ``(n_seen,)`` is a covered leaf's term when it takes no measurement.
+    ``miss`` ``(n_covered,)`` is a covered leaf's term when it takes no measurement.
     ``unassigned`` ``(n_meas,)`` is a measurement's term when no leaf takes it.
-    ``born`` ``(n_meas,)`` marks the measurements that may open a tree.
-    ``linking`` ``(n_seen,)`` marks the leaves whose gates join clusters; None, every leaf.
+    ``may_start`` ``(n_meas,)`` marks the measurements that may start a tree.
+    ``linking`` ``(n_covered,)`` marks the leaves whose gates join clusters; None, every leaf.
     """
 
-    seen: NDArray[np.bool_]
+    covered: NDArray[np.bool_]
     cost: NDArray[np.float64]
     in_gate: NDArray[np.bool_]
     hit: NDArray[np.float64]
     miss: NDArray[np.float64]
     unassigned: NDArray[np.float64]
-    born: NDArray[np.bool_]
+    may_start: NDArray[np.bool_]
     linking: NDArray[np.bool_] | None = None
 
     def rows(self, leaves: NDArray[np.intp]) -> NDArray[np.intp]:
         """Return the rows of the covered leaves among ``leaves``, in their order."""
-        covered = leaves[self.seen[leaves]]
-        return self._row_of_leaf[covered]
+        covered_leaves = leaves[self.covered[leaves]]
+        return self._row_of_leaf[covered_leaves]
 
     @cached_property
     def _row_of_leaf(self) -> NDArray[np.intp]:
         """Return each leaf's row, meaningful for a covered leaf only."""
-        return np.asarray(np.cumsum(self.seen) - 1, dtype=np.intp)
+        return np.asarray(np.cumsum(self.covered) - 1, dtype=np.intp)
 
     @cached_property
     def joining_gate(self) -> NDArray[np.bool_]:

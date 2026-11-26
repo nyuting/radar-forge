@@ -21,11 +21,11 @@ Seven words carry the method. Each means one thing on this page and in the code.
 
 | Word | Meaning | In the code |
 | :-- | :-- | :-- |
-| tree | One track, with every way still open of explaining its plots. It starts on one plot | the rows of `TrackTree.bank` that share a `track_id`; one `TrackTree` holds every tree |
+| tree | One track, with every way still open of explaining its plots. It starts on one plot | the rows of `TrackTrees.bank` that share a `track_id`; `TrackTrees` holds every tree |
 | branch | One path through a tree: scan by scan, the plot the track took, or a miss | a leaf's history; only its last few nodes are stored |
-| leaf | The end of a branch: one Kalman state and one score. A scan *covers* a leaf whose track it can see (page 6's `DetectableTracks`; a staring scan covers all). A covering scan replaces the leaf by one new leaf for every choice a kept hypothesis uses; any other scan carries it unchanged | a row of `TrackTree.bank` |
-| node | One step of a branch: what it took on one scan. Every new leaf gets a new node number; a carried leaf keeps its own | `TrackTree.node`, `TrackTree.ancestry` |
-| track score | The log of how much likelier a branch's plots are from one target than all false | `TrackTree.score` |
+| leaf | The end of a branch: one Kalman state and one score. A scan *covers* a leaf whose track it can see (page 6's `DetectableTracks`; a staring scan covers all). A covering scan replaces the leaf by one new leaf for every choice a kept hypothesis uses; any other scan carries it unchanged | a row of `TrackTrees.bank` |
+| node | One step of a branch: what it took on one scan. Every new leaf gets a new node number; a carried leaf keeps its own | `TrackTrees.node`, `TrackTrees.ancestry` |
+| track score | The log of how much likelier a branch's plots are from one target than all false | `TrackTrees.score` |
 | global hypothesis | At most one leaf from each tree of its cluster (none where the branch it held was deleted), with no plot used twice: one account of who took what. "Hypothesis" below means this | `GlobalHypotheses` |
 | cluster | The trees that have competed for a plot, which must be decided together | `GlobalHypotheses.cluster` |
 
@@ -33,7 +33,7 @@ Seven words carry the method. Each means one thing on this page and in the code.
 only a list of which leaves go together.
 
 MHT is not a second tracker. `Tracker` asks its associator for one of three things: an
-assignment (GNN), weights (JPDA), or, when the associator has a `hypotheses` method, a
+assignment (GNN), weights (JPDA), or, when the associator has a `hypothesise` method, a
 branching. `Tracker.process` then runs `Tracker._branch`: page 6's prediction, gate and Kalman
 update, the same functions, run over leaves instead of tracks, while MHT's rules do the
 assigning, confirming, deleting and starting. Swapping GNN for `TrackOrientedMHT` changes one
@@ -54,7 +54,7 @@ the last four rows are the defaults, which it leaves alone.
 | Likelihood of a plot under a leaf | $g$ | the Gaussian density of the innovation, below | `Innovation.log_likelihood` | at most 1.819 per m rad |
 | Hit term | — | $\ln(P_D\,g/\lambda_c)$ | `ScanTerms.hit` | at most 2.02 in a disc |
 | Miss term | — | $\ln(1 - P_D P_G)$ | `ScanTerms.miss` | −2.216 |
-| Track score | $L$ | 0 for a new tree, plus one term a scan | `TrackTree.score`; its highest so far, `TrackTree.peak` | — |
+| Track score | $L$ | 0 for a new tree, plus one term a scan | `TrackTrees.score`; its highest so far, `TrackTrees.peak` | — |
 | Hypothesis score | $J$ | the sum of $L$ over the leaves it holds | `GlobalHypotheses.log_weight` | — |
 | Break-even cost | — | $\ln\big(P_D/(1 - P_D P_G)\big)$ | `non_assignment_cost` | 2.111 |
 | Confirm | — | $L \ge \ln\big((1-\beta_W)/\alpha_W\big)$ | `CONFIRM_SCORE`, `confirm_score` | 9.105 |
@@ -143,7 +143,7 @@ a row.
 ## How it works, step by step
 
 One scan is eight steps. Steps 1 and 8 are `Tracker._branch`'s and use page 6's filter. Steps
-2 to 7 are `TrackOrientedMHT.hypotheses`, which never touches a Kalman state: it takes
+2 to 7 are `TrackOrientedMHT.hypothesise`, which never touches a Kalman state: it takes
 likelihoods and returns a `Branching`, the list of surviving leaves, each with the old leaf it
 continues and what it took. [Try it](#try-it) runs all eight on four scans; the scan numbers
 below are its.
@@ -153,9 +153,9 @@ below are its.
    `gate` over all the leaves at once, as page 6 does for tracks. Each (leaf, plot) pair comes
    out in the gate or not, with its $\ln g$.
    *Why:* without the gate every leaf would branch on every plot of the scan.
-2. **Score the choices.** `TrackOrientedMHT.hypotheses` turns each gated pair's $\ln g$ into a
+2. **Score the choices.** `TrackOrientedMHT.hypothesise` turns each gated pair's $\ln g$ into a
    hit term and gives every leaf its miss term. It packs them into a `ScanTerms`, with which
-   plots may start a tree (`born`: where the clutter is no denser than the tracker's birth
+   plots may start a tree (`may_start`: where the clutter is no denser than the tracker's birth
    limit, if the initiator can start a track from this scan's measurement model).
    *Why:* the NIS can say which plot is nearest. It cannot weigh a hit against a miss or
    against a new track, and it cannot be added up over scans. A log-likelihood ratio can.
@@ -179,10 +179,10 @@ below are its.
    - `_branch_child` makes each kept child a new hypothesis, and each of its choices a new
      leaf: (old leaf, plot) or (old leaf, miss). A leaf the scan does not cover is carried into
      it unchanged, and a leaf that several hypotheses use is made once (`_extension`).
-   - With `assignment = "joint"`, a plot that a child leaves over opens a new tree in that
+   - With `assignment = "joint"`, a plot that a child leaves over starts a new tree in that
      hypothesis (scan 2: track 3).
    - After every group, the clusters set aside in step 3 are carried (`_carry_prior`).
-   - Last, each lone plot opens a tree in a cluster of its own (scan 1): one that may start a
+   - Last, each lone plot starts a tree in a cluster of its own (scan 1): one that may start a
      track, lies in no joining gate (any gate under `"joint"`, a confirmed leaf's otherwise)
      and is taken by no group's best child.
    - Clusters are numbered in that order, extended, carried, lone; the next scan works through
@@ -190,11 +190,11 @@ below are its.
 
    *Why:* this is where the alternatives are kept. A leaf is not overwritten with one plot; it
    is continued in every way a kept hypothesis asks for.
-6. **Add up the scores.** `TrackOrientedMHT._grow` gives each new leaf its parent's score plus
-   its hit or miss term, and a new tree 0. It keeps the highest score along the branch
-   (`peak`), marks the branch confirmed once its score reaches `confirm_score` (it stays
-   confirmed), and gives the leaf its `node` number and the last `n_scan_depth` nodes of its
-   branch (`ancestry`).
+6. **Add up the scores.** `TrackOrientedMHT._score_leaves` gives each new leaf its parent's
+   score plus its hit or miss term, and a new tree 0. It keeps the highest score along the
+   branch (`peak`), marks the branch confirmed once its score reaches `confirm_score` (it
+   stays confirmed), and gives the leaf its `node` number and the last `n_scan_depth` nodes of
+   its branch (`ancestry`).
    *Why:* confirming and deleting judge a whole branch, not one scan, and step 7 must know
    where each leaf came from.
 7. **Prune.** Every leaf branches on every scan, so the leaves would grow exponentially.
@@ -210,15 +210,15 @@ below are its.
      now fixed (scan 4 fixes scan 2). Without it a tree keeps branches that differ only in an
      old choice, which no new plot can settle.
    - *Split.* Leaves that no hypothesis holds are dropped. A tree left with one leaf, held by
-     every hypothesis of its cluster, is settled: `split` moves it into a cluster of its own
-     (scan 4: track 2). Without it clusters only grow, and two aircraft that crossed once would
-     share one list of `k_best` hypotheses for good.
-   - *Keep the best again.* `collapse` runs once more: it drops a cluster that `split` left
-     with no leaf, and cuts each cluster back to `k_best`.
+     every hypothesis of its cluster, is settled: `split_clusters` moves it into a cluster of
+     its own (scan 4: track 2). Without it clusters only grow, and two aircraft that crossed
+     once would share one list of `k_best` hypotheses for good.
+   - *Keep the best again.* `collapse` runs once more: it drops a cluster that `split_clusters`
+     left with no leaf, and cuts each cluster back to `k_best`.
 8. **Update and report.** Back in `Tracker._branch`, only now does each surviving leaf that
    took a plot get its Kalman `update`, and each new tree its first state from the initiator.
-   `Branching.grow` makes them the next `TrackTree`. The report, `tracker.bank`, is the leaves
-   of each cluster's best hypothesis (`TrackTree.best_leaves`): tentative until the branch is
+   `Branching.grow` makes them the next `TrackTrees`. The report, `tracker.bank`, is the leaves
+   of each cluster's best hypothesis (`TrackTrees.best_leaves`): tentative until the branch is
    confirmed, then confirmed on a hit and coasting on a miss. A tree with no leaf left is
    reported once, deleted.
    *Why update last:* scoring needed only the innovations of step 1, so a leaf pruned in step 7
@@ -226,7 +226,7 @@ below are its.
 
 ### Why the data has its shape
 
-- **The leaves are rows of one `TrackBank`** (`TrackTree.bank`), with `score`, `peak`, `node`
+- **The leaves are rows of one `TrackBank`** (`TrackTrees.bank`), with `score`, `peak`, `node`
   and `ancestry` as columns beside it. So steps 1 and 8 are page 6's `predict`, `innovate` and
   `update`, run once over every leaf of every tree, and MHT runs under any motion model or an
   IMM with no filter code of its own. The alternative, a tree of node objects each with its
@@ -244,15 +244,15 @@ below are its.
 - **A `Branching` holds indices, not states**: for each surviving leaf its `parent` (the old
   leaf, −1 for a new tree) and its `measurement` (a plot, −1 for a miss, −2 for a leaf the
   scan did not cover). The `Tracker` does the updating, which makes MHT an associator.
-- **`GlobalHypotheses`, `extend`, `collapse` and `split` know nothing of track scores.** They
-  take terms and weights. That is what lets PMBM use them (tracker-001 §8, D30).
+- **`GlobalHypotheses`, `extend`, `collapse` and `split_clusters` know nothing of track
+  scores.** They take terms and weights. That is what lets PMBM use them (tracker-001 §8, D30).
 
 ### What PMBM shares, and where it differs
 
 `tracking/pmbm.py`'s `PmbmTracker` is the Poisson multi-Bernoulli mixture filter. It keeps the
 same two things, leaves as rows of a `TrackBank` and a `GlobalHypotheses` over them, and it
 calls the same `extend` (steps 3 to 5, with `ScanTerms`, `Ranking` and `murty_k_best`),
-`collapse` and `split`. It differs in what a leaf carries and in how it reports:
+`collapse` and `split_clusters`. It differs in what a leaf carries and in how it reports:
 
 | | MHT | PMBM |
 | :-- | :-- | :-- |
@@ -308,15 +308,15 @@ for k, plots_m in enumerate(scans_m, start=1):
     z = np.reshape(plots_m, (-1, 1))
     clutter_density = np.full(len(z), 2e-4)  # false plots per metre a scan
     tracker.process(Scan(4.0 * k, z, [[10.0**2]], "north", clutter_density))
-    tree = tracker.tree
-    for leaf, plot in enumerate(tree.bank.measurement_index):
+    trees = tracker.trees
+    for leaf, plot in enumerate(trees.bank.measurement_index):
         took = f"{plots_m[plot]:+.0f}" if plot >= 0 else "miss"
-        taken[tree.node[leaf]] = f"{taken[tree.ancestry[leaf, -1]]} {took}"
-    hypotheses = tree.hypotheses
+        taken[trees.node[leaf]] = f"{taken[trees.ancestry[leaf, -1]]} {took}"
+    hypotheses = trees.hypotheses
     held = hypotheses.leaves_by_hypothesis()
     for h in np.lexsort((-hypotheses.log_weight, hypotheses.cluster)):
         leaves = [
-            f"track {tree.bank.track_id[leaf]}:{taken[tree.node[leaf]]} ({tree.score[leaf]:.2f})"
+            f"track {trees.bank.track_id[leaf]}:{taken[trees.node[leaf]]} ({trees.score[leaf]:.2f})"
             for leaf in held[h]
         ]
         score, cluster = hypotheses.log_weight[h], hypotheses.cluster[h]
@@ -347,11 +347,11 @@ scan 4, cluster 1: 11.47 = track 2: +60 -13 -86 -153 (11.47)
 scan 4 reports: track 1 confirmed at +156 m, track 2 confirmed at -154 m
 ```
 
-- **Scan 1.** Two plots and no tracks: each plot opens a tree, in a cluster of its own, at 0.
+- **Scan 1.** Two plots and no tracks: each plot starts a tree, in a cluster of its own, at 0.
 - **Scan 2, the crossing.** A new track's rate is unknown, so each gate is wide and holds both
   plots: one cluster. Three hypotheses are kept. In the first the aircraft have not crossed yet:
   track 1 took the southern plot. In the second they have. In the third track 1 missed, and
-  the plot it left opens track 3. The first leads the second by 0.49, and it is the wrong one.
+  the plot it left starts track 3. The first leads the second by 0.49, and it is the wrong one.
   The tracker reports it all the same: track 1 at −14 m, when aircraft A is at +12 m.
 - **Scan 3.** Every leaf is continued. The branch −60, +14, +81 moves 74 m and then 67 m, a
   straight line; the branch −60, −13, +81 moves 47 m and then 94 m. The crossed hypothesis now
@@ -518,17 +518,17 @@ save track 16: `delete_drop` decides that.
   leaves of the best hypothesis of that scan. When another hypothesis takes the lead, the
   report moves to another branch of the same tree, as on scan 3 of the example. Track 16's fall
   from 66.17 to 61.28 is such a move, not a miss of 4.89.
-- **`tracker.bank` has fewer rows than `tracker.tree.bank`.** The first is the report; the
-  second is every leaf of every tree. `TrackTree`, despite its name, holds all the trees.
+- **`tracker.bank` has fewer rows than `tracker.trees.bank`.** The first is the report; the
+  second is every leaf of every tree. `TrackTrees` holds every tree.
 - **Two hypotheses list the same plots for the same tracks.** On scan 3 of the example both
   leaders say that track 1 took +81. Their leaves differ in history, and so in state and
   score. `collapse` merges only hypotheses that hold the very same leaves.
 - **A new track and a false plot both score 0.** MHT keeps no "false plot" branch. A plot that
-  no leaf takes costs nothing and may open a tree at 0; its next hits and misses say which it
+  no leaf takes costs nothing and may start a tree at 0; its next hits and misses say which it
   was.
 - **Two tentative tracks take the same plot.** Under `assignment = "confirmed_first"`, the
   default and scenario 011's, only confirmed leaves' gates join clusters. Each tentative tree
-  is ranked alone, so two may take one plot, and a plot opens a tree only outside every
+  is ranked alone, so two may take one plot, and a plot starts a tree only outside every
   confirmed gate, if no group's best child took it. `"joint"` clusters every tree.
 - **A confirmed track's score is under 9.105.** Once a branch reaches `confirm_score` it stays
   confirmed; only `delete_drop` ends it. A cue from `Tracker.seed` starts at `confirm_score`.

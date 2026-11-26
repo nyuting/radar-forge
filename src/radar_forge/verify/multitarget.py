@@ -376,11 +376,11 @@ def _count_hypotheses(tracker: ScenarioTracker, run: _Run, n_tracks: int) -> NDA
     if isinstance(inner, PmbmTracker):
         run.bernoulli_count = max(run.bernoulli_count, inner.bernoulli_count)
         run.largest_cluster = max(run.largest_cluster, inner.largest_cluster())
-    elif inner.tree is not None and inner.tree.bank.n_tracks:
-        tree = inner.tree
-        run.leaf_count = max(run.leaf_count, int(tree.leaf_count().max()))
-        run.hypothesis_count = max(run.hypothesis_count, int(tree.hypothesis_count().max()))
-        return tree.score[tree.best_leaves()]
+    elif inner.trees is not None and inner.trees.bank.n_tracks:
+        trees = inner.trees
+        run.leaf_count = max(run.leaf_count, int(trees.leaf_count().max()))
+        run.hypothesis_count = max(run.hypothesis_count, int(trees.hypothesis_count().max()))
+        return trees.score[trees.best_leaves()]
     return np.full(n_tracks, np.nan)
 
 

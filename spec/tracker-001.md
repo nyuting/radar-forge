@@ -246,7 +246,7 @@ Built with scenario 011a (`config/scenario_011_*.toml`); none changes the loop.
 - **Detectable tracks**: a `DetectableTracks` predicate tells `Tracker` which tracks a scan could see, so a rotating
   radar's sector batches predict, gate and count each track once a scan.
 - **Track-oriented MHT** (scenario 011b), `tracking/hypotheses.py`: an associator with a
-  `hypotheses` method; `Tracker` then keeps a `TrackTree` of leaves, rows of a bank, scored by
+  `hypothesise` method; `Tracker` then keeps `TrackTrees`, leaves that are rows of a bank, scored by
   Blackman's track score, ranked per cluster by `murty_k_best` and N-scan pruned, and reports
   each cluster's best hypothesis, causally. **PMBM**, `tracking/pmbm.py`, is a second tracker
   beside the loop: `PmbmTracker` reports each track's marginal Bernoulli.
