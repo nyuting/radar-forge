@@ -227,8 +227,8 @@ At scenario 011's errors the seed moves 7 cm, against a 33.4 m range error, so a
 would do; at 0.1 rad it moves 100 m, ten times a 10 m range error.
 
 `process` returns the bank with this scan's deleted rows in it, once; `tracker.bank` keeps the
-living. The bank is replaced only when a scan completes, so a scan that raises leaves the
-bank as it was.
+living. The tracker is changed only when a scan completes, so a scan that raises leaves the
+tracker as it was; so does a refused `Tracker.seed`, which uses up no track ID.
 
 ### The scenario's tracker
 
@@ -277,6 +277,8 @@ runs. `ScenarioTracker` refuses, when it is built and not on the first scan, wha
   spherical plots.
 - `seed_truth` on an IQ scenario: it starts each track at a trajectory's truth, which only a
   plot-level scenario has.
+- `existence = true` beside `association = "gnn"`: GNN assigns, and weighs no probability that
+  a target exists (`Tracker` refuses the pair).
 
 An IQ scenario's `track` stage does not read `motion` (its state is range and rate) or
 `trackers` (only the `multitarget` stage runs extra trackers).

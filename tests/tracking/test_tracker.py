@@ -20,6 +20,7 @@ from radar_forge.tracking.association import (
 )
 from radar_forge.tracking.bank import TrackBank, TrackStatus
 from radar_forge.tracking.filters import Linearisation, TaylorLinearisation, UnscentedTransform
+from radar_forge.tracking.hypotheses import TrackOrientedMHT
 from radar_forge.tracking.imm import InteractingMultipleModel
 from radar_forge.tracking.initiation import (
     DirectStateInitiator,
@@ -207,6 +208,51 @@ def test_an_out_of_sequence_scan_is_rejected_and_changes_nothing() -> None:
     with pytest.raises(ValueError, match="out-of-sequence"):
         tracker.process(_scan(4.0, [1000.0]))
     assert tracker.bank is bank and tracker.time_s == 5.0
+
+
+def test_a_weighed_scan_that_raises_after_weighing_changes_nothing() -> None:
+    """JPDA weighs the scan, then Start refuses its plot: the tracker is left as it was.
+
+    The prior ties x to xdot, so the initiator refuses to seed from a measured x alone.
+    """
+    motion = ConstantVelocity("x")
+    tracker = Tracker(
+        {"x": DirectStateMeasurement(motion.state_layout, ("x_m",))},
+        motion,
+        TaylorLinearisation(),
+        0.997,
+        JointProbabilisticDataAssociation(0.9, 0.997),
+        DirectStateInitiator([0.0, 0.0], [[1.0, 0.5], [0.5, 1.0]]),
+    )
+    with pytest.raises(ValueError, match="ties"):
+        tracker.process(Scan(0.0, [[100.0]], [[1.0]], "x", [1e-4]))
+    assert tracker.last_association is None
+    assert tracker.bank.n_tracks == 0 and tracker.time_s is None
+
+
+@pytest.mark.parametrize("associator", [GlobalNearestNeighbour(), TrackOrientedMHT(0.9, 0.997)])
+@pytest.mark.parametrize(
+    ("mean", "covariance"),
+    [
+        ([[0.0, 0.0]], [np.zeros((2, 2))]),  # a covariance that is not positive definite
+        ([0.0, 0.0], [np.eye(2)]),  # a 1-D mean, read as two cues of one coordinate each
+        ([[np.nan, 0.0]], [np.eye(2)]),  # a mean that is not finite
+    ],
+)
+def test_a_refused_cue_uses_up_no_track_id(associator: Any, mean: Any, covariance: Any) -> None:
+    motion = ConstantVelocity("x")
+    tracker = Tracker(
+        {"x": DirectStateMeasurement(motion.state_layout, ("x_m",))},
+        motion,
+        TaylorLinearisation(),
+        0.997,
+        associator,
+        DirectStateInitiator([0.0, 0.0], np.eye(2)),
+    )
+    with pytest.raises(ValueError, match=r"mean|covariance"):
+        tracker.seed(mean, covariance, 0.0)
+    assert tracker.bank.n_tracks == 0
+    assert tracker.seed([[0.0, 0.0]], [np.eye(2)], 0.0).tolist() == [1]
 
 
 def test_a_time_within_a_microsecond_is_not_out_of_sequence() -> None:
@@ -783,7 +829,12 @@ def test_an_existence_policy_confirms_a_steady_target_and_deletes_a_one_off() ->
 
 
 def test_the_existence_policy_needs_an_associator_that_weights() -> None:
-    tracker = _one_axis(LifecyclePolicy(1, 1), existence=ExistencePolicy())
+    """GNN only assigns: it is refused with an existence policy when built, before any cue."""
+    with pytest.raises(ValueError, match="existence"):
+        _one_axis(LifecyclePolicy(1, 1), existence=ExistencePolicy())
+    # A policy set after construction is refused at the scan.
+    tracker = _one_axis(LifecyclePolicy(1, 1))
+    tracker.existence = ExistencePolicy()
     with pytest.raises(ValueError, match="existence"):
         tracker.process(Scan(0.0, [[0.0]], [[1.0]], "x", [1e-3]))
 

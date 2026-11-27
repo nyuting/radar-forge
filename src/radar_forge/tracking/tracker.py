@@ -253,6 +253,9 @@ class Tracker:
         self._weighs = weights is not None
         # An associator that branches (MHT) keeps its leaves in trees; the bank then reports.
         branches = callable(getattr(associator, "hypothesise", None))
+        if existence is not None and not (self._weighs or branches):
+            msg = "an existence policy needs an associator that returns weights."
+            raise ValueError(msg)
         self._hypothesiser = cast("Hypothesiser", associator) if branches else None
         self.trees = TrackTrees.empty(layout, n_modes) if branches else None
 
@@ -279,7 +282,6 @@ class Tracker:
             free_to_start = ~in_confirmed_gate
             free_to_start[assigned[hit]] = False
         else:
-            self.last_association = weighed_scan.joint_association
             existence = None if self.existence is None else weighed_scan.existence
             bank, hit = steps.update_by_weights(bank, pairs, weighed_scan.weights, existence)
             # Free to start a track: inside no gate weighed.
@@ -287,9 +289,12 @@ class Tracker:
         bank = self._confirm_or_delete(bank, hit, live, time_s)
         bank = self._rejoin_uncovered(self.bank, covered, bank)
         bank, next_track_id = self._start(bank, scan, model, free_to_start, time_s)
-        # The bank is replaced only when a scan completes.
-        self.bank = bank.compact(bank.status != TrackStatus.DELETED)
-        self.time_s, self._next_track_id = time_s, next_track_id
+        surviving = bank.compact(bank.status != TrackStatus.DELETED)
+        # The tracker is changed only when a scan completes, so a scan that raises leaves it as
+        # it was.
+        if weighed_scan is not None:
+            self.last_association = weighed_scan.joint_association
+        self.bank, self.time_s, self._next_track_id = surviving, time_s, next_track_id
         return bank
 
     def _checked_scan(self, scan: Scan) -> MeasurementModel:
@@ -403,6 +408,7 @@ class Tracker:
             existence=None if prior_existence is None else prior_existence[weighed_jointly],
         )
         if joint_association is None:
+            # The constructor refuses this pairing; a policy or associator set after it is not.
             if self.existence is not None:
                 msg = "an existence policy needs an associator that returns weights."
                 raise ValueError(msg)
@@ -674,12 +680,14 @@ class Tracker:
             [np.flatnonzero(is_carried), np.flatnonzero(is_branched), np.flatnonzero(is_new_tree)]
         )
         in_branching_order = np.argsort(positions)
-        self.trees = branching.grow(carried.join(branched, new_trees).take(in_branching_order))
-        report = self.trees.bank.take(self.trees.best_leaves())
-        gone = self._deleted_trees(self.bank, self.trees)
-        # The bank is replaced only when a scan completes.
-        self.bank, self.time_s = report, gated.time_s
-        self._next_track_id += int(np.count_nonzero(is_new_tree))
+        grown = branching.grow(carried.join(branched, new_trees).take(in_branching_order))
+        report = grown.bank.take(grown.best_leaves())
+        gone = self._deleted_trees(self.bank, grown)
+        next_track_id = self._next_track_id + int(np.count_nonzero(is_new_tree))
+        # The tracker is changed only when a scan completes, so a scan that raises leaves it as
+        # it was.
+        self.trees, self.bank, self.time_s = grown, report, gated.time_s
+        self._next_track_id = next_track_id
         return report.join(gone)
 
     def _update_branched(
@@ -769,15 +777,17 @@ class Tracker:
             raise ValueError(msg)
         n_new = len(np.asarray(mean))
         ids = np.arange(self._next_track_id, self._next_track_id + n_new, dtype=np.int64)
-        self._next_track_id += n_new
         if self._hypothesiser is None or self.trees is None:
             # A cue starts as a new track does, at existence 1 under an existence policy.
             cue = (mean, covariance)
-            self.bank = self._append_new_tracks(self.bank, cue, time_s, ids, None, 1.0)
+            bank = self._append_new_tracks(self.bank, cue, time_s, ids, None, 1.0)
+            # The cue's IDs are used up only once its tracks are in: a refused cue uses none.
+            self.bank, self._next_track_id = bank, self._next_track_id + n_new
             return ids
         # A cue is a confirmed track: its tree starts at the confirmation score.
         status = np.full(n_new, TrackStatus.CONFIRMED)
         cue_leaves = self._new_tree_leaves((mean, covariance), time_s, ids, status, None)
-        self.trees = self.trees.plant(cue_leaves, self._hypothesiser.confirm_score)
-        self.bank = self.trees.bank.take(self.trees.best_leaves())
+        trees = self.trees.plant(cue_leaves, self._hypothesiser.confirm_score)
+        self.trees, self.bank = trees, trees.bank.take(trees.best_leaves())
+        self._next_track_id += n_new
         return ids

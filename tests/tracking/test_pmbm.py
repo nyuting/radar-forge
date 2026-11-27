@@ -106,6 +106,18 @@ def test_a_missed_bernoulli_keeps_r_times_its_miss_over_one_less_r_p_d_p_g() -> 
     assert bank.status.tolist() == [TrackStatus.COASTING]
 
 
+def test_a_refused_cue_plants_no_hypothesis() -> None:
+    """A cue the bank refuses leaves the mixture as it was: a later cue is its one hypothesis."""
+    clean, refused = _pmbm(), _pmbm()
+    with pytest.raises(ValueError, match="positive definite"):
+        refused.seed([[0.0, 0.0]], [np.zeros((2, 2))], 0.0)
+    for tracker in (clean, refused):
+        tracker.seed([[500.0, 0.0]], [np.diag([4.0, 1.0])], 0.0)
+    assert refused.hypotheses.log_weight.size == clean.hypotheses.log_weight.size == 1
+    np.testing.assert_array_equal(refused.hypotheses.leaf, clean.hypotheses.leaf)
+    np.testing.assert_array_equal(refused.hypotheses.cluster, clean.hypotheses.cluster)
+
+
 def test_two_tracks_sharing_one_measurement_weigh_each_hypothesis_as_the_product() -> None:
     """(35): a global hypothesis weighs the product of its tracks' local weights.
 

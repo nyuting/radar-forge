@@ -160,8 +160,10 @@ class PmbmTracker:
         n_new = len(np.asarray(mean))
         ids = np.arange(self._next_track_id, self._next_track_id + n_new, dtype=np.int64)
         status = np.full(n_new, TrackStatus.CONFIRMED)
+        # Append first: it validates the cue, so a refused cue plants no hypothesis.
+        local = self.local.append(mean, covariance, time_s, ids, status)
         self.hypotheses = self.hypotheses.plant(self.local.n_tracks, n_new, 0.0)
-        self.local = self.local.append(mean, covariance, time_s, ids, status)
+        self.local = local
         self._next_track_id += n_new
         self.bank = self._report()
         return ids
