@@ -153,7 +153,7 @@ cell, so the only lever is the array.
 | Parameter | Value | Why |
 | :--- | :--- | :--- |
 | `rcs_dbsm` | −30.0 (0.001 m²), Swerling 0 | a small aircraft, the size of a small drone |
-| `range_m` | **5516.18 m** = 92 × c/(2·f_s), range sample 92 exactly | inside R_ua = 5995.8 m and outside the 1499.0 m eclipse; an exact bin (testing.md §3) |
+| `range_m` | **5516.18 m** = 92 × c/(2·f_s), range sample 92 exactly | inside R_ua = 5995.8 m and outside the 1499.0 m eclipse; an exact bin (test.md §2) |
 | Closing speed | **+19.4182 m/s** = 13 Doppler bins of 1.4937 m/s exactly | no straddle loss |
 | `azimuth_boresight_deg`, `elevation_deg` | 0.0, 0.0 | on the steered look direction |
 
@@ -428,8 +428,8 @@ and must reuse `AdaptiveWeights`.
 Unit criteria live in `tests/array/test_adaptive.py` and `tests/test_interference.py`;
 end-to-end ones in the `[verify]` tables of `config/scenario_007_interference_*.toml`, run by
 `tests/test_scenarios.py` and marked `slow`. Monte Carlo criteria use
-fixed seeds and assert against a stated confidence band, never a loosened tolerance (testing.md
-§10.9). Criterion numbers are stable because other specs cite them; A2 and A20–A23 are unused.
+fixed seeds and assert against a stated confidence band, never a loosened tolerance (test.md
+§3). Criterion numbers are stable because other specs cite them; A2 and A20–A23 are unused.
 
 | # | Criterion | Bound | Justification | Variant |
 | :--- | :--- | :--- | :--- | :--- |

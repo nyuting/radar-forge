@@ -3,7 +3,7 @@
 # This file is the single source of truth for build, dependency, lint, type and
 # test configuration. Do not add setup.py, setup.cfg, .flake8, tox.ini or a
 # standalone ruff/mypy config: the library is Python, the configuration is TOML,
-# and `scripts/check_conventions.py` enforces that.
+# and `readability/check_code.py` enforces that.
 
 [build-system]
 requires = ["hatchling"]
@@ -95,6 +95,7 @@ convention = "numpy"
 # notebooks and scripts are tools.
 "tests/**" = ["D", "ANN", "EM", "S101"]
 "scripts/**" = ["D", "ANN", "T201"]
+"readability/**" = ["D", "ANN", "T201"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["radar_forge"]
@@ -103,7 +104,7 @@ known-first-party = ["radar_forge"]
 # Types
 # --------------------------------------------------------------------------- #
 [tool.mypy]
-files = ["src", "scripts"]
+files = ["src", "scripts", "readability"]
 strict = true
 warn_unreachable = true
 plugins = []
@@ -132,7 +133,7 @@ ignore_missing_imports = true
 # --------------------------------------------------------------------------- #
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# importlib import mode: tests mirror src/ (docs/conventions/testing.md §1),
+# importlib import mode: tests mirror src/ (readability/test.md §1),
 # so two modules may share a basename (tests/core/test_tracking.py and
 # tests/pipelines/test_tracking.py). The default prepend mode derives a module
 # name from the basename alone and refuses the collision.

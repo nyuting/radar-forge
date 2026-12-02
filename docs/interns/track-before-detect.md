@@ -127,7 +127,7 @@ it, and why, is the interesting part.
 There is no reading list. Find your own sources, and cite one for every algorithm, threshold
 method and model you use: the paper or book, and the section, equation or page. Put the citation
 in your report, and in the `References` section of the docstring of the function that implements
-it, as the [project style](../conventions/style.md) requires.
+it, as the [project style](../../readability/code.md) requires.
 
 Read what you cite. In the follow-up call we will pick some of your citations and ask what the
 source says, where your implementation follows it, and where it departs from it. A citation you

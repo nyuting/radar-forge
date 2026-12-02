@@ -25,7 +25,7 @@ trackers inside the loop, track-to-track fusion, real-time operation.
    use both.
 5. **Covariances stay symmetric and positive definite**; every update symmetrises.
 6. **Consistency is tested statistically** (NEES and NIS against chi-square bounds, fixed seeds),
-   and ground truth is analytic (`docs/conventions/testing.md`).
+   and ground truth is analytic (`readability/test.md`).
 7. **Readable and fast, neither traded**: the hot path is batched NumPy that still reads as the
    textbook equation, with shapes written out.
 

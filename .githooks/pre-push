@@ -46,10 +46,11 @@ ok "ruff check"
 
 uv run mypy || fail \
     "mypy found type errors." \
-    "Public functions need complete annotations; see docs/conventions/style.md."
+    "Public functions need complete annotations; see readability/code.md."
 ok "mypy"
 
-uv run python "${ROOT}/scripts/check_conventions.py" || exit 1
+uv run python "${ROOT}/readability/check_text.py" || exit 1
+uv run python "${ROOT}/readability/check_code.py" || exit 1
 
 if ! uv run pytest -m "not slow" -q; then
     fail "The fast test suite failed." \

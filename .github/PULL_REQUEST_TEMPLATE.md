@@ -1,7 +1,7 @@
 <!-- PRs squash-merge: the title becomes the commit subject, so it and every commit must be a valid
      Conventional Commit, e.g. `fix(propagation): correct 1/R^4 term in range equation`.
      A breaking change takes `!` after the scope and a `BREAKING CHANGE:` paragraph below.
-     See docs/conventions/commits.md. -->
+     See readability/commit.md. -->
 
 ## What and why
 

@@ -4,7 +4,7 @@ Three scans of each ``config/*.toml`` run through every stage it names, unmarked
 window is ``slow``. A config in ``scripts/regen_golden.py``'s ``FAST_SCANS`` runs that many
 scans unmarked instead, and its three are ``slow`` (0: it runs only ``slow``). The checks are
 the scenario's acceptance criteria, re-derived for bistatic range and rate in each file's
-comments. The fingerprint is golden data (``docs/conventions/testing.md`` §6): it proves the
+comments. The fingerprint is golden data (``readability/test.md`` §2): it proves the
 short run's numbers did not move, not that they are right.
 """
 

@@ -43,17 +43,26 @@ its base merges, or its commits never reach `main`.
 
 ## Integration branches
 
-A change too large for one review (a refactor in several steps) goes through an integration
-branch, `refactor/<name>` from `main`, and reaches `main` in one PR. Each step's PR targets the
-integration branch and is squash-merged into it once its fast CI jobs and commit-message check
-pass, an independent review's findings are fixed and, for a refactor, a run before and after
-shows that nothing computes differently. It does not wait for the full `check` jobs, which take
-hours. After each merge, run them on the integration branch with
-`gh workflow run ci.yml --ref refactor/<name>` (a newer run cancels an older one, and the newest
-covers every merge before it) and fix what they find before the PR into `main`, which waits for
-the full suite like any other.
+A change too large for one review, such as a refactor in several steps, goes through an
+integration branch: `refactor/<name>`, cut from `main`. Each step is a PR into it, and the
+branch reaches `main` in one final PR.
 
-A PR stacked on a step that squash-merges still holds that step's own commits. Merge the
-integration branch into it before review goes on; when the integration branch's tree is the one
-the stack was built on (`git diff <that commit> origin/refactor/<name>` prints nothing),
-`git merge -s ours origin/refactor/<name>` records the squash without touching a file.
+- **A step merges without the full suite.** Squash-merge it once the fast CI jobs and the
+  commit-message check pass, an independent review's findings are fixed and, for a refactor, a
+  run before and after shows that nothing computes differently. The full `check` jobs take
+  hours, so they run on the integration branch instead.
+- **After each merge, run the full suite on the branch:**
+  `gh workflow run ci.yml --ref refactor/<name>`. A newer run cancels an older one and covers
+  every merge before it. Fix what it finds before the PR into `main`.
+- **The PR into `main` waits for the full suite**, like any other.
+
+### A PR stacked on a step
+
+After a step squash-merges, a PR stacked on it still holds the step's own commits. Merge the
+integration branch into the stacked PR before review goes on:
+
+1. If the step gained commits after the stack branched, merge them into the stack.
+2. Check that `git diff <base> origin/refactor/<name>` prints nothing, where `<base>` is the step
+   commit the stack is now built on.
+3. If it prints nothing, `git merge -s ours origin/refactor/<name>` records the squash without
+   touching a file. Otherwise, merge it normally.

@@ -2,7 +2,7 @@
 
 These guard the values themselves. The *uniqueness* of the definitions — that no
 other module redefines or re-hardcodes them — is enforced by
-scripts/check_conventions.py, not from here.
+readability/check_code.py, not from here.
 """
 
 from __future__ import annotations

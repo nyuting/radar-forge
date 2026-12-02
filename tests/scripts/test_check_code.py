@@ -1,4 +1,4 @@
-"""Tests for scripts/check_conventions.py: at least one per live rule, R1, R2 and R4-R12."""
+"""Tests for readability/check_code.py: one or more per live rule, R1, R2, R4-R6, R8, R10-R12."""
 
 from __future__ import annotations
 
@@ -11,13 +11,13 @@ from types import ModuleType
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT_PATH = REPO_ROOT / "scripts" / "check_conventions.py"
+SCRIPT_PATH = REPO_ROOT / "readability" / "check_code.py"
 
 
 def _load_script() -> ModuleType:
-    # scripts/ is developer tooling, not an installed package, so it is loaded by
+    # readability/ is developer tooling, not an installed package, so it is loaded by
     # path rather than imported.
-    spec = importlib.util.spec_from_file_location("check_conventions", SCRIPT_PATH)
+    spec = importlib.util.spec_from_file_location("check_code", SCRIPT_PATH)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
@@ -31,6 +31,10 @@ LIBRARY_FILE = Path("src/radar_forge/x.py")
 
 def _rules(problems: list) -> list[str]:
     return [problem.rule for problem in problems]
+
+
+def _nodes(source: str) -> list[ast.AST]:
+    return list(ast.walk(ast.parse(source)))
 
 
 @pytest.mark.parametrize(
@@ -71,19 +75,19 @@ CANONICAL_CONSTANTS = {"SPEED_OF_LIGHT_MPS", "BOLTZMANN_JPK"}
 )
 def test_a_constant_literal_or_rebinding_is_flagged(line: str, n_findings: int) -> None:
     """Catches R4 missing an approximate c, a second definition, or a rounded Boltzmann."""
-    problems = checker.check_constants(ast.parse(line), LIBRARY_FILE, CANONICAL_CONSTANTS)
+    problems = checker.check_constants(_nodes(line), LIBRARY_FILE, CANONICAL_CONSTANTS)
     assert _rules(problems) == ["R4 constants"] * n_findings
 
 
 def test_the_constants_module_may_define_constants() -> None:
     """Catches R4 rejecting the one module the constants belong in."""
-    tree = ast.parse("SPEED_OF_LIGHT_MPS = 299_792_458.0")
-    assert checker.check_constants(tree, checker.CONSTANTS_MODULE, CANONICAL_CONSTANTS) == []
+    nodes = _nodes("SPEED_OF_LIGHT_MPS = 299_792_458.0")
+    assert checker.check_constants(nodes, checker.CONSTANTS_MODULE, CANONICAL_CONSTANTS) == []
 
 
 def _r5_rules(parameter: str) -> list[str]:
-    tree = ast.parse(f"def f({parameter}: float) -> float:\n    return {parameter}\n")
-    return _rules(checker.check_units(tree, LIBRARY_FILE))
+    nodes = _nodes(f"def f({parameter}: float) -> float:\n    return {parameter}\n")
+    return _rules(checker.check_units(nodes, LIBRARY_FILE))
 
 
 @pytest.mark.parametrize("parameter", ["range", "gain_tx", "snr"])
@@ -92,14 +96,24 @@ def test_a_parameter_with_no_unit_is_flagged(parameter: str) -> None:
     assert _r5_rules(parameter) == ["R5 units"]
 
 
-@pytest.mark.parametrize("parameter", ["range_m", "gain_tx_dbi", "snr_linear", "n_pulses"])
+@pytest.mark.parametrize(
+    "parameter",
+    [
+        "range_m",
+        "gain_tx_dbi",
+        "snr_linear",
+        "n_pulses",
+        "doppler_rate_hzps",
+        "range_acceleration_mps2",
+    ],
+)
 def test_a_parameter_with_a_unit_or_a_count_is_not_flagged(parameter: str) -> None:
     """Catches R5 rejecting a suffixed quantity or an ``n_`` count."""
     assert _r5_rules(parameter) == []
 
 
 def _r6_rules(source: str) -> list[str]:
-    return _rules(checker.check_broadcast(ast.parse(source), LIBRARY_FILE, source.splitlines()))
+    return _rules(checker.check_broadcast(_nodes(source), LIBRARY_FILE, source.splitlines()))
 
 
 @pytest.mark.parametrize("call", ["np.tile(a, 3)", "np.repeat(a, 3, axis=0)"])
@@ -120,15 +134,6 @@ def test_a_broadcast_exempt_comment_satisfies_r6(on_line_above: bool) -> None:
     call = "b = np.repeat(a, 3)"
     source = f"{reason}\n{call}\n" if on_line_above else f"{call}  {reason}\n"
     assert _r6_rules(source) == []
-
-
-def test_a_dead_in_file_anchor_is_flagged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Catches R7 passing a jump link whose heading was renamed, or checking a quoted example."""
-    text = "# Title\n\nSee [ok](#title) and [gone](#old-heading).\n\n```\n[x](#quoted)\n```\n"
-    (tmp_path / "doc.md").write_text(text, encoding="utf-8")
-    monkeypatch.setattr(checker, "REPO", tmp_path)
-    problems = checker.check_markdown_anchors(Path("doc.md"))
-    assert [(problem.rule, problem.line) for problem in problems] == [("R7 anchor", 3)]
 
 
 def _r8_lines(source: str) -> list[int]:
@@ -186,48 +191,6 @@ def test_every_tracked_python_file_passes_r8() -> None:
     assert problems == []
 
 
-def _r9_lines(text: str) -> list[int]:
-    problems = checker.check_control_characters(LIBRARY_FILE, text)
-    assert all(problem.rule == "R9 control" for problem in problems)
-    return [problem.line for problem in problems]
-
-
-def test_a_bel_written_in_place_of_backslash_alpha_is_flagged() -> None:
-    """Catches the BEL that lands in a file when a tool writes ``\\alpha`` through an escape."""
-    # The source as cd568eb found it: "\a" here is the BEL byte itself.
-    source = 'def f() -> None:\n    r"""Weight W0 = \alpha^2."""\n'
-    assert _r9_lines(source) == [2]
-
-
-@pytest.mark.parametrize("character", ["\b", "\f", "\x00", "\x1b", "\x7f"])
-def test_other_control_characters_are_flagged(character: str) -> None:
-    """Catches a pattern that stops at BEL and lets backspace, form feed or ESC through."""
-    assert _r9_lines(f"x = 1\ny = '{character}'\n") == [2]
-
-
-def test_tab_and_crlf_are_not_flagged() -> None:
-    """Catches R9 rejecting a CRLF working copy, or a tab in a Markdown code block."""
-    assert _r9_lines("x = 1\r\n\ty = 2\r\n") == []
-
-
-@pytest.mark.parametrize(
-    ("heading", "slug"),
-    [
-        # Each space becomes a hyphen, so the two around a dropped dash give two hyphens.
-        ("F1 — `FrameResult` was returned", "f1--frameresult-was-returned"),
-        ("13. Migration from today's code", "13-migration-from-todays-code"),
-    ],
-)
-def test_a_heading_slugs_the_way_github_does(heading: str, slug: str) -> None:
-    """Catches a slug that collapses space runs, so R7 passes links GitHub cannot follow."""
-    assert checker.heading_slug(heading) == slug
-
-
-def test_a_repeated_heading_is_reached_with_a_numbered_suffix() -> None:
-    """Catches R7 rejecting ``#notes-1``, GitHub's anchor for a file's second ``Notes``."""
-    assert checker.heading_slugs(["Notes", "Notes", "Notes"]) == {"notes", "notes-1", "notes-2"}
-
-
 LIBRARY_MODULE = Path("src/radar_forge/pipeline.py")
 HOT_PATH_MODULE = Path("src/radar_forge/x.py")
 
@@ -245,26 +208,13 @@ def test_module_length_warns_past_500_and_fails_past_800(n_lines: int, expected:
     assert _blocking(checker.check_module_length(LIBRARY_MODULE, n_lines)) == expected
 
 
-def test_a_grandfathered_module_only_warns(monkeypatch: pytest.MonkeyPatch) -> None:
-    rel = Path("src/radar_forge/x.py")
-    monkeypatch.setattr(checker, "LONG_MODULE_GRANDFATHER", frozenset({rel}))
-    assert _blocking(checker.check_module_length(rel, 5_000)) == [False]
-
-
 def test_tests_and_markdown_have_no_length_limit() -> None:
     assert checker.check_module_length(Path("tests/tracking/test_x.py"), 5_000) == []
     assert checker.check_module_length(Path("src/radar_forge/x.md"), 5_000) == []
 
 
-def test_every_grandfathered_module_still_needs_it() -> None:
-    """Catches a split module left in the set, so the set can only shrink."""
-    for rel in checker.LONG_MODULE_GRANDFATHER:
-        n_lines = len((REPO_ROOT / rel).read_text(encoding="utf-8").splitlines())
-        assert n_lines > checker.MODULE_MAX_LINES, f"{rel} is {n_lines} lines: drop it"
-
-
 def _r11_lines(source: str, rel: Path = HOT_PATH_MODULE) -> list[int]:
-    problems = checker.check_hot_path(ast.parse(source), rel)
+    problems = checker.check_hot_path(_nodes(source), rel)
     assert all(problem.rule == "R11 hot path" for problem in problems)
     return [problem.line for problem in problems]
 
@@ -289,7 +239,7 @@ def test_the_hot_path_rejects_io_logging_and_timing(line: str) -> None:
 
 
 def test_the_hot_path_allows_warnings_and_non_clock_time_names() -> None:
-    """Catches R11 rejecting warnings.warn, which style.md asks for, or any `.time` attribute."""
+    """Catches R11 rejecting warnings.warn, which code.md asks for, or any `.time` attribute."""
     source = "import warnings\nwarnings.warn(msg, stacklevel=2)\nt = state.time_s\nimport time\n"
     assert _r11_lines(source) == []
 
@@ -316,7 +266,7 @@ def test_r11_covers_the_tracking_package_and_spares_scripts() -> None:
 
 
 def _r12_lines(source: str, rel: Path = LIBRARY_MODULE) -> list[int]:
-    problems = checker.check_errstate(ast.parse(source), rel, source.splitlines())
+    problems = checker.check_errstate(_nodes(source), rel, source.splitlines())
     assert all(problem.rule == "R12 errstate" for problem in problems)
     return [problem.line for problem in problems]
 
@@ -339,11 +289,3 @@ def test_an_errstate_exempt_comment_satisfies_r12(on_line_above: bool) -> None:
 
 def test_an_empty_exempt_comment_does_not_satisfy_r12() -> None:
     assert _r12_lines('with np.errstate(all="ignore"):  # errstate-exempt:\n    y = 1\n') == [1]
-
-
-def test_every_errstate_grandfathered_file_still_needs_it() -> None:
-    """Catches a file whose calls were justified but which was left in the set."""
-    for rel in checker.ERRSTATE_GRANDFATHER:
-        source = (REPO_ROOT / rel).read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        assert checker.check_errstate(tree, Path("src/x.py"), source.splitlines()), rel

@@ -23,13 +23,14 @@ Setup complete.
 
   hooks      pre-commit  format + lint staged files, block big/binary/debug junk
              commit-msg  Conventional Commits
-             pre-push    ruff + mypy + the full pytest suite
+             pre-push    ruff + mypy + pytest without the slow tests
 
   commands   make check      everything the hooks and CI run
              make fmt        auto-format and auto-fix
              make test-fast  skip tests marked slow
 
   reading    CONTRIBUTING.md          workflow
-             docs/conventions/        commits, style, testing
+             readability/README.md     start here: which readability file for which job
+             readability/              writing, checking, coding, testing, reviewing, committing
 
 MSG

@@ -39,10 +39,11 @@ free space. The next module, `signal` (page 3), turns paths into samples.
  (delay, Doppler, amplitude, angles)  ---> signal (page 3)
 ```
 
-That split between paths and samples is deliberate (`spec/data-001-formats.md` §8): a
-propagation model (this module now, a ray tracer later) computes paths, and only `signal`
-computes samples. A new propagation model therefore needs no new signal code. Scenario 002 puts
-this to the test by moving the transmitter 19.6 km away from the receiver. The same
+That split between paths and samples is deliberate
+([`spec/data-001-formats.md` §8](../../spec/data-001-formats.md#8-decisions)): a propagation model
+(this module now, a ray tracer later) computes paths, and only `signal` computes samples. A new
+propagation model therefore needs no new signal code. Scenario 002 puts this to the test by
+moving the transmitter 19.6 km away from the receiver. The same
 `TargetGeometry`, the same `line_of_sight_paths` and the same signal code serve it unchanged.
 
 ## Quantities and equations
@@ -351,5 +352,5 @@ carries the right carrier phase, and it models no direct signal (`radar`'s modul
   radar range equation), §2.6.1 (the two-way propagation phase and Doppler shift).
 - N. J. Willis, *Bistatic Radar*, 2nd ed., SciTech Publishing, 2005, §4.1 (the bistatic range
   equation), §6.1 (target Doppler) and ch. 3 (the bistatic range ellipse).
-- `spec/data-001-formats.md` §8: a propagation model computes paths, not samples, and
-  `PropagationPaths` covers bistatic geometry unchanged.
+- [`spec/data-001-formats.md` §8](../../spec/data-001-formats.md#8-decisions): a propagation
+  model computes paths, not samples, and `PropagationPaths` covers bistatic geometry unchanged.
