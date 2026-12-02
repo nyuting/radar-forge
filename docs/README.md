@@ -15,7 +15,8 @@ equations with worked values, an example to run, and a scenario to try it in.
 
 The guide's README holds the [notation and the glossary](user-guide/README.md#notation): one
 symbol and one word per concept, with the word a MATLAB, Stone Soup or TI reader would search
-for. The [scenarios](#scenarios) below are where you try each page out.
+for. The [scenarios](#scenarios) below are where you try each page out; the
+[intern research tasks](interns/README.md) are open problems that build on these pages.
 
 ## Conventions
 

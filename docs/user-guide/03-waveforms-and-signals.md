@@ -230,7 +230,7 @@ What changes:
   depends on $B$ only.
 
 Want to go further? The "differentiable simulation" direction in
-[AI for radar](../../interns/ai-for-radar.md#directions) builds a PyTorch copy of this FMCW IQ
+[AI for radar](../interns/ai-for-radar.md#directions) builds a PyTorch copy of this FMCW IQ
 model, checked against `fmcw_deramp_baseband`.
 
 ## Things that look like bugs and aren't

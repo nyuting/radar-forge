@@ -468,8 +468,8 @@ For the hard case, run [scenario 003](../../config/scenario_003_tracking.toml) i
 path that measures the rate once track-aided unfolding has a fold, re-acquisition, and the
 likelihood-ratio cost.
 
-Want an open problem? [Where does the tracker break?](../../interns/tracker-breakpoint.md) and
-[Does the tracker know its own uncertainty?](../../interns/conformal-tracking.md) both start
+Want an open problem? [Where does the tracker break?](../interns/tracker-breakpoint.md) and
+[Does the tracker know its own uncertainty?](../interns/conformal-tracking.md) both start
 from here.
 
 ## Things that look like bugs and aren't

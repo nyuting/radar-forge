@@ -284,7 +284,7 @@ halved. At X-band the dashed crosshair, where the folded truth must appear, sits
 −10.06 m/s, and the red truth cross at −40.65 m/s is off the bottom of the map. At S-band nothing
 folds, and the truth cross sits on the detection at −40.65 m/s.
 
-No intern task builds on this stage yet; the [intern README](../../interns/README.md) asks for
+No intern task builds on this stage yet; the [intern README](../interns/README.md) asks for
 bug reports on any module, and this one is a good place to look.
 
 ## Things that look like bugs and aren't

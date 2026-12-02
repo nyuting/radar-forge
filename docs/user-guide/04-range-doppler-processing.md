@@ -242,7 +242,7 @@ For dual-PRF unfolding, run `config/scenario_001_fmcw_dual_prf.toml` the same wa
 one map per burst, `rd_burst0_*.png` and `rd_burst1_*.png`, each folded at its own rate
 period, and `detections.csv` gives each pair a `pair_id` and its unfolded rate.
 
-Intern task: [Can an unrolled solver beat a taper?](../../interns/unrolled-sparse-rd.md)
+Intern task: [Can an unrolled solver beat a taper?](../interns/unrolled-sparse-rd.md)
 
 ## Things that look like bugs and aren't
 

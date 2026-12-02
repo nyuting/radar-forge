@@ -140,7 +140,7 @@ guide ends by sending you to one of them, with one setting to change and what to
 Set up once with `uv sync --extra dev --extra visualisation`. A run writes `runs/<name>/`; drop
 `--scans` for the whole window, and add `--stop-after rd` to stop after a stage.
 
-Want an open problem to work on? See the [intern research tasks](../../interns/README.md). Each
+Want an open problem to work on? See the [intern research tasks](../interns/README.md). Each
 page links to the tasks that build on it.
 
 ## Where to go next

@@ -320,7 +320,7 @@ dashed crosshair, where the folded truth must appear, moves from −2.51 m/s to 
 velocity axis shrinks from ±7.65 to ±6.12 m/s. `truth.csv` is identical in both runs; only where the radar puts the
 target changes. Every check still passes.
 
-To go further, see [Task 1: Where does the tracker break?](../../interns/tracker-breakpoint.md),
+To go further, see [Task 1: Where does the tracker break?](../interns/tracker-breakpoint.md),
 which starts from this page's link budget and lowers `transmit_power_w` until the radar misses.
 
 ## Things that look like bugs and aren't
