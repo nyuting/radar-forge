@@ -313,7 +313,7 @@ because no public download location was verified.
 
 | Contract | Statement |
 | :--- | :--- |
-| Cube | `data_rfst`, shape `(n_pulses, n_range_bins, n_rx)`, complex128 (style.md §3.1) |
+| Cube | `data_rfst`, shape `(n_pulses, n_range_bins, n_rx)`, complex128 (code.md §3.1) |
 | Spatial steering | scenario-006 D13: `a_n = exp(+j2π p_n·u/λ)`; for 006's centred ULA `a_n = exp(+j2π θ_s (n − (n_rx−1)/2))`, `θ_s = (d/λ)·cos el·sin az`; unnormalised. The centring is a common phase and changes no SINR |
 | Temporal steering | `b_m = exp(+j2π ω m)`, `ω = f_d·T_r`, `f_d = −Ṙ_b/λ` positive for a closing target (`propagation.doppler_shift_hz`) — the same sign as `signal.py`, where a closing target's carrier phase advances pulse to pulse |
 | Space-time snapshot (D17) | `x = data_rfst[:, g, :].reshape(-1)`, C order, index `m·n_rx + n`; steering `v = b(ω) ⊗ a(θ_s)`, length `n_rx·n_pulses` |

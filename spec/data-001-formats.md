@@ -26,7 +26,7 @@ bytes).
 ## 2. Principles
 
 1. **One format per data shape.** Nobody should have to ask which format a file is in.
-2. **Units in every name.** `docs/conventions/style.md` §2 applies to column names as it does to
+2. **Units in every name.** `readability/code.md` §2 applies to column names as it does to
    parameters: `range_m`, `peak_power_w`, `azimuth_deg`.
 3. **Linear on disk.** Stored quantities are linear SI. A `_db` column may sit beside its linear
    source (`snr_db` beside `peak_power_w`) but never replaces it.
@@ -69,13 +69,13 @@ measured values are printed, and returned by `verify.run` as a `Report`; they ar
 | **Frames of reference** | Geodetic WGS-84 → ECEF → local ENU tangent plane, per `radar_forge/coordinates.py`. The ENU origin is the receiver site, which is the radar's when monostatic |
 | **Angles** | `azimuth_deg` is a compass bearing from true north, increasing clockwise; `elevation_deg` is up from the local horizontal. Radians inside the library, degrees in files |
 | **Range and range rate** | **Range rate is the time derivative of range, positive receding; Doppler = -rate/wavelength.** `range_m` is the slant range for a monostatic radar and the bistatic range `R_T + R_R` (`bistatic_range_m`) for a bistatic one, and its rate is `bistatic_range_rate_mps = d(bistatic_range_m)/dt`, so `doppler_hz = -bistatic_range_rate_mps / wavelength_m`. The range-Doppler axes and the tracker's state carry bistatic range and rate; the files of a monostatic run halve both and name them `range_m` and `range_rate_mps` (`figures.display_axes`), and a bistatic run writes `bistatic_range_m` and `bistatic_range_rate_mps`. Every rate column follows it |
-| **Units** | The `style.md` §2 suffix table. Compound units: `_m2`, `_m2ps2`, `_mps2` |
+| **Units** | The `code.md` §2 suffix table. Compound units: `_m2`, `_m2ps2`, `_mps2` |
 | **Identifiers** | `track_id` is an integer, never reused. `detection_id` is an integer unique within a scan, so `(scan, detection_id)` is the detection key |
 | **Vocabulary** | A *detection* is the CFAR-derived point: a connected group of threshold crossings in one burst's range-Doppler map (`radar_forge.detection.Detection`); `detections.csv` holds them in physical units. A *track* is a filtered state built from detections over scans |
 | **Missing values** | An empty cell means not applicable or not yet known (an unfolded rate before a fold is selected). `NaN` means computed and invalid. They are never interchanged |
 | **Booleans** | `0` / `1` |
 | **Enumerations** | Lowercase ASCII: `tentative`, `confirmed`, `coasting`, `deleted`; `accepted`, `missing_pair`, `ambiguous_pair`, `unresolved_rate` |
-| **Array axis order** | The library's in-memory order from `style.md` §3.1: slow time before fast time, receive channels last |
+| **Array axis order** | The library's in-memory order from `code.md` §3.1: slow time before fast time, receive channels last |
 
 ## 6. File specifications
 
@@ -233,4 +233,4 @@ a scenario file selects the geometry by the presence of a receiver site table.
   data cube and its slow-time and fast-time axes).
 - Y. Bar-Shalom, X. R. Li and T. Kirubarajan, *Estimation with Applications to Tracking and
   Navigation*, Wiley, 2001, §5.4 (NIS and NEES).
-- `docs/conventions/style.md` §2, §3.1; `docs/conventions/testing.md`.
+- `readability/code.md` §2, §3.1; `readability/test.md`.

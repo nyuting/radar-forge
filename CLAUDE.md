@@ -6,18 +6,26 @@ and students. Neither half is traded for the other.
 
 ## Non-negotiables (and what enforces each)
 
-- `make check` green before you say you are done; `--no-verify` is not a fix — CI runs the same.
-  The R-rules are listed once, in the `scripts/check_conventions.py` docstring; each failure
-  prints its fix, so rules a hook teaches on first contact are not repeated here.
+Each failure prints its fix; the R-rules are listed once, in the docstrings of
+`readability/check_text.py` and `check_code.py`.
+
+**Before you code**
 - Python ≥ 3.11, src layout, all configuration in `pyproject.toml`, everything through `uv`
   (`uv run pytest`), never `pip install` — R1, R2, the hooks.
+
+**While you code**
 - SI units with the unit in the name (`range_m`, `gain_tx_dbi`, never `gain_tx`) — R5.
 - Physical constants only from `radar_forge.constants`; never `3e8` — R4, mypy `Final`.
-- Lean NumPy docstrings: one summary line; a citation with equation number; Parameters/Returns only where a unit, shape or convention is not in the name; no Raises or Examples unless the example is the test — ruff `D`, `tests/test_conventions.py`.
-- Complete annotations, `ArrayLike` in, `NDArray` out; every module defines `__all__`; `msg = "…"` then `raise`, no `assert` — `mypy --strict`, ruff `ANN EM S101`, `tests/test_conventions.py`.
-- Broadcast, don't tile — R6. Only `scenario`, `pipeline`, `figures` and `verify/` do I/O, logging or timing — R11. Modules warn
-  past 500 lines, fail past 800 — R10.
+- Broadcast, don't tile — R6. Only `scenario`, `pipeline`, `figures` and `verify/` do I/O,
+  logging or timing — R11. Modules warn past 500 lines, fail past 800 — R10.
 - No generated arrays committed; golden data only in `tests/data/golden/` — pre-commit hook.
+- Docstrings, annotations, `__all__` and errors:
+  [`readability/code.md` §4-§8](readability/code.md#4-docstrings) — ruff, `mypy --strict`,
+  `tests/test_conventions.py`.
+
+**Before you say done**
+- `make test-fast` (the pre-push gate) plus the slow tests for what you touched; CI runs the
+  full `make check`. `--no-verify` is not a fix.
 - Conventional Commits, `feat(dsp): add Taylor taper`; PRs squash-merge — commit-msg hook, CI.
 
 ## Judgement calls
@@ -26,10 +34,23 @@ and students. Neither half is traded for the other.
 - Prefer analytic ground truth in tests. A Python loop that must stay says why in a comment.
 - A new dependency says in the PR what it buys over numpy/scipy; optional backends go in an extra.
 - Check a spec before implementing it: re-derive its numbers, fix it first in a `docs(spec)` commit.
+- A module a newcomer cannot follow from its name gets its guide page first. Writing or
+  checking a page, a spec, or code that follows a page: follow `readability/write.md`
+  and `check.md` (`/readability-write`, `/readability-check`); a brief adds only the task's
+  facts.
+
+## Presenting your plan
+
+- Open with what changes and why; put any decision for the owner next, with one recommendation.
+- Name things in words the first time (the page, the rule, the session), not by label alone.
+- Name the files to review, each linked from the repo root, substance before path-only edits.
+- Quote, word for word, any rule or CLAUDE.md text the owner must approve.
+- Give each gate you ran (`check_text.py`, `check_code.py`, `make test-fast`) with its result,
+  and say what you did not run.
 
 ## Local machine
 
-Windows: run `make` and the hooks from Git Bash (`bash -c "make check"`). Use `uv run python`,
+Windows: run `make` and the hooks from Git Bash (`bash -c "make test-fast"`). Use `uv run python`,
 never a bare `python3`. Sync with `uv sync --extra dev --extra visualisation` (add
 `--extra notebooks` for Jupyter): `uv sync` uninstalls every extra not named, and never use
 `--all-extras` (it pulls in torch). `make test-fast` is the inner loop and the pre-push gate.
@@ -40,13 +61,20 @@ A scenario's spec is deleted in the same PR that implements it, which encodes it
 numbers in the scenario TOML's `[verify]` table. `spec/` holds only unimplemented scenario specs,
 plus `spec/data-001-formats.md` (file formats) and `spec/tracker-001.md` (tracking architecture).
 
-## Conventions you cannot grep for
+## Facts no check catches
 
-- Range rate is the time derivative of range, positive receding; Doppler = -rate/wavelength, written once in `propagation.doppler_shift_hz`. Map axes and an IQ scenario's tracker state are bistatic, R_T + R_R and its rate (2R monostatic); only `figures.display_axes` halves them, for figures and CSVs. A plot-level scenario (011) tracks ENU position and velocity on the ground plane.
-- One word per concept, defined once in the glossary of `docs/user-guide/README.md`: scan (not frame), burst (one CPI; not dwell), detection, plot and measurement (three layers), figure (a picture), range rate, period (span in prose; `*_period_*` in names), clutter density.
-- The FMCW generator relies on a down-sweep.
-- British spelling (`normalise`, `visualisation`) except where mirroring an outside API.
-  SI units internally; dB only at API boundaries, named `_db*`, converted by `radar_forge.units`.
+- Range rate is the time derivative of range, positive receding; Doppler = -rate/wavelength,
+  written once in `propagation.doppler_shift_hz`. Map axes and an IQ scenario's tracker state are
+  bistatic, R_T + R_R and its rate (2R monostatic); only `figures.display_axes` halves them, for
+  figures and CSVs. A plot-level scenario (011) tracks ENU position and velocity on the ground
+  plane. See [page 2](docs/user-guide/02-geometry-and-propagation.md).
+- One word per concept, defined once in [the glossary](docs/user-guide/README.md#notation): scan
+  (not frame), burst (one CPI; not dwell), detection, plot and measurement (three layers), figure
+  (a picture), range rate, period (span in prose; `*_period_*` in names), clutter density.
+- The FMCW generator relies on a down-sweep ([page 3](docs/user-guide/03-waveforms-and-signals.md)).
+- British spelling (`normalise`, `visualisation`) except where mirroring an outside API
+  ([code.md §3.2](readability/code.md#32-spelling)). SI units internally; dB only at API
+  boundaries, named `_db*`, converted by `radar_forge.units` ([§2](readability/code.md#2-units)).
 
 ## Where things are: maths
 
@@ -93,7 +121,7 @@ No function yet: Pd (Swerling detection curves).
 | `src/radar_forge/coordinates.py` | Geodetic, ECEF, ENU and range-azimuth conversions |
 | `src/radar_forge/constants.py` | Every physical constant, defined once |
 | `docs/user-guide/` | One page a stage, each example run by the tests; its README holds the notation and the glossary |
-| `docs/conventions/` | `style.md`, `testing.md`, `review.md` (also `/pr-review`), `commits.md` |
-| `.githooks/`,`Makefile`, `scripts/check_conventions.py` | Hooks; every gate defined once; rules R1–R12 |
+| `readability/` | Readability, from its `README.md`: `write.md` (also `/readability-write`) and `check.md` (also `/readability-check`), `code.md`, `test.md`, `review.md` (also `/readability-review`), `commit.md` |
+| `.githooks/`,`Makefile`, `readability/check_text.py`, `check_code.py` | Hooks; every gate defined once; rules R1–R12 |
 | `config/*.toml`, `scripts/run_scenario.py` | Scenarios with their `[verify]` numbers; the stepper (`radar_forge.verify`, `verify/stepper.py`) runs them |
 | `spec/` | Unimplemented scenarios, data-001 formats, tracker-001 architecture |

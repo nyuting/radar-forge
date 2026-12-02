@@ -31,7 +31,7 @@ if [ -n "$PY_FILES" ]; then
     if ! echo "$PY_FILES" | xargs uv run ruff check; then
         fail "Ruff found lint errors in staged Python files." \
              "Many are auto-fixable:  make fmt" \
-             "See docs/conventions/style.md for the rules and why they are on."
+             "See readability/code.md for the rules and why they are on."
     fi
     ok "ruff check"
 fi
@@ -46,7 +46,7 @@ while IFS= read -r f; do
     if [ "$size" -gt "$MAX_BYTES" ]; then
         fail "'$f' is $((size / 1024)) KiB, over the 1 MiB limit." \
              "Simulation output does not belong in git — regenerate it instead." \
-             "Small golden reference arrays go in tests/data/golden/ (see docs/conventions/testing.md)."
+             "Small golden reference arrays go in tests/data/golden/ (see readability/test.md)."
     fi
     case "$f" in
         tests/data/golden/*) ;;
@@ -86,4 +86,5 @@ if [ -n "$NB_FILES" ]; then
 fi
 
 # --- 6. Repo conventions ---------------------------------------------------
-uv run python "${ROOT}/scripts/check_conventions.py" --staged || exit 1
+uv run python "${ROOT}/readability/check_text.py" || exit 1
+uv run python "${ROOT}/readability/check_code.py" --staged || exit 1

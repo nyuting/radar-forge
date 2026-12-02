@@ -12,7 +12,7 @@ setup:  ## Create the venv, install dev deps, activate git hooks
 	./scripts/setup-dev.sh
 
 hooks:  ## Activate the git hooks only
-	chmod +x .githooks/* scripts/*.sh scripts/*.py
+	chmod +x .githooks/* scripts/*.sh scripts/*.py readability/*.py
 	git config core.hooksPath .githooks
 
 fmt:  ## Auto-format and apply safe lint fixes
@@ -23,7 +23,7 @@ lint:  ## Check formatting and lint (no writes)
 	uv run ruff format --check .
 	uv run ruff check .
 
-type:  ## Type-check src/ and scripts/
+type:  ## Type-check src/, scripts/ and readability/
 	uv run mypy
 
 test:  ## Run the full test suite
@@ -36,7 +36,8 @@ cov:  ## Run tests with a coverage report
 	uv run pytest --cov --cov-report=term-missing
 
 conventions:  ## Check repo conventions (rules R1-R12)
-	uv run python scripts/check_conventions.py
+	uv run python readability/check_text.py
+	uv run python readability/check_code.py
 
 check: lint type conventions test  ## Everything CI runs; pre-push runs it with test-fast
 

@@ -14,26 +14,18 @@ equations with worked values, an example to run, and a scenario to try it in.
 6. [Tracking](user-guide/06-tracking.md)
 
 The guide's README holds the [notation and the glossary](user-guide/README.md#notation): one
-symbol and one word per concept, with the word a MATLAB, Stone Soup or TI reader would search
-for. The [scenarios](#scenarios) below are where you try each page out; the
-[intern research tasks](interns/README.md) are open problems that build on these pages.
+symbol and one word per concept, the standard term where one exists. The [scenarios](#scenarios)
+below are where you try each page out; the [intern research tasks](interns/README.md) are open
+problems that build on these pages.
 
 ## Conventions
 
-The rules, and the check that enforces each, are summarised in [CLAUDE.md](../CLAUDE.md).
-
-- [**style.md**](conventions/style.md) — what each tool enforces, then the judgement calls:
-  units, naming, data layout, docstrings and citations, typing, public API, NumPy practice, errors.
-- [**testing.md**](conventions/testing.md) — layout, tolerances, ground truth, markers, and which
-  radar-domain tests each stage needs.
-- [**review.md**](conventions/review.md) — reviewing a PR (also `/pr-review`), auditing code
-  against the spec (Q1–Q10) and refactoring (F1–F9).
-- [**commits.md**](conventions/commits.md) — Conventional Commits, branches, squash-merged PRs.
+The rules for writing, code, tests, review and commits, and the checks that enforce them,
+are in [`readability/`](../readability/README.md); [CLAUDE.md](../CLAUDE.md) summarises them.
 
 ## Getting started
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — setup, the development loop, what each hook does.
-- [CLAUDE.md](../CLAUDE.md) — the same conventions, condensed for AI agents.
 - [`src/radar_forge/propagation.py`](../src/radar_forge/propagation.py) — the style exemplar:
   its `received_power_w` is the radar equation, and it shows every convention at once.
 - [`src/radar_forge/constants.py`](../src/radar_forge/constants.py) — every physical

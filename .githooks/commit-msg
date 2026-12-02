@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Enforce Conventional Commits. Full spec: docs/conventions/commits.md
+# Enforce Conventional Commits. Full spec: readability/commit.md
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_lib.sh
@@ -30,7 +30,7 @@ if ! printf '%s' "$SUBJECT" | grep -qE "$PATTERN"; then
          "  good: fix(core): correct 1/R^4 term in the range equation" \
          "  good: docs: document the SI unit suffix convention" \
          "" \
-         "  Full rules: docs/conventions/commits.md"
+         "  Full rules: readability/commit.md"
 fi
 
 # A trailing period on the subject is the single most common slip.

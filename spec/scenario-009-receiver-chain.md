@@ -174,7 +174,7 @@ The front-end path reports its own `noise_power_w`, and the gap is a teaching qu
 | `iq_gain_imbalance_db`, `iq_phase_imbalance_deg` | — | 0.5, 3.0 (drifted to 0.8, 5.0 for A13) | `K1 = (1 + g·e^{−jφ})/2`, `K2 = (1 − g·e^{+jφ})/2` |
 | Common LO phase noise `L(f)` | — | −60, −85, −105, −125, −145 dBc/Hz at 100 Hz, 1 k, 10 k, 100 k, 1 MHz; log-log interpolated, flat outside, band-limited to ±1.25 MHz | Total **1.046°** rms |
 | `channel_lo_phase_rms_deg` | — | 5.0 per channel per pulse | Independent synthesisers re-locking each pulse |
-| Draws | seeded, `[scenario].seed` | | `style.md` §7 |
+| Draws | seeded, `[scenario].seed` | | `code.md` §7 |
 
 Group delay: 20 ns is about 4 m of cable at 0.67 c, plausible before calibration. It moves the
 range peak by 3 m against a 74.95 m bin, so its only visible effect is the phase slope across the
@@ -460,11 +460,11 @@ Unit criteria in `tests/test_frontend.py`, `tests/array/test_impairments.py` and
 | A2 | Filter as designed | ripple ≤ 0.1 dB p-p (0.0960); stopband ≥ 80 dB over 1.5–10 MHz (84.83); group delay 9 output samples | Closed form from the taps | C1 |
 | A3 | Polyphase = filter-then-discard; channeliser channel 2 = DDC at 5 MHz after the stated phase factor | `rtol = 1e-10` | Same sums, reordered (round-off 8e-15 observed) | C1 |
 | A4 | SNR gain, noise only | `10·log10(fs_adc/(2·ENBW))` = 6.372 dB, ±0.1 dB | 40 000 output samples: 1σ of the power estimate is 0.02 dB | C1 |
-| A5 | Output noise power per sample | `N0·fs_adc·Σh²` = 1.8420e-14 W, 99 % χ² interval | Monte Carlo statistic (`testing.md` §10) | C1 |
+| A5 | Output noise power per sample | `N0·fs_adc·Σh²` = 1.8420e-14 W, 99 % χ² interval | Monte Carlo statistic (`test.md` §3) | C1 |
 | A6 | Interferer suppression | ≥ 81.82 dB (`A_s − 3.01`); predicted 84.88 dB, ±0.1 dB | Two stopband lines per real tone | C1 |
 | A6b | **Baseline fails:** decimating without the filter | lines at ±0.500 MHz (one bin each), total power 3.01 dB *above* the input (±0.1 dB) | Both NCO lines alias into the passband, unattenuated | C1 |
 | A7 | Front-end path vs ideal path, noiseless target | same range and Doppler bin; matched-filter peak within 0.5 dB (0.26 dB computed) | Chirp spectral tails beyond ±1 MHz are filtered. Omitting the `B/2` re-centring loses 4.33 dB: the bug this catches | C1 |
-| A8 | Relative phase residual, 9-tone pilot | rms within the 99 % χ² interval of 0.181° (15 channels × 400 draws; 0.185° observed) | CRB, `testing.md` §10 | C2 |
+| A8 | Relative phase residual, 9-tone pilot | rms within the 99 % χ² interval of 0.181° (15 channels × 400 draws; 0.185° observed) | CRB, `test.md` §6 | C2 |
 | A9 | Relative delay residual | rms within the 99 % χ² interval of 0.975 ns (1.017 ns observed) | CRB; 400 effective draws, because channel 0 is common within a draw | C2 |
 | A10 | Mean sidelobe power, uncalibrated | −19.81 dB ± 1 dB (−19.85 observed) | Mailloux floor [10] | C2 |
 | A10b | **Baseline fails:** single-tone pilot at the band edge | median PSL ≥ ideal + 6 dB (−23.59 vs −34.73) | `2π f τ_n` uncorrected | C2 |

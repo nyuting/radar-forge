@@ -108,7 +108,7 @@ differs.
 
 | Word | Meaning | Elsewhere |
 | :-- | :-- | :-- |
-| scan | One revisit of the scene: a full rotation, a full electronic scan pattern or, for a staring radar, one transmission of all its bursts. `[scans] scan_period_s` sets how often. A rotating radar's scan reaches the tracker in sectors ([page 6](06-tracking.md#how-a-scan-reaches-the-tracker)) | TI and radarsimpy: frame; MATLAB: update, and `IsScanDone` at the end of a rotation |
+| scan | One revisit of the scene: a full rotation, a full electronic scan pattern or, for a staring radar, one transmission of all its bursts. `[scans] scan_period_s` sets how often. A rotating radar's scan reaches the tracker in sectors ([page 6](06-tracking.md#how-a-scan-reaches-the-tracker)). "Frame" means only a coordinate frame | TI and radarsimpy: frame; MATLAB: update, and `IsScanDone` at the end of a rotation |
 | burst | One coherent processing interval (CPI) at one PRF: a `[[burst]]` table, `n_pulses` long. "Dwell" is not used | MATLAB: CPI, and its dwell is the set of CPIs at one beam position, several to a scan; TI: burst of chirps |
 | pulse, chirp | The repeated waveform unit, counted by `n_pulses`; a chirp is an LFM sweep, `chirp_duration_s` long | MATLAB `NumPulses`, `PulseWidth`, `SweepTime`; TI: chirp; radarsimpy `pulses` |
 | detection | A CFAR cluster, in map cells (`detection.Detection`) | Not MATLAB's or Stone Soup's detection, which is our plot |
@@ -150,4 +150,4 @@ page links to the tasks that build on it.
 - [`spec/`](../../spec/) holds the file formats (data-001), the tracking architecture
   (tracker-001) and the scenarios not yet built; where a page and a spec disagree, the spec
   wins. A built scenario's numbers live in its TOML's `[verify]` table.
-- [`docs/conventions/style.md`](../conventions/style.md) explains the naming rules used above.
+- [`readability/code.md`](../../readability/code.md) explains the naming rules used above.

@@ -2,7 +2,7 @@
 
 `radar-forge` is a radar workbench for research and education, much of it written by the
 interns and students who read it. The rules, and the check that enforces each, are in
-[CLAUDE.md](CLAUDE.md); the conventions behind them are in [`docs/conventions/`](docs/conventions/).
+[CLAUDE.md](CLAUDE.md); the conventions behind them are in [`readability/`](readability/README.md).
 The hooks tell you when you break one, and how to fix it.
 
 ## Setup
@@ -38,9 +38,10 @@ Plain shell scripts in [`.githooks/`](.githooks/), activated by `setup-dev.sh` (
 
 - **pre-commit** (staged files, under a second): ruff format and lint; blocks files over 1 MiB,
   binary arrays outside `tests/data/golden/`, breakpoints, conflict markers and notebooks with
-  outputs; runs `scripts/check_conventions.py --staged` (rules R1–R12).
+  outputs; runs `readability/check_text.py` on every tracked file and `check_code.py --staged`
+  (rules R1–R12).
 - **commit-msg**: the subject is a Conventional Commit
-  ([commits.md](docs/conventions/commits.md)).
+  ([commit.md](readability/commit.md)).
 - **pre-push**: ruff, mypy, conventions, then `pytest -m "not slow"`. It blocks pushing to
   `main`. CI runs all of that plus the slow tests.
 
