@@ -303,8 +303,8 @@ out a little under $N_{\mathrm{cells}} P_{fa}$: over the full window, 2.1 per sc
 23.0 at 1e-4. At 1e-4 about one a scan is lost to `merge_range_bins`, which keeps only the
 stronger of two alarms within a range cell of each other.
 
-Intern tasks that build on this page: [Thresholds from the tail](../../interns/evt-thresholds.md)
-and [Where does the tracker break?](../../interns/tracker-breakpoint.md).
+Intern tasks that build on this page: [Thresholds from the tail](../interns/evt-thresholds.md)
+and [Where does the tracker break?](../interns/tracker-breakpoint.md).
 
 ## Things that look like bugs and aren't
 

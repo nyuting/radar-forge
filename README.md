@@ -1,5 +1,5 @@
 > 🎓 **Interns, look here!** Research tasks for intern candidates and interns:
-> [interns/README.md](interns/README.md)
+> [docs/interns/README.md](docs/interns/README.md)
 >
 > 📘 **New to the library?** Start with the [user guide](docs/user-guide/README.md): each stage
 > from geometry to tracks, with its equations, an example to run and a scenario to try.

@@ -44,13 +44,13 @@ If we have assigned you a specific task, do that one.
   can't open your branch, we can't grade it.
 - **Set up.** Install [uv](https://docs.astral.sh/uv/), then run `uv sync --extra dev --extra visualisation`
   from the repository root. Run everything through `uv run …`. Never use `pip install`.
-- **Read before you write.** [`CLAUDE.md`](../CLAUDE.md) is a one-page summary of the project's
+- **Read before you write.** [`CLAUDE.md`](../../CLAUDE.md) is a one-page summary of the project's
   rules:
   - SI units in every name (`transmit_power_w`, not `power`);
   - physical constants from `radar_forge.constants`, never typed in;
   - NumPy-style docstrings.
 
-  [`CONTRIBUTING.md`](../CONTRIBUTING.md) says the same at more length. Follow these rules in
+  [`CONTRIBUTING.md`](../../CONTRIBUTING.md) says the same at more length. Follow these rules in
   your own scripts too.
 - **Leave `src/` alone.** The tasks are designed so that you never need to change the library. If
   you think you do, explain why in your report instead. That explanation is a finding.
