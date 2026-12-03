@@ -1,0 +1,11 @@
+List, in order, what gets built.
+List the runs (the scenario's variants) and say what each one shows.
+In plain words, what is the baseline and what is the current method? By how much is the baseline expected to miss?
+Give two or three headline acceptance numbers, each with what it means and what it is measured against.
+The RASPNet files are missing or truncated, or there are fewer training snapshots than degrees of freedom: what does the code do in each case?
+Define each of these from the text alone: clutter ridge, STAP, sample support, the symbol beta.
+Is this built in one pull request or several, and what must exist before it can be built?
+Why is the method needed: what goes wrong without it?
+Explain the scenario to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

@@ -1,0 +1,12 @@
+List, in order, what this stage does to a range-Doppler map.
+Why can a fixed threshold not hold the probability of false alarm?
+Why guard cells: what goes wrong without them?
+The noise floor doubles everywhere on the map: what happens to the threshold, and to the probability of false alarm?
+Raise the number of training cells: what changes, and why?
+With a probability of false alarm of 1e-6 and a map of 100 000 cells, how many false alarms do you expect per map?
+The cell under test is near the map's edge, where its training cells run off the map: what does the code do?
+Two targets light touching cells: what does the stage report?
+What is the difference between a detection and a plot?
+Explain this stage to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

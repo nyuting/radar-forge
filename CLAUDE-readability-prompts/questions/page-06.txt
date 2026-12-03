@@ -1,0 +1,12 @@
+List, in order, what the tracker does with one scan.
+What is a track, and what does it hold?
+Name the three questions a tracker answers every scan, and the module that answers each.
+A scan arrives with no plots in it: what does the tracker do?
+A monostatic radar's target closes at 50 m/s of radial velocity. What range rate does the tracker's state hold?
+Which module do you open to change how a new track starts?
+Why must a track be confirmed before it is reported: what goes wrong if every plot starts a reported track?
+The package's modules are sorted into three kinds. Name them and say what each kind does.
+When do you pick MHT or PMBM over GNN?
+Explain this stage to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

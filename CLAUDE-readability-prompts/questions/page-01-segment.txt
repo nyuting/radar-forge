@@ -1,0 +1,5 @@
+Using this section alone, build a monostatic radar and print its range period: which calls, in order?
+Which step checks the inputs, and what does a bad input do?
+Which function gives the received power, and what does it need from the earlier steps?
+A target's radar cross-section is given in dBsm. Where does it become square metres, and where does it enter the power?
+Using this section alone, compute a target's signal-to-noise ratio. What did you need that the section did not give?

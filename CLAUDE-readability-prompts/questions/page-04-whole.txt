@@ -1,0 +1,15 @@
+List, in order, what this stage does to turn the cube into a range-Doppler map with labelled axes.
+Why does one target become one bright cell: what does each of the two FFTs turn into a frequency?
+The range FFT's output is left unshifted and the Doppler FFT's has zero in the middle. Why the difference?
+A target recedes. Is its Doppler shift positive or negative, and does it sit at a higher or a lower row index than a stationary target?
+Work it by hand: S1 has 256 chirps at a PRF of 1 kHz and a wavelength of 30.59 mm. Give the rate period, the rate bin spacing, and the row where a target receding at +56.16 m/s of bistatic rate shows.
+What does a window do to the map, and what does it cost? Give the cost of a Hann window over S1's 256 chirps.
+A pulsed radar needs a matched filter first: what goes wrong without it?
+What does the MTI filter remove, how, and what else is lost with it?
+S3's two bursts read +7.04 m/s and -23.55 m/s for one target, and their rate periods are 152.96 and 183.55 m/s. Work the unfolding by hand: which candidates are tried, and which one wins?
+The two bursts' readings match no candidate within the tolerance: what does the unfolding return? And what comes back for a target faster than the bound you pass?
+Halve the number of chirps in a burst and keep the PRF: what changes on the map, and what stays?
+Using "Try it in a scenario": which one setting do you change, and what do you look for?
+Explain this stage to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

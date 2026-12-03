@@ -1,0 +1,11 @@
+List, in order, what the tracker does with one scan.
+List, in order, what gets built, and say what is already built.
+"Models are data; the filter is generic": what goes wrong with one filter per sensor?
+A scan arrives with no measurements in it: what does the tracker do?
+Why do the tests use both signs of range rate?
+"Names, not positions": what does code write to reach the velocity component, and what does that prevent?
+What is out of scope, and why?
+How is the filter's consistency tested, and against what?
+Explain the architecture to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

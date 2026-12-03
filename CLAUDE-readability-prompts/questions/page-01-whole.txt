@@ -1,0 +1,15 @@
+List, in order, what this stage does with the radar's list of numbers.
+A target lies beyond the range period or the rate period: what goes wrong, and what does the map show?
+"A radar cannot make both large at once": why not? Which setting trades one against the other?
+A monostatic radar sees a target at slant range 10 km, closing at 100 m/s of radial velocity. What range and what range rate does the library carry for it?
+What decides how finely the radar separates two targets in range? Give the relation.
+You build a Transmitter with a negative power: what does the code do?
+Raise the pulse repetition frequency: what changes, and why?
+In the drawing, what is the received power compared against, and what do k, T_0 and F stand for?
+Scenario S2 raises the pulse repetition frequency to 25 kHz. Where does the aircraft at 35.1 km of route appear, and why there?
+Work S1's single-sample signal-to-noise ratio by hand from the received power and the noise power the page gives.
+Double the bandwidth: what happens to the range resolution, and to the noise the echo competes with?
+Using "Try it in a scenario": which one setting do you change, and what do you look for?
+Explain this stage to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

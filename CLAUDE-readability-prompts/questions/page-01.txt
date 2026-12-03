@@ -1,0 +1,11 @@
+List, in order, what this stage does with the radar's list of numbers.
+A target lies beyond the range period or the rate period: what goes wrong, and what does the map show?
+"A radar cannot make both large at once": why not? Which setting trades one against the other?
+A monostatic radar sees a target at slant range 10 km, closing at 100 m/s of radial velocity. What range and what range rate does the library carry for it?
+What decides how finely the radar separates two targets in range? Give the relation.
+You build a Transmitter with a negative power: what does the code do?
+Raise the pulse repetition frequency: what changes, and why?
+In the drawing, what is the received power compared against, and what do k, T_0 and F stand for?
+Explain this stage to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

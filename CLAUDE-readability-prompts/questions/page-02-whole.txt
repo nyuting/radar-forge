@@ -1,0 +1,15 @@
+List, in order, what this stage does to a target's latitude, longitude and height.
+Why does the stage go through ECEF and ENU: what goes wrong without them?
+A target stands due east of the site. What is its azimuth?
+A monostatic radar sees a target at slant range 5 km, receding at 30 m/s of radial velocity. Give R_b, its rate, the bistatic angle, and the sign of the Doppler shift.
+What four things describe a path, and how many paths does one target have today?
+Why are paths and samples computed by different modules: what does the split buy?
+A target stands exactly at the receiver's site, at zero range: what does the code do?
+What does scenario 002 change, and what code serves it unchanged?
+A target sits on the straight line between the transmitter and the receiver. What is the bistatic angle, and what does the code return?
+Work it by hand: a route rate of +56.16 m/s at a wavelength of 3.06 cm. Give the Doppler shift with its sign.
+Read the scene as a flat map and skip the Earth's curvature: what goes wrong, and by how much for scenario 001's target?
+Using "Try it in a scenario": which one setting do you change, and what do you look for?
+Explain this stage to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

@@ -1,0 +1,5 @@
+Using this section alone, synthesise an FMCW cube for one target: which calls, in order?
+Why does a pulsed radar open a range gate: what goes wrong without it?
+An echo is delayed by more than one pulse repetition interval. Which step decides what happens, and what happens?
+Which step adds noise, and how do you get a cube with none?
+Using this section alone, build a noise radar's received stream. What did you need that the section did not give?

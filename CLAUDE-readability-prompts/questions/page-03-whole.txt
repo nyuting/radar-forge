@@ -1,0 +1,15 @@
+List, in order, what this stage does to turn propagation paths into a cube.
+Why do radars chirp: what goes wrong with a plain long pulse, or a plain short one?
+An FMCW echo arrives delayed by tau. What comes out of the mixer, and why is it a steady tone?
+With B = 150 MHz, two targets differ by 1.5 m of bistatic range. Does the chirp resolve them? Work it out.
+Double the chirp duration T_c and keep B: what happens to the range resolution, and to the beat frequency of a fixed target?
+A pulsed radar's echo is delayed by more than one pulse repetition interval: what does the code do with it?
+What shape is the cube, and what does each axis hold?
+The drawing shows a down sweep. Why down and not up?
+Scenario 004 opens a range gate. Why, and what does it save?
+What does the generator leave out of the FMCW signal, and how far does that move S1's Doppler?
+Work it by hand: the beat frequency of S1's aircraft, from the sweep rate and the delay the page gives.
+Using "Try it in a scenario": which one setting do you change, and what do you look for?
+Explain this stage to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

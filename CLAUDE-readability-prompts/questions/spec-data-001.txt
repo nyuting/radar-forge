@@ -1,0 +1,10 @@
+List, in order, the files a run writes and which stage writes each.
+Which format holds which kind of data, and why that format?
+What does the schema version 2.0.0 promise, and what change raises its first number?
+A file in a run directory is truncated, or a column is missing: what does the reader do?
+What conventions does every file share (units, signs, names)?
+Who writes a file and who reads it: may two modules write the same format?
+What is in scope and what is out of scope?
+Explain the contract to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

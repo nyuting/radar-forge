@@ -1,0 +1,5 @@
+Using this section alone, turn a target's latitude, longitude and height into a delay: which calls, in order?
+A target stands exactly on the receiver's site. Which step decides what happens, and what happens?
+Which function turns a route's rate into a Doppler shift, and with what sign?
+What does a path carry, and which function builds the paths?
+Using this section alone, compute a target's bistatic angle. What did you need that the section did not give?

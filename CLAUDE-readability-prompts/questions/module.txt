@@ -1,0 +1,5 @@
+From the file's name and its opening docstring alone, before reading further: what do you expect this module to do? After reading it all: what does it do, in order? Say where the two differ.
+Explain the module to a colleague in five sentences.
+Pick the longest function. List its steps in order, with the line that does each.
+List the lines you read more than twice, and what made each hard.
+List each name that did not say what the thing is, with what you first took it to mean.

@@ -1,0 +1,12 @@
+List, in order, what this stage does to the cube.
+Why does one target become one bright cell?
+A pulsed radar needs a matched filter first: what goes wrong without it?
+A target recedes. Is its Doppler shift positive or negative, and does it sit at a higher or a lower bin index on the rate axis than a stationary target?
+On a monostatic radar's map a cell reads range 3000 m and rate +20 m/s. What does a figure show for it?
+A target's rate is too large for the PRF: what does the map show, and what undoes it?
+What does a window do to the map, and what does it cost?
+What does the MTI filter remove, how, and what else is lost with it?
+The drawing says the range FFT's output is "NOT shifted" and the Doppler FFT's has zero in the middle. Why the difference?
+Explain this stage to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

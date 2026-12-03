@@ -1,0 +1,5 @@
+Using this section alone, form a range-Doppler map with labelled axes from an FMCW cube: which calls, in order, and what shape does each return?
+A pulsed radar: which step comes first, what goes wrong without it, and where does zero delay land in its output?
+Which row of the map holds zero rate, which holds the largest receding rate, and why does the index run that way?
+A three-tap MTI filter runs on a burst of 256 chirps: how many chirps come out, and which moving targets vanish with the stationary echoes?
+Using this section alone, recover a target's true rate from two bursts' readings. What does the code return when nothing matches, and what did you need that the section did not give?

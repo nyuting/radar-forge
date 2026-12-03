@@ -1,0 +1,12 @@
+List, in order, what the chain does to a target.
+The aircraft is 17,560.7 m away. Why does the table give a route of 35,121.4 m?
+The echo is weaker than the noise in each sample. How does it end up 52 dB above the noise on the map?
+What does the Doppler shift of -1836 Hz exceed, and what happens to it on the map?
+Work it by hand: a rate of +56.16 m/s and a rate period of 30.59 m/s. Where does the target appear on the map?
+The map says -5.02 m/s and the CSV row says -2.51 m/s. Why do they differ?
+A target's rate lies beyond the map's rate axis: what does the map show, and what rule decides where?
+What does the detection stage keep, and what does it hand on?
+Which page do you read to learn how much power comes back from a target?
+Explain the guide's chain to a colleague in five sentences.
+What does the text say twice?
+At which sentence would you have stopped reading, and why?

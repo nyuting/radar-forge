@@ -1,0 +1,5 @@
+Using this section alone: what does the code call the bistatic range rate, and what does it call the rate period?
+Define a scan and a burst, and say how many bursts one scan holds.
+A MATLAB user reads the word "detection" here. What does it mean in this guide, and what is their "detection" called here?
+Using this section alone, explain the "Map" row of the worked example. What did you need that the section did not give?
+What is the difference between a trajectory and a track?
