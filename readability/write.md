@@ -76,7 +76,10 @@ goes in the PR; a past case stays only as a rule's example.
 
 A page and a spec open the same way:
 
-1. **What it is about**, in one sentence, in the reader's terms.
+1. **What it is about**, in one sentence, in the reader's terms: what they want, or what goes
+   wrong. The module path comes after. Example: page 6 opens "`radar_forge.tracking` turns
+   plots, scan after scan, into tracks", naming the code before the reader knows what a track
+   is for.
 2. **The problem**, in two sentences: what goes wrong without the method.
 3. **The idea**, in two sentences.
 4. **One small example with real numbers.** Where terms depend on each other, draw it and name
@@ -194,10 +197,22 @@ comes from a place where a reader stopped.
 
 **Voice and layout**
 
-12. **Write in a direct voice**: active voice, "you" for the reader, the present tense; "can" for
-    what is possible, "could" only for what might have happened and did not. Example: "the gate
+12. **Write in a direct, vivid voice**: active voice, "you" for the reader, the present tense; "can"
+    for what is possible, "could" only for what might have happened and did not. Example: "the gate
     keeps 99 % of true plots", not "99 % of true plots would be kept by the gate".
-13. **Make the text scannable.** A section's first sentence is its point. Steps in order are a
+    - **Verbs that move, nouns that stay.** Choose the verb that shows what happens; the noun is
+      the glossary's word (rule 1). Example: "the same target's phase turns a little more from
+      chirp to chirp … one target becomes one bright cell" (page 4).
+    - **One everyday picture, and where it breaks.** A hard idea may get one analogy, followed by
+      the sentence that says where it stops being true, so the picture never teaches something
+      false.
+    - **No hedges or filler** ("basically", "quite", "it should be noted that", "in order to"). A
+      hedge stays once, where the writer is unsure. "That" defines and takes no comma; ", which"
+      adds. "Compared with" weighs like against like.
+13. **Make the text scannable.** A section's first sentence is its point; its last says what it
+    bought the reader, or asks the question the next section answers. That question is the
+    transition, with no bridge sentence besides it. Example: page 6's first paragraph on what
+    tracking does ends on the three questions a tracker answers every scan. Steps in order are a
     numbered list; a table holds only rows that compare the same columns. A pointer to another
     section is a link named for it. Example: "[the first read](#3-the-first-read)", not "§3";
     a range or a table cell keeps its numbers (§2-§4).

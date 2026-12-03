@@ -115,6 +115,7 @@ the text, filling in the `<placeholders>`.
 | "Raise `<knob>`: what changes, and why?" | intuition | A knob with a default and no effect. |
 | Always: "Explain the method to a colleague in five sentences." | intuition | An opening that leaves no whole picture. |
 | Always: "What does the text say twice?" | recall | Repeats; cutting them took the MHT page from 649 lines to 246. |
+| "At which sentence would you have stopped reading, and why?" | intuition | An opening or a section that gives no reason to read on ([rules 12 and 13](write.md#4-what-a-reader-stumbles-on)). |
 | Segment only: "Using this section alone, do `<the job it serves>`. What did you need that it did not give?" | reasoning | A section that leans on another without saying so. |
 
 **For code** (the reader gets the page's steps, the module, and any helper module the steps
