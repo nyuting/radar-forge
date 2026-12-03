@@ -121,6 +121,22 @@ class TestSphericalCoordinates:
         recovered_m = range_azimuth_elevation_to_enu_m(*enu_to_range_azimuth_elevation_rad(enu_m))
         np.testing.assert_allclose(recovered_m, enu_m, rtol=1e-12, atol=1e-12)
 
+    def test_a_zero_range_has_zero_angles_and_no_warning(self) -> None:
+        """The origin has no direction: 0 and 0. Before the mask, 0 / 0 raised a RuntimeWarning."""
+        range_m, azimuth_rad, elevation_rad = enu_to_range_azimuth_elevation_rad(
+            [[0.0, 0.0, 0.0], [300.0, 400.0, 1200.0]]
+        )
+        np.testing.assert_array_equal(range_m, [0.0, 1300.0])
+        np.testing.assert_array_equal(azimuth_rad[0], 0.0)
+        np.testing.assert_array_equal(elevation_rad[0], 0.0)
+        np.testing.assert_allclose(elevation_rad[1], np.arcsin(12.0 / 13.0), rtol=1e-12)
+        assert east_north_to_range_azimuth_rad([0.0, 0.0]) == (0.0, 0.0)
+
+    def test_a_nan_position_keeps_a_nan_elevation(self) -> None:
+        """Catches a mask written as range > 0, which reports a missing position as level."""
+        _, _, elevation_rad = enu_to_range_azimuth_elevation_rad([np.nan, 3.0, 4.0])
+        assert np.isnan(elevation_rad)
+
 
 def test_the_ground_plane_pair_is_the_spherical_conversion_with_no_height() -> None:
     """Range and azimuth clockwise from north, as the 3-D conversion gives, and back again."""

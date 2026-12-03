@@ -165,7 +165,7 @@ def enu_to_range_azimuth_elevation_rad(
 
     Returns range in m, azimuth ``atan2(east, north)`` folded into [0, 2 pi) and elevation
     ``asin(up / range)``, in rad. pymap3d ``enu2aer`` returns (az, el, range); this returns
-    range first.
+    range first. A zero range has no direction: its elevation is 0, as pymap3d's is.
     """
     enu_arr = np.asarray(enu_m, dtype=np.float64)
     if enu_arr.shape[-1] != 3:
@@ -176,7 +176,10 @@ def enu_to_range_azimuth_elevation_rad(
     up_m = enu_arr[..., 2]
     range_m = np.sqrt(east_m**2 + north_m**2 + up_m**2)
     azimuth_rad = fold(np.arctan2(east_m, north_m), 2.0 * np.pi, lower=0.0)
-    elevation_rad = np.arcsin(np.divide(up_m, range_m))
+    # A zero range has no direction: elevation 0 there, as atan2(0, 0) makes the azimuth.
+    elevation_rad = np.arcsin(
+        np.divide(up_m, range_m, out=np.zeros_like(up_m), where=range_m != 0.0)
+    )
     return range_m, azimuth_rad, elevation_rad
 
 
