@@ -3,9 +3,8 @@
 To find an aircraft in a receiver's samples you need its echo's energy in one place, tagged with
 how far away the aircraft is and how fast that distance changes. This stage gathers each echo,
 spread thin over a burst's thousands of samples, into one bright cell of a **range-Doppler map**:
-echo strength against range and range rate. `radar_forge.dsp` holds the steps, and
-`pipeline.range_doppler_product` runs them on one burst's cube from
-[page 3](03-waveforms-and-signals.md); [page 5](05-detection.md) finds the bright cells.
+echo strength against range and range rate. `radar_forge.dsp` holds the steps, run on one burst's
+cube from [page 3](03-waveforms-and-signals.md); [page 5](05-detection.md) finds the bright cells.
 
 ## What this stage does
 
@@ -14,109 +13,74 @@ In S1, scenario 001's FMCW variant at 1 kHz PRF, the aircraft's echo is 2.07 dB 
 in each sample, so no sample on its own says where the aircraft is or how fast it moves.
 
 **The idea.** Along a row (fast time, the samples within one chirp) an FMCW target is a steady
-tone whose frequency grows with its range. Down a column (slow time, one sample per chirp) the
-same target's phase turns by the same step from chirp to chirp, a step its range rate sets. An
-FFT along each axis turns both into frequencies, so one target becomes one bright cell: its
-samples add in amplitude, while the noise adds only in power.
+tone whose frequency grows with its range; down a column (slow time, one sample per chirp) its
+phase turns one step per chirp, a step its range rate sets. An FFT along each axis turns both into
+frequencies: the target's samples add in amplitude into one bright cell, the noise only in power.
 
-**An example by hand**, S1 at scan 0, the first: the aircraft's route is 35 121.4 m long and
-grows at +56.16 m/s.
+**An example by hand**, S1 at scan 0: the **bistatic** route, transmitter to aircraft to receiver,
+$R_b = R_T + R_R$ = 35 121.4 m, grows at +56.16 m/s, its range rate (positive receding).
 
-- *Range.* The route makes a 234.3 kHz beat tone ([page 3](03-waveforms-and-signals.md)). The
-  range FFT's bins are $f_s / N_s$ = 1 kHz apart, so the tone lands 234.3 bins in: column 234,
-  counting from 0. Each column is $c/B$ = 149.9 m of route.
-- *Rate.* The Doppler shift is $-\dot R_b/\lambda$ = −56.16 / 0.03059 = −1835.9 Hz, negative
-  because the route grows. One sample a chirp cannot tell a phase step from the same step plus
-  a whole turn, so 1000 chirps a second tell apart only ±500 Hz: the FFT sees the shift two
-  PRFs higher, at +164.1 Hz, which reads as −5.02 m/s. The rate has **folded** by two **rate
-  periods** of $\lambda\,\mathrm{PRF}$ = 30.59 m/s. The 256 Doppler bins are 3.906 Hz apart
-  with zero in row 128, so the aircraft lands in row 128 + 164.1/3.906 = 170.0.
+- *Range.* The route makes a 234.3 kHz beat tone (page 3). The range bins are $f_s / N_s$ = 1 kHz
+  apart, so it lands 234.3 bins in: column 234, counting from 0, each $c/B$ = 149.9 m of route.
+- *Rate.* The Doppler shift is $-\dot R_b/\lambda$ = −56.16 / 0.03059 = −1835.9 Hz, negative as
+  the route grows. One sample a chirp cannot tell a phase step from the same step plus a whole
+  turn, so 1000 chirps a second tell apart only ±500 Hz: the FFT sees it two PRFs up, +164.1 Hz,
+  read as −5.02 m/s, **folded** by two **rate periods** of $\lambda\,\mathrm{PRF}$ = 30.59 m/s.
+  The 256 Doppler bins are 3.906 Hz apart with zero in row 128: row 128 + 164.1/3.906 = 170.0.
 - *Strength.* Summing 256 chirps of 1000 samples is a gain of 10 log10(256 000) = 54.08 dB:
   52.01 dB above the noise on a bin centre; this cell sits 0.3 of a column off, 1.9 dB less.
 
 ```text
-               column 0         column 234                    column 999
-               0 m of route     35 075.7 m                    149 746.3 m
-row 0    +15.30 m/s +--------------------------------------------------+
-                    |  receding side: rate > 0, Doppler < 0            |
-row 128    0 m/s    |- - - - - - - - - - - - - - - - - - - - - - - - - |
-row 170   -5.02 m/s |               * the aircraft                     |
-                    |  closing side: rate < 0, Doppler > 0             |
-row 255  -15.18 m/s +--------------------------------------------------+
+                    column 0: 0 m    column 234: 35 075.7 m          column 999: 149 746.3 m
+row 0    +15.30 m/s +----------------------------------------------------------------------+
+                    |  receding side: rate > 0, Doppler < 0                                |
+row 128    0 m/s    |- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - |
+row 170   -5.02 m/s |                * the aircraft                                        |
+                    |  closing side: rate < 0, Doppler > 0                                 |
+row 255  -15.18 m/s +----------------------------------------------------------------------+
 ```
 
-The aircraft recedes, yet it sits on the closing side: folding moved it two rate periods down.
-The higher the row index, the lower the rate, because the FFT's index rises with Doppler and
-Doppler is minus the rate over $\lambda$: an unfolded receding target sits at a row index below 128.
-The figures are drawn this way up. The range FFT is left as NumPy returns it, because a delay
-is never negative: the beats run from 0 up to $f_s$, and column 0 is zero range. A Doppler
-shift has a sign, so the Doppler FFT is shifted to put zero rate in the middle row.
+The row index rises with Doppler, so it falls with the rate: an unfolded receding target sits at a
+row index below 128, and the figures, like this drawing, put row 0 at the top. A delay is never
+negative, so the range FFT is left unshifted; a Doppler shift has a sign, so the Doppler FFT is
+shifted, zero rate mid-map. A monostatic radar's route is twice the slant range, so its figures and
+CSVs halve both axes, rate period too: S1's figure shows this cell at 17.54 km, −2.51 m/s.
 
-Both axes are **bistatic**: range is the route's length $R_b = R_T + R_R$, twice the slant range
-for a monostatic radar, and rate is its time derivative, positive receding. A figure or CSV of
-a monostatic radar halves both, to slant range and (on a figure) radial velocity: the
-aircraft's cell reads 17.54 km and −2.51 m/s on S1's figure. Nothing before the display
-halves them.
-
-**The whole method**, one burst at a time:
+**The whole method**, one burst at a time (the pipeline runs no window and no MTI):
 
 ```text
 cube (n_pulses, n_samples): a row per chirp, a column per sample
   |  FMCW:   window each row (optional), FFT each row
   |  pulsed: correlate each row with the chirp sent (the matched filter); no FFT
   |  noise:  correlate the stream with the code sent, batch by batch
-  v
 range profiles (n_pulses, n_range_bins), column 0 at zero delay
   |  MTI (optional): subtract each chirp from the next
   |  window each column (optional), FFT each column, zero rate moved to the middle
-  v
-map (n_doppler_bins, n_range_bins), each axis labelled in metres and m/s of route
+map (n_doppler_bins, n_range_bins), each axis labelled in metres and m/s
   |  after detection: unfold two bursts' readings into one rate
 ```
 
-What each optional step buys, and what it costs (the pipeline runs no window and no MTI):
+What each optional step buys, and what it costs:
 
-- **The matched filter (pulsed).** A pulsed receiver records the chirp itself, $T_c$ long, so
-  each echo smears over $c T_c$ of route at its per-sample SNR: the 10 µs pulse of S2, scenario
-  001's pulsed variant, covers 25 samples, 3.0 km of route. Correlating with the chirp sent
-  lines its frequencies up at one lag: the echo collapses to about $c/B$, 150 m, and its 25
-  samples add in amplitude, lifting the SNR by 13.98 dB. Each sample is then one range bin, so
-  a pulsed burst takes no range FFT.
-- **A window.** Unless a target sits on a bin centre, each FFT leaks it into its neighbours in
-  sinc-shaped sidelobes, 13.3, 17.8 and 20.8 dB down at 1.5, 2.5 and 3.5 bins, where a
-  weaker target can hide. A window tapers the burst's ends: Hann pushes the sidelobes down to
-  −31.5 dB, a 60 dB Taylor window to −60 dB. It costs SNR, 1.78 dB for Hann over 256 chirps,
-  and widens the peak's 3 dB width from 0.89 to 1.45 bins.
-- **Folding, and two PRFs.** The rate axis spans one rate period (S1: ±15.30 m/s). A faster
-  target lands a whole number of periods away and looks like any other target at the wrong
-  rate; when its true rate crosses a fold, its cell jumps to the map's other edge. A pulsed
-  radar's range folds the same way, every $c/\mathrm{PRF}$ of route (S2: 11.99 km). Two bursts
-  at different PRFs fold at different periods, so the true value is the one, within bounds you
-  set, that fits both readings. S3, the variant with two FMCW bursts at 5 and 6 kHz, folds
-  every 152.96 and 183.55 m/s; the two folds repeat together only every 917.73 m/s, so the pair
-  reaches ±458.87 m/s.
+- **The matched filter (pulsed).** A pulsed receiver records the chirp itself, $T_c$ long: an echo
+  smears over $c T_c$ of route at its per-sample SNR, for S2's 10 µs pulse (scenario 001's pulsed
+  variant) 25 samples, 3.0 km. Correlation with the chirp sent lines its frequencies up at one lag,
+  so the echo shrinks to about $c/B$, 150 m, and its 25 samples add in amplitude: +13.98 dB of SNR.
+- **A window.** A target off a bin centre leaks into sinc sidelobes, 13.3, 17.8 and 20.8 dB down
+  at 1.5, 2.5 and 3.5 bins, where a weaker target can hide. Tapering the burst's ends, Hann pushes
+  them to −31.5 dB, a 60 dB Taylor window to −60 dB. It costs SNR, 1.78 dB for Hann over 256
+  chirps, and widens the peak's 3 dB width from 0.89 to 1.45 bins.
+- **Folding, and two PRFs.** A folded target looks like any other at the wrong rate, and its cell
+  jumps to the map's other edge when its true rate crosses a fold. A pulsed radar's range folds
+  too, every $c/\mathrm{PRF}$ of route (S2: 11.99 km). Two bursts at different PRFs fold at
+  different periods; the true value is the one, within bounds you set, that fits both readings.
+  S3, the variant with FMCW bursts at 5 and 6 kHz, folds every 152.96 and 183.55 m/s, both
+  together only every 917.73 m/s, so the pair reaches ±458.87 m/s. Steps 6 and 7 settle the edges.
 - **MTI** (moving-target indicator). Echoes from buildings and ground sit at zero rate. The
-  two-pulse MTI subtracts each chirp from the next, which cancels every echo whose phase does
-  not turn between chirps. It cancels as well a target at a **blind rate**, any multiple of
-  $\lambda\,\mathrm{PRF}$, which folds to zero, and weakens one near it: over S1's 256 chirps, a
-  target one bin (0.12 m/s) from a blind rate loses 11.5 dB of SNR, four bins out 2.6 dB. The
-  burst also loses a chirp, two for the three-pulse MTI.
-
-**Edges**, and what the code does at each:
-
-- A rate exactly on the axis's edge, half a rate period up or down, reads as half a period up:
-  the axis is closed at the top, and for an even number of chirps that is row 0.
-- An odd number of chirps keeps zero rate in row `n // 2` and the period $\lambda\,\mathrm{PRF}$;
-  the rows run $\pm (N-1)/2$ steps, with no row on the edge.
-- Two readings that no value within the bounds fits, to the tolerance you pass, unfold to
-  `nan`, with the smallest miss; the pipeline marks the pair `unresolved_rate`.
-- A true rate beyond the bounds you pass comes back wrong and sure of itself: on S3 with
-  ±400 m/s, +600 m/s unfolds to −317.73 m/s, 917.73 m/s lower, where both folds repeat.
-- Bounds wider than the reach (S3: ±458.87 m/s), which the code does not refuse, let two
-  candidates fit, and the wrong one can win: with ±700 m/s, +300 m/s unfolds to −617.73 m/s.
-- A burst with fewer chirps than the MTI's taps raises `ValueError`.
-
-Next: [the quantities](#quantities-and-equations), [each step](#how-it-works-step-by-step), code.
+  two-pulse MTI subtracts each chirp from the next, cancelling every echo whose phase does not
+  turn between chirps, and a target at a **blind rate**, any multiple of $\lambda\,\mathrm{PRF}$,
+  which folds to zero. Over S1's 256 chirps a target one bin (0.12 m/s) from a blind rate loses
+  11.5 dB of SNR, four bins out 2.6 dB. The burst loses a chirp, two for the three-pulse MTI.
 
 ## Quantities and equations
 
@@ -147,6 +111,9 @@ on a monostatic figure. Chirps $T_{\mathrm{PRI}}$ apart make Doppler bins $1/(N 
 apart, and $\dot R_b = -\lambda f_d$ makes that $\Delta v$: more chirps shrink it, padding does not.
 
 ## How it works, step by step
+
+Each step names its function, in `dsp` unless it says otherwise: `migration` for the pulsed
+step's compression, `pipeline` for running a burst. [Try it](#try-it) runs them.
 
 1. **Choose a window (optional).** `dsp.window(name, n_samples, normalise=False,
    sidelobe_level_db=None)` returns `(n_samples,)` symmetric weights from SciPy, at most 1;
@@ -186,10 +153,14 @@ apart, and $\dot R_b = -\lambda f_d$ makes that $\Delta v$: more chirps shrink i
    `dsp.delay_bin_centres_m(n_bins, sample_rate_hz, range_gate_start_m=0.0)` gives a pulsed or
    noise map's, $c/f_s$ apart from the gate's first sample.
    `dsp.doppler_bin_centres_mps(n_bins, pulse_repetition_interval_s, wavelength_m)` gives the
-   rows' rates, `(n_doppler_bins,)`: row 0 is $+v_{\mathrm{period}}/2$ and each row is
-   $\Delta v$ lower. `pipeline.map_axes(radar, n_pulses)` picks the right ones for a burst.
-   None halves. `pipeline.range_doppler_product(cube, radar)` runs steps 2, 3, 5 and 6 on one
-   burst, as its waveform asks, with no window and no MTI. Called directly, it needs what
+   rows' rates, `(n_doppler_bins,)`, each $\Delta v$ lower than the last. For an even number of
+   chirps row 0 is $+v_{\mathrm{period}}/2$: the axis is closed at the top, so a rate exactly on
+   its edge, half a period up or down, reads as half a period up. An odd number keeps zero rate in
+   row `n // 2` and the period $\lambda\,\mathrm{PRF}$, its rows $\pm (N-1)/2$ steps out, none on
+   the edge. `pipeline.map_axes(radar, n_pulses)` picks the right axes for a burst. None halves:
+   only `figures.display_axes` does, for figures and CSVs.
+   `pipeline.range_doppler_product(cube, radar)` runs steps 2, 3, 5 and 6 on one burst, as its
+   waveform asks, with no window and no MTI. Called directly, it needs what
    `pipeline.scan_products` passes: for a gated pulsed burst `gate=` (else `ValueError`) and
    `migration=scenario.migration` (else no correction: scenario 004's peak 16.20 dB lower); for
    a noise burst `reference=` and `n_range_lags=`, which `map_axes` needs too, as it needs
@@ -207,16 +178,19 @@ apart, and $\dot R_b = -\lambda f_d$ makes that $\Delta v$: more chirps shrink i
    1. lists every candidate $a + k P_a$, $k$ a whole number, within ±`max_range_rate_mps`;
    2. folds each at $P_b$ and measures its miss from $b$ round the circle;
    3. keeps the nearest, and returns the pair `(rate, miss)`, the rate `nan` when the miss
-      passes `tolerance_mps`.
+      passes `tolerance_mps`; `pipeline.scan_plots` then marks the pair `unresolved_rate`.
 
    Set the bound to the fastest rate the scene can hold, inside the reach, and the tolerance to
-   a couple of bins: `pipeline.scan_plots` uses `[detection] max_bistatic_range_rate_mps` and
-   two of the coarser map's rate bins. The function refuses equal periods, and a bound no
-   larger than half the smaller period, where nothing folds. `unfold_range_dual_prf` follows
-   the same three steps for range, from 0 to `max_range_m`, without the small-bound refusal;
-   both call `unfold_dual_period`. The readings broadcast: a column of one burst's readings
-   against a row of the other's tries every pair, as `scan_plots` does
-   ([page 5](05-detection.md)).
+   a couple of bins: `scan_plots` uses `[detection] max_bistatic_range_rate_mps` and two of the
+   coarser map's rate bins. A true rate beyond the bound comes back wrong and sure of itself: on
+   S3 with ±400 m/s, +600 m/s unfolds to −317.73 m/s, 917.73 m/s lower, where both folds repeat.
+   The function refuses equal periods, and a bound no larger than half the smaller period, where
+   nothing folds; it does not refuse a bound wider than the reach (S3: ±458.87 m/s), where two
+   candidates fit and the wrong one can win: with ±700 m/s, +300 m/s unfolds to −617.73 m/s.
+   `unfold_range_dual_prf` follows the same three steps for range, from 0 to `max_range_m`,
+   without the small-bound refusal; both call `unfold_dual_period`. The readings broadcast: a
+   column of one burst's readings against a row of the other's tries every pair, as `scan_plots`
+   does ([page 5](05-detection.md)).
 
 ## Try it
 
