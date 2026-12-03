@@ -7,14 +7,22 @@ or the owner on another machine, picks up from here. It is deleted before the pa
 `main`; what it records moves to the pull request.
 
 **Who does what.** A lead plans, writes briefs and questions, and decides when a unit is done.
-Until 03:00 on 2026-12-04 the lead, the unit leads, checkers and judges were Claude Fable. The
-owner's present account has no Fable, so from then on every role but the cold reader is Claude
-Opus 5.5, and cold readers stay Claude Sonnet 5.5, each a fresh subagent. A checker is never
-the writer's agent and is never told the writer's reasoning.
+Until 03:00 on 2026-12-04 the pass ran on the owner's team-premium account, where the lead, the
+unit leads, checkers and judges were Claude Fable. From 03:00 it ran on a personal-pro account
+with no Fable, where every role but the cold reader is Claude Opus 5.5; cold readers stay Claude
+Sonnet 5.5, each a fresh subagent. A checker is never the writer's agent and is never told the
+writer's reasoning.
+
+**A check made by an Opus checker is checked again by Fable.** The owner's ruling: when Fable is
+available, a fresh Fable checker goes through each such check once more, against the code. Opus
+checks so far: none, since the personal-pro session of 2026-12-04 started no agent. A lead that
+runs an Opus checker adds its unit and report file to this paragraph.
 
 ## Where things stand
 
-Updated 2026-12-04, 03:20. The run goes on until 11:00 on 2026-12-04, when the owner reviews.
+Updated 2026-12-04, 03:50. The night's run ended at 06:00, when the owner reviews. On the
+personal-pro account it went no further than these notes (decisions, 12-04); a Fable lead takes
+over from the [resume prompt](#resume-prompt).
 
 | # | Unit | State | Branch |
 | :-- | :-- | :-- | :-- |
@@ -34,14 +42,16 @@ Updated 2026-12-04, 03:20. The run goes on until 11:00 on 2026-12-04, when the o
 code rounds of pages 1 to 4) and the agents they had started were cut off together. Their work
 is uncommitted in each worktree and their reports are in each unit's scratch folder. Those
 agents belonged to the old session and cannot be messaged; a fresh unit lead for each takes
-over from `git diff` and the newest reports. Found at 03:10:
+over from `git diff` and the newest reports. Checked on disk at 03:25. The hand-over summary
+said page 4's checker had finished; its two report files are stubs that check nothing, so
+page 4, like page 3, still needs its checker.
 
-| Unit | Uncommitted in its worktree | Last reports in `work/<unit>/` | Next step |
+| Unit | Uncommitted in its worktree | Done, reports in `work/<unit>/` | Next step |
 | :-- | :-- | :-- | :-- |
-| Page 1 | `radar.py`, `constants.py`, `units.py` | `writer-code1.md`, `trim-code1.md`, `checker-code1.md`, `code-read/`, `nothing-moved/` | rule on the checker's findings; cold read of both versions; the `refactor(radar)` commit; then bugs 1 and 2, each a `fix(radar)` commit |
-| Page 2 | `coordinates.py`, `propagation.py`, `_periodic.py` | `writer-code1.md`, `trim-code1.md`, `checker-code1.md` (complete; it rules on a latitude fix), `code-read/` | rule; cold read; the refactor commit; any fix the checker ruled |
-| Page 3 | `signal.py`, the page, `tests/test_signal.py`, `tests/test_conventions.py` | `writer-code-round1.md`, `trim-report.md`, `fixes/` (the three bug fixes under way), `code-read/`; no code checker report yet | the checker's code pass; the refactor commit; bugs 3, 4 and 9, each a `fix(signal)` commit |
-| Page 4 | `dsp.py`, the page | `writer-code.md`, `trim-code.md`, `checker-code.md`, `checker-code-pagediffs.md`, `code-read/` | rule; the refactor commit; bug 12 if worth it; the scenario 001 description as `docs(config)` |
+| Page 1 | `radar.py`, `constants.py`, `units.py` | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`, complete; bugs 1 and 2 confirmed), code reads of `radar.py` before and after and of `constants.py` and `units.py` before only (`code-read/`), `nothing-moved/` | rule on the checker's findings; the code reads still missing; the `refactor(radar)` commit; bugs 1 and 2, each a `fix(radar)` commit |
+| Page 2 | `coordinates.py`, `propagation.py`, `_periodic.py` | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`, complete: FALSE 1, LOST 2, RULE 3, TASTE 6; it rules on a latitude fix, and its §5 makes bug 6 a `fix(coordinates)` commit after the refactor; its §8 holds six proposals on the exemplar), `code-read/`, `nothing-moved/` | rule; the refactor commit; bug 6 as `fix(coordinates)` |
+| Page 3 | `signal.py`, the page, `tests/test_signal.py`, `tests/test_conventions.py` | writer (`writer-code-round1.md`), trim (`trim-report.md`), code reads of the original, refactored and trimmed module, `nothing-moved/`; each step saved apart in `fixes/0-refactor`, `1-delay`, `2-tab`, `3-jerk` | **a fresh code checker**, which also checks `last-round.diff` (the page's round 3 had none); the refactor commit; bugs 3, 4 and 9, each a `fix(signal)` commit |
+| Page 4 | `dsp.py`, one sentence of the page; the opening trim `895fac4` is committed on the unit branch | writer (`writer-code.md`), trim (`trim-code.md`), code reads before and after, `nothing-moved/` | **a fresh checker** of the code, `last-round.diff` and `trim.diff` (`checker-code.md` and `checker-code-pagediffs.md` are stubs); the refactor commit; bug 8 as `docs(config)`; bug 12 if the checker thinks it worth a commit. Its slow tests took 8 min 41 s |
 
 A unit's work sits uncommitted in its worktree (`../radar-forge-<unit>`) until it meets the stop
 rule; then its lead commits it, and the pass lead rebases, merges and pushes.
@@ -181,6 +191,9 @@ Each real one is fixed in its module's unit, as a docstring correction in the co
 | 12-03 | Renames (table below): three `Radar` properties and `report_probability` go ahead; "stage" is not renamed; "batch" keeps one meaning. | lead and a Fable judge, agreeing |
 | 12-03 | A Fable unit lead runs each unit from a standing prompt and hands back one page, so the pass lead's context lasts the night. | owner's suggestion |
 | 12-03 | Nothing waits for the owner: a new page, a public rename, a deletion, a rule edit and the PR go ahead once a second agent and the lead both judge it sound, and are logged here. | owner |
+| 12-04 | On the personal-pro account (no Fable; reading in a new lead used 15 of its 5-hour window) the night stopped at these notes: no agent, no code round, no PR. The four code rounds wait, uncommitted, for a Fable lead on the team-premium account. | owner |
+| 12-04 | A check made by an Opus checker is checked again by a fresh Fable checker when Fable is available ("Who does what"). | owner |
+| 12-04 | Proposal 8 settled. The owner: "preferred commit email is yuting@dxecleaner.org". It is the address in `~/.gitconfig` and on every commit of the pass, so nothing is re-authored and git config stays as it is. | owner |
 
 ## Proposals
 
@@ -233,10 +246,8 @@ Rule text is quoted word for word. None is applied yet.
    baseline (page 1; several are defined on their page and may need no row). `_fourier.py`
    is imported only by `migration.py` and `datachip.py`, so it joins pages 07 and 08, not
    page 4 (the lead agrees).
-8. **The commit email, for the owner.** Every commit of the pass is authored as the address in
-   `~/.gitconfig`, the same one `main`'s own commits carry. The owner's memory index says to
-   keep a different one. The lead changed no configuration; if the other address is wanted,
-   the branch can be re-authored before the pull request.
+8. **The commit email: settled** by the owner on 2026-12-04 (decisions, 12-04):
+   yuting@dxecleaner.org, the address every commit of the pass already carries.
 6. **Every module on a page or on a named exception list.** The judge would extend proposal 2's
    check that far, so a new module cannot arrive with no page and no decision.
 
@@ -365,6 +376,10 @@ None yet. A ruling that outlives the pass moves to check.md's "Rulings from code
 - **A background push reported through a pipe hid its failure.** Read the push's own output.
 - **Asking readers for a short hand-back and a full answers file** keeps the lead's reading
   small. The answers files sit outside the repo; the counts are in the table above.
+- **A Pro account carries the notes, not a unit.** Reading in a new lead (CLAUDE.md, these notes,
+  the rule files, the prompts and the four units' reports) used 15 of a personal-pro 5-hour
+  window. Four Opus unit leads with their own agents would have spent the rest before the
+  owner's review, and a second cut-off in the middle of commits costs more than waiting.
 
 ## Usage
 
@@ -373,7 +388,8 @@ at the start; 33, 47, 49 after triage and round 1's launch; 75, 54, 61, then 87,
 12-03; the 5-hour window ran out before its 01:50 reset and the work restarted at 01:54. It ran out
 again at about 02:30, with four Fable unit leads and their agents at work. At 03:00 the owner
 moved to another account: Opus 5.5 at extra-high effort, no Fable, figures 0 and 0 (5-hour
-window, weekly). From there the figures are posted in that order, with no Fable column.
+window, weekly). From there the figures are posted in that order, with no Fable column. On that account,
+personal-pro, the new lead's read-in used 15 and 2 by 03:32; it started no agent.
 
 | Step | Sonnet | Opus | Fable |
 | :-- | --: | --: | --: |
@@ -386,18 +402,136 @@ window, weekly). From there the figures are posted in that order, with no Fable 
 | The rename commit | | 1 | |
 | Code rounds started (pages 1 to 4), stopped at the limit | about 8 | about 8 | 4 leads, 2 checkers |
 
-## Next
+## Resume prompt
 
-The owner starts a new lead (Opus 5.5) with a prompt of their own; these notes are its state.
+For the owner's team-premium account, where Fable is available. Start the lead from the pass
+worktree with the sibling folders added, so it reaches the unit worktrees and the scratch
+folder: `cd /Users/yuting/repos/radar-forge-readability-pass && claude --model fable --add-dir
+/Users/yuting/repos`. Then paste the block below, with the review time filled in.
 
-1. A fresh unit lead for each stopped code round (pages 1 to 4), carrying on from the table in
-   "Where things stand". As each hands back its commits: rebase on the pass branch, fast-forward,
-   run the gates, push. Page 4's opening trim (`895fac4`) rides in with its unit.
-2. When page 3's pair is in, proposal 1 (check.md's sentences about that pair) is settled from
-   the lead's list of what is now true.
-3. A draft pull request into `main` once the first code round is merged.
-4. Then, as usage allows: page 5 with `detection.py` and `pipeline.py`; page 6 with
-   `tracking/` and `scan_tracker.py`; the new pages 07 to 13; the modules that follow from
-   their names; the six specs; the intern tasks, `docs/README.md` and the top `README.md` last.
-5. At 11:00, the closing report: 40 lines at most, in the order of CLAUDE.md's "Presenting your
-   plan", written into these notes and pushed.
+```text
+You lead the rest of a readability pass over radar-forge, taking over from a lead whose
+session stopped. Work from /Users/yuting/repos/radar-forge-readability-pass, branch
+refactor/readability-pass. Run until <time> on <date>, when the owner reviews, then give
+the closing report. Pace yourself to end by then: start no job you cannot finish.
+
+Read first, in order: CLAUDE.md; CLAUDE-readability.md, all of it (state, decisions,
+proposals, bugs, renames, learnings); readability/README.md, check.md, write.md, code.md
+"Reading the code", review.md; then CLAUDE-readability-prompts/unit-lead.md,
+writer-common.md, checker-common.md, reader-instructions.md. The scratch folder is
+/Users/yuting/repos/radar-forge-readability-scratch (work/<unit>/ holds each unit's
+briefs, scripts and reports); keep using it.
+
+Standing rulings from the owner:
+- You plan, brief, rule between writer and checker, decide when a unit is done, and
+  rebase, merge and push. You write no page and no code yourself.
+- Models: you, unit leads, writers, trims and checkers are Fable (model: fable).
+  unit-lead.md says opus, from the night Fable was out: tell each unit lead to use fable.
+  Cold readers are Sonnet (model: sonnet). A checker is always a fresh agent that has not
+  seen the writer's reasoning, and checks against the code.
+- Nothing waits for the owner: a new page, a public rename, a deletion, a rule edit, a
+  push and the pull request go ahead once a second agent and you both judge it sound.
+  Log each in the notes, quoting any rule text word for word. If you disagree, it stays
+  a proposal.
+- Never run the whole test suite (make test, make check, a bare uv run pytest, a CI
+  dispatch). Run make test-fast plus uv run pytest -m slow <file> for the files the
+  checker names.
+- Commits: Conventional Commits. The page first, then the code (refactor), then each bug
+  in its own fix(...) commit with a test that fails first. End each with
+  Co-Authored-By: <the model that writes it> <noreply@anthropic.com>. Push the pass
+  branch after every pair, and read the push's own output. Leave git config alone: the
+  commit email, yuting@dxecleaner.org, is settled and already set.
+- Usage: the owner posts figures as "5hr, weekly". Never resume a large idle agent for a
+  small job; start a fresh one with a short brief. Batch your own work into few turns.
+  Write the notes before a limit can stop you.
+
+First: a fresh Fable checker goes over each check listed in the notes' paragraph "A check
+made by an Opus checker is checked again by Fable" (none so far).
+
+Then the four code rounds (pages 1 to 4), stopped mid-way. Each worktree
+/Users/yuting/repos/radar-forge-page-0N holds uncommitted code, and each scratch folder
+work/page-0N holds the reports. "Where things stand" in the notes says how far each got;
+pages 3 and 4 have no code checker yet. For each unit, start one fresh Fable unit lead,
+all four in a single message, giving it:
+- unit-lead.md;
+- its worktree and scratch folder;
+- the unit's facts from the notes: its row of "Where things stand", its rows of "Bugs
+  found", the page's path in each module docstring (proposal 2), and "batch" in prose only
+  for a block of samples processed as one. Page 3 also renames the private _check_dwell
+  to _check_burst, and its hand-back lists what is now true of page 3 and signal.py, for
+  proposal 1;
+- "The previous lead stopped mid code round. Read git diff and the newest files in your
+  scratch folder (writer-code*, trim-code*, checker-code*, code-read/, nothing-moved/)
+  and carry on from the last finished step. Keep the uncommitted work unless a checker
+  shows it wrong; discard nothing you have not read.";
+- its hand-back goes to lead-handback-code.md, since lead-handback.md holds the page
+  round's.
+Each stops after its commits. You then rebase it onto the pass branch, fast-forward, run
+check_text.py, check_code.py, make test-fast and the slow tests its checker names, push,
+and update the notes. Page 4's opening trim (895fac4) rides in with its unit. When the
+code round is merged, open one draft pull request from refactor/readability-pass into
+main; its description comes from the notes and ends with the attribution line. CI runs
+its whole suite on the pull request by itself; dispatch nothing. Then settle proposal 1
+from page 3's list.
+
+Then, in order, as usage allows:
+1. page 5 (05-detection.md, then detection.py and pipeline.py); bug 5 and the
+   gated_range_period_m rename proposal are its;
+2. page 6 (06-tracking.md, then tracking/ and scan_tracker.py as four code sub-units,
+   with the private alias Batch; it hands its many-target sections to new page 13);
+3. the new pages 07 to 13 (proposal 4's table);
+4. the modules that follow from their names (trim and code cold read only);
+5. the six specs in spec/ (each gets a "Read this first" opening, a rewrite, then a
+   cycle);
+6. the intern tasks, docs/README.md and the top README.md, last.
+Bugs 7, 10 and 11 and the open _SYMMETRY_TOLERANCE comment go with the unit that owns
+their module ("Bugs found" and the triage of the modules with no page).
+
+At the review time, or if done earlier: the closing report, 40 lines at most, in the
+order of CLAUDE.md's "Presenting your plan": what is finished, what is in flight, the
+decisions taken, the open proposals, each gate run with its result, and what was not run.
+Write it into the notes and push.
+```
+
+## Closing report, 2026-12-04
+
+Written at 03:55 by the personal-pro lead (Claude Opus 5.5), for the owner's 06:00 review.
+
+**What changed, and why.** Only these notes. At 03:00 the pass moved to a personal-pro account
+with no Fable, and reading in used 15 of its 5-hour window, so the owner ruled notes only. The
+notes now hold the stopped code rounds as the disk shows them, the rule that Fable re-checks any
+Opus check, and a resume prompt for a Fable lead. Review [`CLAUDE-readability.md`](CLAUDE-readability.md):
+"Where things stand" and the [resume prompt](#resume-prompt).
+
+**For the owner.** Start the resume prompt on the team-premium account. I recommend its first
+window runs only the four code rounds, since they are closest to done.
+
+**Finished** on `refactor/readability-pass`: the glossary (`c445c3e`); pages 1 to 4, each with a
+new opening (`16051ec`, `0449c1b`, `fe8a3ac`, `f84abe3`); the renames (`6444e2a`); the branch's
+base, the vivid-voice rules (`e1d8164`) and the root-MUSIC fix (`210cbf8`).
+
+**In flight**, uncommitted in each unit's worktree:
+
+- Page 1: checker done; the rulings, the refactor commit, bugs 1 and 2.
+- Page 2: checker done; the rulings, the refactor commit, bug 6.
+- Page 3: no code checker yet; then the refactor commit, bugs 3, 4 and 9.
+- Page 4: no checker yet, though the hand-over said done (its two reports are stubs); then the
+  refactor commit, bug 8, perhaps bug 12. Its opening trim `895fac4` is on its branch only.
+- Not started: pages 5 and 6, new pages 07 to 13, the modules with no page, the six specs, the
+  intern tasks and the READMEs. No draft pull request: it waits for the code round.
+
+**Decisions taken** tonight, all the owner's: notes only on personal-pro; a check made by Opus
+is checked again by Fable; proposal 8 settled, the commit email stays yuting@dxecleaner.org.
+
+**Open proposals**: 1, check.md's "finished pair" sentence about page 3; 2, each module's
+docstring names its page, with a check in `check_code.py`; 3, commit.md's integration branches
+fast-forward steps that must keep separate commits; 5, rename `clutter.py` to `cancellation.py`
+(the lead disagrees; it waits for the owner); 6, every module on a page or an exception list;
+7, move `pulse_compress` to `dsp`, and glossary rows asked for by pages 1 and 4. The heading
+"What this stage does" is open for the owner.
+
+**Gates** on this commit, in the pass worktree: `check_text.py` passed; `check_code.py`
+passed; `make test-fast` passed (1420 passed, 1 skipped, 104 deselected in 30.86s); the pre-push hook on the push.
+
+**Not run**: any agent, unit step, cold read or checker; the slow tests; the whole suite; CI
+(nothing dispatched, no pull request); any Fable re-check (none is owed yet).
