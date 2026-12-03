@@ -1,56 +1,92 @@
 # 2. Geometry and propagation
 
-This stage turns *where things are* into *what the receiver hears*. It takes a target's latitude,
-longitude and altitude, works out its route from the transmitter to the receiver and how fast
-that route grows, and turns those into a delay, a Doppler shift and an amplitude for each echo.
-It is the *Where things are* and *How energy travels* boxes of
-[the chain](README.md#the-chain). It covers the geodesy in `radar_forge.coordinates`,
-`Radar.geometry` and `TargetGeometry` in `radar_forge.radar`, and `radar_forge.propagation`.
+To simulate an echo you need three numbers no scenario gives you: when it arrives, how far its
+frequency has shifted, and how strong it is. This stage works them out from where the sites and
+the target stand on the Earth and how the target moves. It is the *Where things are* and *How
+energy travels* boxes of [the chain](README.md#the-chain): the geodesy in
+`radar_forge.coordinates`, `Radar.geometry` and `TargetGeometry` in `radar_forge.radar`, and
+`radar_forge.propagation`.
 
 ## What this stage does
 
-A scenario says where the sites and the target are in the coordinates the world uses: WGS-84
-latitude, longitude and height above the ellipsoid (the **geodetic** frame). Radar geometry
-wants a flat Cartesian frame with a site at the origin. The functions in `coordinates` are the
-bridge.
-They go through Earth-centred, Earth-fixed (**ECEF**) metres to a local **east-north-up (ENU)**
-frame on the tangent plane at the site. They are the only code in the library that knows the
-Earth is round.
+A scenario gives each position in **geodetic** coordinates: latitude, longitude and height above
+the WGS-84 ellipsoid, angles over a curved Earth rather than metres. Read as a flat map they go
+wrong with distance: scenario 001's target, 17.6 km away, comes out 24 m too high (4.7° of
+elevation, not 4.625°), and 100 km out the ground lies about 785 m below the flat map.
 
-From ENU it is a short step to range, azimuth and elevation. Azimuth is a compass bearing: zero
-at true north, increasing clockwise towards east. `Radar.geometry` then measures the target's
-**route**: $R_T$ from the transmitter, $R_R$ to the receiver, the **bistatic range**
-$R_b = R_T + R_R$, its rate $\dot R_b$, positive receding, and the bistatic angle $\beta$. It
-returns them as a `TargetGeometry`. A monostatic radar is the case where the two sites coincide:
-$R_T = R_R = R$, so $R_b = 2R$, $\dot R_b$ is twice the radial velocity, and $\beta = 0$.
+So the stage first puts every position in metres in one frame fixed to the Earth's centre
+(**ECEF**, Earth-centred, Earth-fixed), where a straight line is a straight line, then turns it
+into the receiver's own **east, north and up (ENU)**. ECEF's axes point at the North Pole and the
+equator, not along the ground at the site; ENU's do, so there azimuth is a compass bearing (0° at
+north, 90° due east, 180° due south) and elevation is up from the horizon. There it measures each
+target's **route**, transmitter to target to receiver. The route's length, the **bistatic range**
+$R_b = R_T + R_R$, sets the echo's delay, $\tau = R_b / c$; how fast that length grows, the
+**range rate** $\dot R_b$, positive receding, sets its Doppler shift.
 
-`propagation` then turns that geometry into **paths**. A path is one way energy gets from the
-transmitter to the receiver, described by four things: a delay, a Doppler shift, a complex
-amplitude and a pair of angles. Today there is one path per target, the direct line of sight in
-free space. The next module, `signal` (page 3), turns paths into samples.
+A receding target lengthens its route, so each echo comes back a little later than the last and
+its frequency shifts down. A positive rate therefore gives a negative Doppler shift, written once,
+in `propagation.doppler_shift_hz`:
 
+$$f_d = -\frac{\dot R_b}{\lambda}$$
+
+**One site.** Scenario 001's S1 radar is monostatic: one site is both ends of the route, so
+$R_T = R_R = R$ and the bistatic angle is 0. At its first scan (one revisit of the scene, once a
+second for S1) the target is at slant range $R$ = 17560.7 m, azimuth 232.36° (south-west),
+receding at 28.0815 m/s. Then:
+
+- $R_b = 2R$ = 35121.4 m, and the echo arrives after 117.15 µs;
+- the route grows twice as fast as the range, $\dot R_b$ = +56.163 m/s, so at a wavelength of
+  30.591 mm, $f_d$ = −56.163 / 0.030591 = −1835.9 Hz: negative, because the target recedes.
+
+**Two sites.** Scenario 002's B1 keeps the receiver at Duke and moves the transmitter to
+Raleigh-Durham Airport (RDU), 19601.4 m south-east. The two legs now differ; the angle between
+them at the target is the **bistatic angle** $\beta$. B1's first scan, from above, near to scale:
+
+```text
+  north
+    ^   rx: receiver (Duke) o
+    |                       | \
+    |       R_R = 7523.6 m  |   \   baseline L_b = 19601.4 m
+    |                       |     \
+    |                target *  beta \
+    |                          ' .    \
+    |                               ' . \
+    |                    R_T = 14800.6 m  o tx: transmitter (RDU)
+    +--------------------------------------------> east
 ```
- latitude, longitude, height      geodetic_to_ecef_m      ecef_to_enu_m
- (WGS-84, per site and target) ------------------> ECEF ----------------> ENU position, velocity
-                                                                            |
-                                                             Radar.geometry |
-                                                                            v
- PropagationPaths <------ line_of_sight_paths ------ TargetGeometry (R_T, R_R, R_b, dR_b/dt, beta)
- (delay, Doppler, amplitude, angles)  ---> signal (page 3)
-```
 
-That split between paths and samples is deliberate
-([`spec/data-001-formats.md` §8](../../spec/data-001-formats.md#8-decisions)): a propagation model
-(this module now, a ray tracer later) computes paths, and only `signal` computes samples. A new
-propagation model therefore needs no new signal code. Scenario 002 puts this to the test by
-moving the transmitter 19.6 km away from the receiver. The same
-`TargetGeometry`, the same `line_of_sight_paths` and the same signal code serve it unchanged.
+The target is 7.4 km almost due south of the receiver and 1.4 km up; in three dimensions $\beta$
+is 119.17°. The library only reports $\beta$ so far: a scenario run prints its smallest and
+largest value and writes it to `truth.csv`, but nothing computes with it, as the RCS is one
+number at every $\beta$ ([Limits](#limits)). The route is 22324.1 m long, and the echo arrives
+after 74.4653 µs. The target heads 102° (east, a little south) at 28.3 m/s: it closes on the
+transmitter at 27.2 m/s and recedes from the receiver at 8.0 m/s, so the rate is −19.228 m/s and
+$f_d$ = +628.6 Hz. A monostatic radar is the case $L_b = 0$, so both radars run through the same
+functions.
+
+Every scan, the stage runs in this order:
+
+1. Put each site, and each target's position at the scan time, in ECEF metres, then in the
+   receiver's ENU frame.
+2. Give each target a velocity: the change in its ENU position from scan to scan.
+3. Measure each route: $R_T$, $R_R$, $\beta$, each site's azimuth and elevation of the target,
+   and the rate. A target exactly on a site has no direction from it: that raises `ValueError`.
+4. Turn each route into a **path**, one way energy gets from the transmitter to the receiver: a
+   delay, a Doppler shift, a complex amplitude whose power is the radar equation's
+   ([page 1](01-radar-and-link-budget.md)), and the two sites' angles. Today a target has one
+   path, the direct line of sight, whether one site or two.
+5. Hand the paths to `signal` ([page 3](03-waveforms-and-signals.md)), to become samples.
+
+Paths and samples are split on purpose
+([data-001's decisions](../../spec/data-001-formats.md#8-decisions)): a propagation model, free
+space now and a ray tracer later, computes paths, and only `signal` computes samples, so a new
+model needs no new signal code. Next: each quantity with its function, then each step.
 
 ## Quantities and equations
 
 The monostatic rows are for scenario 001 S1 at scan 0 (t = 0 s, the target's first fix). The
-bistatic rows, marked B1, are for scenario 002 B1 at its scan 0 (t = 13329 s). Every value comes
-from the two examples under [Try it](#try-it).
+bistatic rows, marked B1, are for scenario 002 B1 at its scan 0 (t = 13329 s). Every value but
+the Doppler rate comes from the two examples under [Try it](#try-it).
 
 | Quantity | Symbol | Equation | In the code | Scenario 001 S1, scan 0 |
 | :-- | :-- | :-- | :-- | :-- |
@@ -66,107 +102,90 @@ from the two examples under [Try it](#try-it).
 | Wavelength | $\lambda$ | $\lambda = c / f_c$ | `Radar.wavelength_m` | 30.591 mm |
 | Delay | $\tau$ | $\tau = R_b / c$ | `propagation_delay_s` | 117.1523 µs |
 | Doppler shift | $f_d$ | $f_d = -\dot R_b / \lambda$ | `doppler_shift_hz` | −1835.9 Hz |
-| Received power | $P_r$ | $P_r = \lvert a \rvert^2 = P_t G_t G_r \lambda^2 \sigma / ((4\pi)^3 R_T^2 R_R^2)$ | `abs(PropagationPaths.amplitude_linear) ** 2` | 4.959 × 10⁻¹⁵ W |
-| Carrier phase | $\arg a$ | $-2\pi R_b / \lambda$ | `propagation_phase_rad` | — |
+| Route acceleration, Doppler rate | $\ddot R_b$, $\dot f_d$ | $\dot f_d = -\ddot R_b / \lambda$; $\ddot R_b$ sums $\hat u \cdot \vec a + (\lvert\vec v\rvert^2 - \dot R^2)/R$ over both legs, each with its own $\hat u$, $R$, $\dot R$ | `doppler_rate_hzps`, `TargetGeometry.bistatic_range_acceleration_mps2` | 0, by choice ([the route](#how-it-works-step-by-step)) |
+| Received power | $P_r$ | $P_r = \lvert A \rvert^2 = P_t G_t G_r \lambda^2 \sigma / ((4\pi)^3 R_T^2 R_R^2)$ | `abs(PropagationPaths.amplitude_linear) ** 2` | 4.959 × 10⁻¹⁵ W |
+| Carrier phase | $\arg A$ | $-2\pi R_b / \lambda$ | `propagation_phase_rad` | — |
 | Transmit and receive range (B1) | $R_T$, $R_R$ | ENU distance from each site | `TargetGeometry.range_tx_m`, `.range_rx_m` | 14800.6 m, 7523.6 m |
 | Baseline (B1) | $L_b$ | distance between the two sites | `Radar.baseline_m` | 19601.4 m |
 | Bistatic angle (B1) | $\beta$ | $\cos\beta = (R_T^2 + R_R^2 - L_b^2) / (2 R_T R_R)$ | `TargetGeometry.bistatic_angle_rad` | 119.17° |
-| Delay (B1) | $\tau$ | $\tau = (R_T + R_R) / c$ | `propagation_delay_s` | 74.4653 µs |
-| Bistatic range (B1) | $R_b$ | $R_b = R_T + R_R = c\tau$ | `PropagationPaths.bistatic_range_m` | 22324.1 m |
+| Bistatic range and delay (B1) | $R_b$, $\tau$ | $R_b = R_T + R_R = c\tau$ | `PropagationPaths.bistatic_range_m`, `propagation_delay_s` | 22324.1 m, 74.4653 µs |
 | Bistatic range rate (B1) | $\dot R_b$ | as above | `TargetGeometry.bistatic_range_rate_mps` | −19.228 m/s (closing) |
-| Doppler shift (B1) | $f_d$ | $f_d = -\dot R_b / \lambda$ | `doppler_shift_hz` | +628.6 Hz |
+| Doppler shift (B1) | $f_d$ | as above | `doppler_shift_hz` | +628.6 Hz |
 
-`propagation_delay_s` and `doppler_shift_hz` are the formulas. `line_of_sight_paths` calls each
-once, for all targets together, and stores the results in a `PropagationPaths`, as its fields
-`delay_s` and `doppler_hz`: the fields are those functions' outputs, not a second calculation.
-The same two functions serve the monostatic and the bistatic rows, because both are written in
-$R_b$.
+The guide's [notation](README.md#notation) defines $R_T$, $R_R$, $R_b$, $\dot R_b$, $\beta$,
+$\lambda$, $\tau$ and $f_d$. Symbols used only on this page:
 
-Symbols used only on this page:
-
-- $\varphi$, $\ell$, $h$: geodetic latitude, longitude and height above the WGS-84 ellipsoid (the
-  geodesy docstrings write longitude as $\lambda$; here $\lambda$ is kept for the wavelength).
-  $\varphi_0$, $\ell_0$ are the site's own.
+- $\varphi$, $\ell$, $h$: geodetic latitude, longitude and height above the WGS-84 ellipsoid
+  ($\ell$, because $\lambda$ is the wavelength). $\varphi_0$, $\ell_0$ are the site's own.
 - $a$, $e^2$: the ellipsoid's semi-major axis (6378137 m) and first eccentricity squared,
   $e^2 = f(2 - f)$ from the flattening $f$ (`WGS84_SEMI_MAJOR_AXIS_M`, `WGS84_FLATTENING`).
-- $N$: radius of curvature in the prime vertical, m.
-- $(x, y, z)$: ECEF coordinates, m. $(e, n, u)$: east, north, up, m.
-- $\mathrm{az}$, $\mathrm{el}$: azimuth and elevation, rad (`aoa_rad` and `aod_rad` hold them
-  as pairs).
-- $a$ (in $\lvert a \rvert$, $\arg a$): a path's complex amplitude (`amplitude_linear`).
-- $R_T$, $R_R$: transmitter-to-target and target-to-receiver range, m (`range_tx_m`,
-  `range_rx_m`).
-- $R_b$, $\dot R_b$: bistatic range $R_T + R_R$, m (`bistatic_range_m`), and its time
-  derivative, m/s, positive receding (`bistatic_range_rate_mps`).
-- $f_d$: Doppler shift, Hz, positive closing (`doppler_hz`).
-- $L_b$: baseline between transmitter and receiver, m (`baseline_m`).
-- $\vec{v}$: target velocity in ENU; $\hat{u}_T$, $\hat{u}_R$: unit vectors from the transmitter
-  and from the receiver towards the target.
+- $N$: radius of curvature in the prime vertical, m. $(x, y, z)$: ECEF coordinates, m.
+  $(e, n, u)$: east, north, up, m.
+- $\mathrm{az}$, $\mathrm{el}$: azimuth and elevation, rad (pairs in `aoa_rad`, `aod_rad`).
+- $A$: a path's complex amplitude, √W (`amplitude_linear`), as on page 3. $L_b$: baseline
+  between transmitter and receiver, m (`baseline_m`).
+- $\vec{v}$, $\vec a$: target velocity and acceleration in ENU; $\hat{u}_T$, $\hat{u}_R$: unit
+  vectors from the transmitter and from the receiver towards the target.
 
-The equations that matter most:
-
-$$\mathrm{az} = \mathrm{atan2}(e, n), \qquad \mathrm{el} = \arcsin(u / R)$$
-
-The arguments are (east, north), not the usual (y, x). That swap is what puts zero at north and
-makes azimuth grow clockwise.
-
-$$R_b = R_T + R_R, \qquad \tau = \frac{R_b}{c}, \qquad \dot R_b = \vec{v}\cdot\hat{u}_T + \vec{v}\cdot\hat{u}_R, \qquad f_d = -\frac{\dot R_b}{\lambda}$$
-
-The delay is the whole route over $c$, and the Doppler shift is the rate the route grows, in
-wavelengths, with its sign flipped: a receding target lengthens its route and shifts the echo
-down. `doppler_shift_hz` is the one place that minus sign is written, and everything else calls
-it. A monostatic radar has $R_T = R_R = R$, so $R_b = 2R$ and the familiar pair follows:
-
-$$\tau = \frac{2R}{c}, \qquad f_d = -\frac{2\dot R}{\lambda}$$
-
-`propagation` writes each relation once, as a function of $R_b$ (`propagation_delay_s`,
-`propagation_phase_rad`, `doppler_shift_hz`), and a monostatic and a bistatic radar call the
-same functions. The range-Doppler map keeps $R_b$ and $\dot R_b$ on its axes too. Only a display
-halves them:
-`figures.display_axes(radar)` gives a monostatic radar a scale of 0.5 and the names `range_m` and
-`range_rate_mps`, which the figures and the stepper's CSVs use. A bistatic display keeps $R_b$.
+Each leg of the route grows at the target's velocity along it, and the rate row sums the two
+legs. With one site, $\hat u_T = \hat u_R$ and $R_b = 2R$, so the delay and Doppler rows become
+the textbook $\tau = 2R/c$ and $f_d = -2\dot R/\lambda$. The **range-Doppler map**, the picture of
+echo strength against $R_b$ and $\dot R_b$ that [page 4](04-range-doppler-processing.md) builds,
+keeps both unhalved; only `figures.display_axes` halves them, for a monostatic radar's figures
+(the PNGs a run draws) and CSVs.
 
 ## How it works, step by step
 
 1. **Geodetic to ECEF.** `geodetic_to_ecef_m(latitude_deg, longitude_deg, altitude_m)` returns
-   shape `(..., 3)`: one `(x, y, z)` per input, in a closed form with no iteration. Altitude is
-   height above the ellipsoid, not above sea level; over North Carolina the two differ by about
-   33 m.
-2. **ECEF to ENU.** `ecef_to_enu_m(ecef_m, reference_latitude_deg, …)` subtracts the site's ECEF
-   position and rotates the offset into the site's east, north and up. It is a pure rotation, so
-   the length of the ENU vector is the straight-line distance. `geodetic_to_enu_m` does steps 1
-   and 2 in one call; `Site.enu_m(origin)` places one site in another's frame.
-3. **ENU to range and angles.** `enu_to_range_azimuth_elevation_rad(enu_m)` returns three arrays
-   of shape `(...,)`: range in metres, and azimuth and elevation in radians.
-   `range_azimuth_elevation_to_enu_m` goes back the other way.
-4. **Motion.** `truth_geometry(scenario)` interpolates each target's trajectory onto the scan
-   times, converts it to ENU about the receiving site, and takes its velocity with
-   `numpy.gradient`. A
-   `[[target]]` given `position_enu_m` and `velocity_enu_mps` instead moves at constant velocity.
-   The geodesy functions themselves have no notion of time.
-5. **The route.** `Radar.geometry(position_enu_m, velocity_enu_mps)` takes `(n_targets, 3)`
-   positions and velocities and returns a `TargetGeometry` of `(n_targets,)` arrays:
-   `range_tx_m`, `range_rx_m`, `bistatic_range_m`, `bistatic_range_rate_mps` and
-   `bistatic_angle_rad`, plus `aod_rad` and `aoa_rad` of shape `(n_targets, 2)`, each in its own
-   site's frame. It raises `ValueError` for a target exactly on a site.
-   `TargetGeometry.monostatic(range_m, radial_velocity_mps)` builds one by hand from a slant range
-   and the one-way range rate, positive receding, and doubles both; the one-way rate of a single
-   site is the radial velocity, the one place outside a display where that name appears.
-6. **Paths.** `line_of_sight_paths(radar, geometry, rcs_m2)` returns a `PropagationPaths` with
-   one path per target, monostatic or bistatic. Its fields are `delay_s`, `doppler_hz` and
-   `amplitude_linear`, each of shape `(n_paths,)`; `aoa_rad` and `aod_rad` of shape
-   `(n_paths, 2)` as (azimuth, elevation); `n_bounces`, which is 1 for a direct return; and
-   `doppler_rate_hzps`, `doppler_jerk_hzps2` and `scattering_phase_rad`, zero here.
-   `bistatic_range_m` is `delay_s` times $c$. The amplitude's magnitude comes from
-   `received_power_w` (page 1), and a negative `rcs_m2` raises `ValueError`.
-7. **Hand-off.** `signal.fmcw_deramp_baseband(paths, radar, n_pulses, rng=rng)` or
-   `signal.pulsed_baseband` turns the paths into a cube of shape `(n_pulses, n_samples_per_pri)`.
-   They use only `abs(amplitude_linear)` and rebuild the phase from `bistatic_range_at_m`, so
-   that the phase moves with the delay from chirp to chirp, and add `scattering_phase_rad`.
+   shape `(..., 3)`: one `(x, y, z)` per input, in a closed form with no iteration. `coordinates`
+   is the only module that knows the Earth is round.
+2. **ECEF to ENU.** `ecef_to_enu_m(ecef_m, reference_latitude_deg, reference_longitude_deg,
+   reference_altitude_m)` subtracts the site's ECEF position and rotates the offset into the
+   site's east, north and up. It is a pure rotation, so the length of the ENU vector is the
+   straight-line distance. `geodetic_to_enu_m` does steps 1 and 2 in one call, the point's three
+   geodetic values then the site's; `Site.enu_m(origin)` places one site in another's frame.
+3. **Motion.** The geodesy functions have no notion of time. `truth_geometry(scenario)`
+   interpolates each target's trajectory linearly in latitude and longitude onto the scan times,
+   converts it to ENU about the receiving site (steps 1 and 2), and takes its velocity with
+   `numpy.gradient`. A `[[target]]` given `position_enu_m` and `velocity_enu_mps` instead moves
+   at constant velocity, or at constant acceleration with `acceleration_enu_mps2`.
+4. **The route.** `Radar.geometry(position_enu_m, velocity_enu_mps)` takes `(n_targets, 3)`
+   positions and velocities in the receiver's ENU frame and returns a `TargetGeometry` of
+   `(n_targets,)` arrays: `range_tx_m`, `range_rx_m`, `bistatic_range_m`,
+   `bistatic_range_rate_mps` (each leg's unit vector dotted with the velocity, summed) and
+   `bistatic_angle_rad`, from the law of cosines on $R_T$, $R_R$ and $L_b$, the distance between
+   the two sites' ENU positions (`Radar.sites_enu_m`), as in
+   [the quantities table](#quantities-and-equations)'s bistatic-angle row. `aod_rad` and
+   `aoa_rad`, shape `(n_targets, 2)`, each in its own site's frame, come from
+   `enu_to_range_azimuth_elevation_rad` (range first, then azimuth and elevation, rad;
+   `range_azimuth_elevation_to_enu_m` goes back).
+   Given `acceleration_enu_mps2`, as in scenario 004's K2, it fills $\ddot R_b$ with both terms of
+   the table's row. Without it, $\ddot R_b$ is zero, with the turning term
+   $(\lvert\vec v\rvert^2 - \dot R^2)/R$ dropped too: for B1 at scan 0 that is −3.3 Hz/s of
+   Doppler rate, 0.85 Hz over its 0.256 s burst, a fifth of a Doppler bin. Its edges:
+   - a target exactly on either site raises `ValueError`: a direction needs a range above zero;
+   - on the baseline between the sites, more than a thousandth of its length (20 m for B1) from
+     either, $\beta$ is $\pi$ to within 1e-6 rad, and $R_b = L_b$; monostatic, $\beta$ is
+     exactly 0. The cosine is clipped, so neither is NaN;
+   - `TargetGeometry.monostatic(range_m, radial_velocity_mps)` doubles a slant range and its
+     one-way rate into one site's route, and does not check the range: zero gives infinite power.
+5. **Paths.** `line_of_sight_paths(radar, geometry, rcs_m2)` returns a `PropagationPaths`, one
+   path per target: `delay_s` from `propagation_delay_s(bistatic_range_m)` and `doppler_hz` from
+   `doppler_shift_hz(bistatic_range_rate_mps, wavelength_m)`, all targets in one call;
+   `amplitude_linear`, its magnitude from `received_power_w` (page 1) and its phase from
+   `propagation_phase_rad` plus any `scattering_phase_rad`; `aoa_rad` and `aod_rad` of shape
+   `(n_paths, 2)`; `doppler_rate_hzps`, $\ddot R_b$ through the same minus sign; `n_bounces`,
+   1 for a direct return; and `doppler_jerk_hzps2`, zero. `bistatic_range_m` is `delay_s` times
+   $c$. A negative `rcs_m2` raises `ValueError`; zero gives a path with no power.
+6. **Hand-off.** `signal`'s generators ([page 3](03-waveforms-and-signals.md)) use only
+   `abs(amplitude_linear)`: they rebuild the phase from `bistatic_range_at_m`, so that it moves
+   with the delay (chirp by chirp in `fmcw_deramp_baseband` and `pulsed_baseband`, sample by
+   sample in the noise code's `stream_baseband`), and add `scattering_phase_rad`. That field, not
+   the amplitude's phase, is how a backend gives an echo a phase of its own.
 
 ## Try it
 
-This takes the S1 target's first fix through every scan, then builds its route and its path:
+This takes the S1 target's first fix through every step, then builds its route and its path:
 
 ```python
 import csv
@@ -220,12 +239,11 @@ P_r = 4.959e-15 W
 range_m = 17560.7, range_rate_mps = +28.081
 ```
 
-The target is 13.9 km west and 10.7 km south of the radar, so it lies south-west, at 232°. It is
-moving away, so its rate is positive and its Doppler shift negative. The last line is what the
-stepper writes to `truth.csv` for this scan.
+The target is 13.9 km west and 10.7 km south of the radar, so it lies south-west, at 232°. The
+last line is what the stepper, the scenario runner of the next section, writes to `truth.csv`.
 
-The bistatic pair in scenario 002 B1 uses the same waveform, with the transmitter at
-Raleigh-Durham Airport. The code is the same; only the TOML has a `[site.rx]`:
+Scenario 002 B1 has the same waveform and runs the same code; its TOML moves `[site.tx]` to
+RDU, adds a `[site.rx]` at Duke and starts the scans at 13329 s:
 
 ```python
 import numpy as np
@@ -279,37 +297,29 @@ Then open `truth.csv` in both folders. `bistatic_range_m`, `range_tx_m`, `range_
 not depend on the carrier, and nor does the delay (74.4653 µs at scan 0). What changes is
 $\lambda$, from 30.591 mm to 107.069 mm, and with it the Doppler shift. At scan 9
 (t = 13338 s) the rate of −40.649 m/s gives $f_d$ = +1328.8 Hz at X-band, but +379.7 Hz at
-S-band. The chirp rate is 1 kHz, so only shifts within ±500 Hz are seen as they are. Now open
+S-band. The PRF is 1 kHz, so only shifts within ±500 Hz are seen as they are. Now open
 `rd_00009.png` in each folder; a bistatic map is labelled in $R_T + R_R$ and its rate, not
 halved. At X-band the dashed crosshair, where the folded truth must appear, sits at
-−10.06 m/s, and the red truth cross at −40.65 m/s is off the bottom of the map. At S-band nothing
-folds, and the truth cross sits on the detection at −40.65 m/s.
+−10.06 m/s, and the red truth cross at −40.65 m/s is off the bottom of the map. At S-band
+nothing folds, and the truth cross sits on the detection at −40.65 m/s.
 
-No intern task builds on this stage yet; the [intern README](../interns/README.md) asks for
-bug reports on any module, and this one is a good place to look.
+No [intern task](../interns/README.md) builds on this stage yet; a bug report on it is welcome.
 
 ## Things that look like bugs and aren't
 
 **The azimuth is 232.36°, but `np.degrees(np.arctan2(north, east))` gives 217.64°.** That is the
 maths angle, counter-clockwise from east. The library uses the compass angle, clockwise from
-north, which is `atan2(east, north)`. `enu_to_range_azimuth_elevation_rad` says so in its
-docstring. It also returns range first, where pymap3d's `enu2aer` returns (azimuth, elevation,
-range).
-
-**S1's rate is positive but its Doppler shift is negative.** The rate is the time derivative of
-$R_b$, positive receding; the Doppler shift is positive closing. `doppler_shift_hz` relates them
-once, $f_d = -\dot R_b / \lambda$.
+north, which is `atan2(east, north)`.
 
 **S1's scan 0 has a Doppler shift of −1835.9 Hz, far outside the ±500 Hz the radar can see.**
 Paths carry the true, unfolded shift. Folding happens later, when the slow-time FFT samples it
-once per chirp: −1835.9 Hz folds to +164.1 Hz, a bistatic rate of −5.02 m/s, so the figure shows
-−2.51 m/s of radial velocity for a target receding at 28.08 m/s. Page 4 covers this.
+once per chirp: −1835.9 Hz folds to +164.1 Hz, a bistatic rate of −5.02 m/s, so the map's
+figure shows −2.51 m/s of radial velocity for a target receding at 28.081 m/s. Page 4 covers this.
 
-**The map's arrays put the S1 target at 35121.4 m, twice its range.** The map, `TargetGeometry`
-and `PropagationPaths` all carry $R_b = R_T + R_R$, which for one site is $2R$. The figure and
-the CSVs halve it through `figures.display_axes`, so they read 17.56 km. A bistatic map is not
-halved: surfaces of constant $R_b$ are ellipsoids with the two sites at the foci, and half of
-$R_b$ is not a distance from either site.
+**The map's arrays put the S1 target at 35121.4 m, twice its range.** The range-Doppler map,
+`TargetGeometry` and `PropagationPaths` all carry $R_b$, $2R$ for one site; the figures and CSVs
+halve it, so they read 17.56 km. A bistatic map is not halved: surfaces of constant $R_b$ are
+ellipsoids with the two sites at the foci, and half of $R_b$ is not a distance from either site.
 
 **The bistatic delay (74.4653 µs) is longer than a real bistatic receiver would measure.** A real
 receiver times echoes from the direct pulse it hears from the transmitter, so it would measure
@@ -318,18 +328,18 @@ carries the right carrier phase, and it models no direct signal (`radar`'s modul
 
 ## Limits
 
-- **Free space only** (`propagation`'s module docstring): no atmospheric absorption, no rain, no
-  multipath, no clutter, no obstruction. One direct path per target.
-- **No refraction.** Elevations are geometric, not the slightly higher apparent angle a real radar
-  sees. The difference grows at low elevation and long range;
-  `constants.FOUR_THIRDS_EARTH_RADIUS_M` is the standard correction, and nothing applies it yet.
-- **ENU is a flat tangent plane.** Over 20 km the Earth curves away by about 30 m. Range is still
-  exact, because ENU is a rotation of ECEF.
+- **Free space only** (`propagation`'s module docstring): no absorption, rain, multipath,
+  obstruction or clutter drawn from the scene; one direct path per target. Scenario 005's
+  leakage (the transmitter leaking straight into its own receiver) and near clutter are paths
+  whose power is set over the noise in one sample (`disturbance_paths`), on no page yet.
+- **No refraction.** Elevations are geometric, a little below what a real radar sees at low
+  elevation and long range; nothing applies `constants.FOUR_THIRDS_EARTH_RADIUS_M`, the fix, yet.
+- **$u$ is not altitude.** ENU's east-north plane touches the Earth only at the site, and the
+  ground falls away below it (24 m at S1's target, [above](#what-this-stage-does)), so a height
+  comes from the geodetic altitude, not from $u$.
 - **Ellipsoidal heights only.** There is no geoid model, so a height above sea level must be
-  converted before it goes in.
-- **Only the amplitude's magnitude reaches `signal`.** A backend cannot impose an extra phase,
-  such as a complex reflection coefficient, through `amplitude_linear`; it passes one through
-  `scattering_phase_rad`, which the generators add (`PropagationPaths`'s docstring).
+  converted before it goes in: near these sites mean sea level lies about 32 m below the
+  ellipsoid (EGM2008), so a height above sea level goes in about 32 m smaller.
 - **Angles reach only a receive array.** `aoa_rad` steers each path onto scenario 006's
   receive array (`pipeline.synthesise` with an `array`); `aod_rad` is carried and unused, and
   without an array the generators assume one isotropic channel.
@@ -337,8 +347,8 @@ carries the right carrier phase, and it models no direct signal (`radar`'s modul
   transmitter to receiver is not modelled, and the bistatic RCS is one fixed number at every
   $\beta$ (`radar`'s module docstring, and scenario 002).
 - **The velocity is a smoothed difference.** `truth_geometry` differences a track interpolated
-  between fixes, so the rate is the mean over the seconds between fixes, not the instantaneous
-  one.
+  between fixes, 2 s to 17 s apart in S1's window (8 s at scan 0), so the rate is the mean over
+  those seconds, not the instantaneous one.
 
 ## References
 
