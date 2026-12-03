@@ -1,12 +1,13 @@
 r"""Folding a value into one period: private, the guarded half-open fold several modules share.
 
-:func:`radar_forge.dsp.fold_into_period` is the public form, which checks the period. The
-tracker's state layout, the clustering of circular columns, the azimuth of
-:func:`radar_forge.coordinates.enu_to_range_azimuth_elevation_rad` and DOA's direction cosines
-call :func:`fold` directly. Other wraps (``plot_simulator.py``,
-``RangeAzimuthElevationRangeRate.predicted_measurement`` and a few more) still use an
-unguarded ``np.mod``. It lives here, not in ``dsp``, so that ``tracking/`` need not import the
-signal-processing chain (``spec/tracker-001.md`` §2).
+In ``docs/user-guide/02-geometry-and-propagation.md``'s step "The route", :func:`fold` wraps
+the azimuth of :func:`radar_forge.coordinates.enu_to_range_azimuth_elevation_rad` into
+:math:`[0, 2\pi)`.
+
+:func:`radar_forge.dsp.fold_into_period` is the public form, which checks the period. This one
+lives here, not in ``dsp``, so that ``tracking/`` need not import the signal-processing chain
+(``spec/tracker-001.md`` §2). Other wraps still use an unguarded ``np.mod`` or ``%``; some carry
+a comment starting "Unguarded" that says what the open edge costs there.
 
 References
 ----------

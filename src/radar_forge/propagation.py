@@ -2,11 +2,27 @@ r"""Propagation paths: how energy gets from the transmitter, via the scene, to t
 
 Every propagation model produces a :class:`PropagationPaths` for
 :mod:`radar_forge.signal` to sample (``spec/data-001-formats.md`` §8). A path is the
-whole route, transmitter to receiver; its delay :math:`R_b/c`, phase
-:math:`-2\pi R_b/\lambda` and Doppler :math:`-\dot R_b/\lambda` follow from its
-length :math:`R_b = R_T + R_R` and rate, positive receding. Free space only.
-Per-scan inputs are not validated: zero cross-section gives zero power. Leakage and near
-clutter are specified as levels at the ADC rather than derived from a cross-section.
+whole route, transmitter to receiver, of length :math:`R_b = R_T + R_R`: a delay, a Doppler
+shift, a complex amplitude and the two sites' angles. Free space only.
+
+The steps of ``docs/user-guide/02-geometry-and-propagation.md`` here:
+
+- "Paths": :func:`line_of_sight_paths`, one direct path per target, from
+  :func:`propagation_delay_s`, :func:`doppler_shift_hz`, :func:`doppler_rate_hzps`,
+  :func:`received_power_w`, :func:`propagation_phase_rad` and :func:`path_amplitude_linear`.
+- "Hand-off": :meth:`PropagationPaths.bistatic_range_at_m`, each route's length over slow
+  time, from which ``signal``'s generators rebuild the phase.
+
+The steps of ``docs/user-guide/01-radar-and-link-budget.md`` here: "The target" is
+:class:`PointTarget`, :func:`dbsm_to_m2`, :func:`m2_to_dbsm` and :func:`swerling_rcs_m2`; "The
+power and the SNR" is :func:`received_power_w`.
+
+Scenario 005's leakage (the transmitter leaking straight into its own receiver) and near
+clutter, on no page yet, are paths whose power is set over the noise in one sample, not derived
+from a cross-section (:func:`disturbance_paths`).
+
+The path builders refuse a negative cross-section or route; the relations beneath them check
+nothing: :func:`received_power_w` at zero range returns ``inf``.
 
 References
 ----------
@@ -67,13 +83,13 @@ _SWERLING_DEGREES_OF_FREEDOM = {1: 2, 2: 2, 3: 4, 4: 4}
 class PropagationPaths:
     """Propagation paths between a radar and its scene, one entry per path.
 
-    ``doppler_hz`` is positive for a shortening path. ``amplitude_linear`` is a
-    complex voltage, √W; the generators use its magnitude and rebuild the phase
-    from the delay. ``aoa_rad`` and ``aod_rad`` are ``(n_paths, 2)`` (azimuth,
-    elevation). ``doppler_rate_hzps`` and ``doppler_jerk_hzps2``, the first and
-    second time derivatives of ``doppler_hz``, default to zero and are stored per path.
-    ``scattering_phase_rad``, the phase a scatterer adds to its echo (an airframe's aspect),
-    defaults to zero, is stored per path, and the generators add it to the propagation phase.
+    ``amplitude_linear`` is a complex voltage, √W; the generators read only its magnitude.
+    ``aoa_rad`` and ``aod_rad``, the angles of arrival at the receiver and of departure from the
+    transmitter, are ``(n_paths, 2)`` (azimuth, elevation), each in its own site's ENU frame.
+    ``doppler_rate_hzps`` and ``doppler_jerk_hzps2`` are the first and second time derivatives
+    of ``doppler_hz``; ``scattering_phase_rad`` is the phase a scatterer adds to its echo (an
+    airframe's aspect), which the generators add to the propagation phase. These three default
+    to zero.
     """
 
     delay_s: NDArray[np.float64]
@@ -132,18 +148,15 @@ class PropagationPaths:
     ) -> NDArray[np.float64]:
         r"""Return each route's length at slow-time instants, ``slow_time_s.shape + (n_paths,)``.
 
-        Integrate the rate, which :func:`doppler_shift_hz` defines through
-        :math:`f_D = -\dot R_b/\lambda`, so each derivative of :math:`R_b` is
-        :math:`-\lambda` times one of :math:`f_D`:
+        Integrate :math:`\dot R_b = -\lambda f_d` (:func:`doppler_shift_hz`) and its derivatives:
 
         .. math::
 
-            R_b(t) = R_b(0) - \lambda\left(f_D t + \tfrac{1}{2}\dot f_D t^2
-                     + \tfrac{1}{6}\ddot f_D t^3\right)
+            R_b(t) = R_b(0) - \lambda\left(f_d t + \tfrac{1}{2}\dot f_d t^2
+                     + \tfrac{1}{6}\ddot f_d t^3\right)
 
-        A closing path (:math:`f_D > 0`) shortens. The generators evaluate this
-        at each pulse start and hold it across the pulse: stop-and-hop (Richards
-        [1] §2.6.2). ``wavelength_m`` must be the one ``doppler_hz`` used.
+        The chirp generators hold it across each pulse, stop-and-hop (Richards [1] §2.6.2).
+        ``wavelength_m`` must be the one ``doppler_hz`` used.
         """
         time_s = np.asarray(slow_time_s, dtype=np.float64)[..., None]
         rate_mps = bistatic_range_rate_from_doppler_mps(self.doppler_hz, wavelength_m)
@@ -193,7 +206,7 @@ def propagation_phase_rad(
 def doppler_shift_hz(
     bistatic_range_rate_mps: ArrayLike, wavelength_m: ArrayLike
 ) -> NDArray[np.float64]:
-    r"""Return the Doppler shift of a route, :math:`f_D = -\dot R_b/\lambda`, Hz.
+    r"""Return the Doppler shift of a route, :math:`f_d = -\dot R_b/\lambda`, Hz.
 
     The one place the sign convention lives: the rate is positive receding, so
     the shift is positive closing (Willis [2] §6.1).
@@ -211,7 +224,7 @@ def doppler_shift_hz(
 def doppler_rate_hzps(
     bistatic_range_acceleration_mps2: ArrayLike, wavelength_m: ArrayLike
 ) -> NDArray[np.float64]:
-    r"""Return the Doppler rate :math:`\dot f_D = -\ddot R_b/\lambda`, Hz/s.
+    r"""Return the Doppler rate :math:`\dot f_d = -\ddot R_b/\lambda`, Hz/s.
 
     The derivative of :func:`doppler_shift_hz`, which it calls, so the sign lives there:
     a closing target whose closing speed grows has a positive rate (Willis [2] §6.1).
@@ -222,7 +235,7 @@ def doppler_rate_hzps(
 def bistatic_range_rate_from_doppler_mps(
     doppler_hz: ArrayLike, wavelength_m: ArrayLike
 ) -> NDArray[np.float64]:
-    r"""Return the rate :math:`dR_b/dt = -\lambda f_D`, positive receding: the inverse Doppler."""
+    r"""Return the rate :math:`dR_b/dt = -\lambda f_d`, positive receding: the inverse Doppler."""
     result: NDArray[np.float64] = -np.asarray(doppler_hz, dtype=np.float64) * np.asarray(
         wavelength_m
     )
@@ -251,7 +264,7 @@ def received_power_w(
     r"""Return the received power :math:`P_t G_t G_r \lambda^2\sigma/(4\pi)^3 R_T^2 R_R^2 L`, W.
 
     Willis [2] eq. (4.1); equal ranges give Richards' [1] §2.2.1 :math:`R^4` form.
-    ``rcs_m2`` is the bistatic cross-section, taken as given: angle-independent here.
+    ``rcs_m2`` is the bistatic cross-section.
     """
     numerator = (
         np.asarray(transmit_power_w, dtype=np.float64)
@@ -281,7 +294,8 @@ def line_of_sight_paths(
 ) -> PropagationPaths:
     """Build one direct path per target; the gains default to the boresight gains.
 
-    ``scattering_phase_rad``, one per target or one for all, is each echo's own phase.
+    ``scattering_phase_rad`` is one per target or one for all. A negative ``rcs_m2`` raises
+    ``ValueError``; zero gives a path with no power.
     """
     rcs_arr = np.asarray(rcs_m2, dtype=np.float64)
     if not np.all(rcs_arr >= 0.0):
@@ -322,11 +336,11 @@ def line_of_sight_paths(
 
 
 def leakage_paths(radar: Radar, lags_samples: ArrayLike, inr_db: ArrayLike) -> PropagationPaths:
-    r"""Build the transmitter's leakage into the receiver, one path per whole-sample lag.
+    r"""Build the transmitter's leakage into its own receiver, one path per lag in samples.
 
-    Leakage is specified at the ADC, not derived (Sabharwal [5] §IV-B to IV-D): what antenna
-    isolation and an analogue canceller leave. Lag :math:`m` is the route :math:`c\,m/f_s`, at
-    zero Doppler; ``inr_db`` is each path's power over the noise in one sample,
+    Its power is what antenna isolation and an analogue canceller leave (Sabharwal [5] §IV-B to
+    IV-D). Lag :math:`m` is the route :math:`c\,m/f_s`, at zero Doppler; ``inr_db``, the
+    interference-to-noise ratio, is each path's power over the noise in one sample,
     :attr:`~radar_forge.radar.Receiver.noise_power_per_sample_w`, not over the matched band.
     """
     lags_arr = np.atleast_1d(np.asarray(lags_samples, dtype=np.float64))
@@ -338,10 +352,11 @@ def leakage_paths(radar: Radar, lags_samples: ArrayLike, inr_db: ArrayLike) -> P
 def static_clutter_paths(
     radar: Radar, bistatic_range_m: ArrayLike, cnr_db: ArrayLike, *, doppler_hz: ArrayLike = 0.0
 ) -> PropagationPaths:
-    """Build near clutter as fixed scatterers, one path per route, at a set Doppler (default 0).
+    """Build near clutter as fixed scatterers, one path per route, at a set Doppler.
 
-    ``cnr_db`` is a per-sample ratio, as :func:`leakage_paths`: a level at the ADC, not a
-    cross-section. A Doppler stands for a slowly moving scatterer, a tree or a mast in wind.
+    ``cnr_db``, the clutter-to-noise ratio, is each path's power over the noise in one sample,
+    as in :func:`leakage_paths`. A Doppler stands for a slowly moving scatterer, a tree or a
+    mast in wind.
     """
     return _specified_paths(radar, bistatic_range_m, cnr_db, doppler_hz)
 
@@ -349,7 +364,10 @@ def static_clutter_paths(
 def disturbance_paths(
     radar: Radar, leakage: LeakageSettings | None, clutter: Sequence[ClutterSettings]
 ) -> PropagationPaths:
-    """Join a scenario's ``[leakage]`` and ``[[clutter]]`` into one path set, leakage first."""
+    """Join a scenario's ``[leakage]`` and ``[[clutter]]`` into one path set, leakage first.
+
+    With neither, the set holds no paths.
+    """
     lags_samples, inr_db = (
         (leakage.lags_samples, leakage.inr_db) if leakage is not None else ((), ())
     )
@@ -367,7 +385,11 @@ def disturbance_paths(
 def _specified_paths(
     radar: Radar, bistatic_range_m: ArrayLike, ratio_db: ArrayLike, doppler_hz: ArrayLike
 ) -> PropagationPaths:
-    """Return paths at given routes and per-sample power ratios over noise, one bounce each."""
+    """Return paths at given routes and per-sample power ratios over noise, one bounce each.
+
+    Both angles are zero, due north on the horizon: the model gives leakage and near clutter no
+    direction.
+    """
     range_m, ratio, doppler = np.broadcast_arrays(
         np.atleast_1d(np.asarray(bistatic_range_m, dtype=np.float64)),
         np.asarray(ratio_db, dtype=np.float64),
@@ -437,9 +459,8 @@ def swerling_rcs_m2(
     :math:`k = 2` (exponential) for 1 and 2 and :math:`k = 4` for 3 and 4. Odd
     cases are redrawn per scan, even per pulse: the caller asks for ``(n_scans,)``
     and holds it, or for ``(n_scans, n_pulses)`` (Swerling [3]; Skolnik [4] §2.8).
-    ``mean_rcs_m2`` broadcasts against ``shape`` by NumPy's rules, trailing axes
-    first, so a per-target mean is ``(n_targets, 1)`` against ``(n_targets,
-    n_pulses)``; a ``(n_targets,)`` mean would pair with the pulse axis instead.
+    ``mean_rcs_m2`` broadcasts against ``shape`` from the last axis: a per-target mean
+    against ``(n_targets, n_pulses)`` is ``(n_targets, 1)``.
     """
     if case != 0 and case not in _SWERLING_DEGREES_OF_FREEDOM:
         msg = f"case must be a Swerling case 0, 1, 2, 3 or 4; got {case!r}."

@@ -2,10 +2,23 @@ r"""Coordinate conversions: WGS-84 geodetic, ECEF, local east-north-up, range an
 
 A position is geodetic (latitude, longitude in degrees, height in metres above the WGS-84
 ellipsoid), Earth-centred Earth-fixed (ECEF) metres, or metres east, north and up (ENU) of a
-geodetic reference. From ENU, a direction is a range, an azimuth clockwise from true north
-in :math:`[0, 2\pi)` and an elevation above the local horizontal (``spec/data-001-formats.md``
-§5). Each function names its pymap3d equivalent, which takes degrees unless ``deg=False``.
-:class:`radar_forge.radar.Site` calls these for its own position.
+geodetic reference, here always a site. From ENU, a direction is a range, an azimuth
+clockwise from true north in :math:`[0, 2\pi)` and an elevation above the local horizontal
+(``spec/data-001-formats.md`` §5). Each conversion names its pymap3d equivalent, which takes
+degrees unless ``deg=False``.
+
+The steps of ``docs/user-guide/02-geometry-and-propagation.md`` here, in file order:
+
+- "Geodetic to ECEF": :func:`geodetic_to_ecef_m`.
+- "ECEF to ENU": :func:`ecef_to_enu_m`; :func:`enu_axes_in_ecef`, the same rotation as a
+  matrix; :func:`geodetic_to_enu_m`, both steps in one call, as ``Site.enu_m`` uses it.
+- "The route", its angles: :func:`enu_to_range_azimuth_elevation_rad`, which
+  ``Radar.geometry`` calls for each site, and its inverse :func:`range_azimuth_elevation_to_enu_m`.
+
+The last three serve other stages: :func:`east_north_to_range_azimuth_rad` and
+:func:`range_azimuth_to_east_north_m` on the ground plane, for scenario 011's plots and their
+tracker (``docs/user-guide/06-tracking.md``), and :func:`directions_unit` for the receive array,
+on no page yet.
 
 References
 ----------
@@ -107,6 +120,26 @@ def ecef_to_enu_m(
     return result
 
 
+def enu_axes_in_ecef(latitude_deg: float, longitude_deg: float) -> NDArray[np.float64]:
+    """Return the east, north and up axes at a geodetic point as ECEF rows (Misra [2] 4.A).
+
+    A ``(3, 3)`` rotation: the one :func:`ecef_to_enu_m` applies, written out there term by term.
+    ``Radar.geometry`` turns an offset into the other site's ENU frame with it.
+    """
+    sin_lat, cos_lat = np.sin(np.radians(latitude_deg)), np.cos(np.radians(latitude_deg))
+    sin_lon, cos_lon = (
+        np.sin(np.radians(longitude_deg)),
+        np.cos(np.radians(longitude_deg)),
+    )
+    return np.array(
+        [
+            [-sin_lon, cos_lon, 0.0],
+            [-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat],
+            [cos_lat * cos_lon, cos_lat * sin_lon, sin_lat],
+        ]
+    )
+
+
 def geodetic_to_enu_m(
     latitude_deg: ArrayLike,
     longitude_deg: ArrayLike,
@@ -130,9 +163,9 @@ def enu_to_range_azimuth_elevation_rad(
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """Convert ENU metres ``(..., 3)`` to range, azimuth and elevation (Misra [2] app. 4.A).
 
-    Returns range in m, azimuth ``atan2(east, north)`` in rad in [0, 2 pi), zero at true north
-    and clockwise, and elevation ``asin(up / range)`` in rad. pymap3d ``enu2aer`` returns
-    (az, el, range); this returns range first.
+    Returns range in m, azimuth ``atan2(east, north)`` folded into [0, 2 pi) and elevation
+    ``asin(up / range)``, in rad. pymap3d ``enu2aer`` returns (az, el, range); this returns
+    range first.
     """
     enu_arr = np.asarray(enu_m, dtype=np.float64)
     if enu_arr.shape[-1] != 3:
@@ -170,9 +203,8 @@ def east_north_to_range_azimuth_rad(
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Convert ground-plane (east, north) metres ``(..., 2)`` to horizontal range and azimuth.
 
-    Returns range in m first, then azimuth in rad in [0, 2 pi), zero at true north and
-    clockwise: :func:`enu_to_range_azimuth_elevation_rad` with no height. pymap3d ``enu2aer``
-    with ``u = 0``, which returns (az, el, range).
+    :func:`enu_to_range_azimuth_elevation_rad` with no height, range first. pymap3d ``enu2aer``
+    with ``u = 0``.
     """
     ground = np.asarray(east_north_m, dtype=np.float64)
     enu = np.concatenate([ground, np.zeros_like(ground[..., :1])], axis=-1)
@@ -185,18 +217,19 @@ def range_azimuth_to_east_north_m(
 ) -> NDArray[np.float64]:
     """Convert horizontal range and azimuth to ground-plane (east, north) metres, ``(..., 2)``.
 
-    Azimuth is in rad, zero at true north and clockwise. pymap3d ``aer2enu`` with ``el = 0``,
-    which takes (az, el, range).
+    pymap3d ``aer2enu`` with ``el = 0``.
     """
     result: NDArray[np.float64] = range_azimuth_elevation_to_enu_m(range_m, azimuth_rad, 0.0)
     return result[..., :2]
 
 
 def directions_unit(azimuth_rad: ArrayLike, elevation_rad: ArrayLike) -> NDArray[np.float64]:
-    """Return unit vectors ``[sin az cos el, cos az cos el, sin el]``, ``(n_directions, 3)``.
+    """Return unit vectors ``[sin az cos el, cos az cos el, sin el]``, ``(..., 3)``.
 
-    In the site's ENU frame for a compass azimuth; in the array frame for one from boresight.
-    pymap3d ``aer2enu`` at unit range.
+    The two angles broadcast, and the result keeps at least one leading axis: scalars give
+    ``(1, 3)``. In the site's ENU frame for a compass azimuth; in the array frame
+    (:func:`radar_forge.array.enu_to_array_frame`) for one from boresight. pymap3d ``aer2enu``
+    at unit range.
     """
     azimuth, elevation = np.broadcast_arrays(
         np.atleast_1d(np.asarray(azimuth_rad, dtype=np.float64)),
@@ -211,22 +244,3 @@ def directions_unit(azimuth_rad: ArrayLike, elevation_rad: ArrayLike) -> NDArray
         axis=-1,
     )
     return result
-
-
-def enu_axes_in_ecef(latitude_deg: float, longitude_deg: float) -> NDArray[np.float64]:
-    """Return the east, north and up axes at a geodetic point as ECEF rows (Misra [2] 4.A).
-
-    A ``(3, 3)`` rotation: the one :func:`ecef_to_enu_m` applies, written out there term by term.
-    """
-    sin_lat, cos_lat = np.sin(np.radians(latitude_deg)), np.cos(np.radians(latitude_deg))
-    sin_lon, cos_lon = (
-        np.sin(np.radians(longitude_deg)),
-        np.cos(np.radians(longitude_deg)),
-    )
-    return np.array(
-        [
-            [-sin_lon, cos_lon, 0.0],
-            [-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat],
-            [cos_lat * cos_lon, cos_lat * sin_lon, sin_lat],
-        ]
-    )
