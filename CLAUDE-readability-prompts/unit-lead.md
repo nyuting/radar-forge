@@ -18,7 +18,7 @@ In the pass worktree `/Users/yuting/repos/radar-forge-readability-pass`:
    and `readability/code.md` "Reading the code".
 2. `CLAUDE-readability.md`: the pass's notes. Its Learnings, Rulings, Bugs found and rename
    table apply to you.
-3. In `/private/tmp/claude-501/s/624458100339/scratchpad` (called `<pad>` below):
+3. In `/Users/yuting/repos/radar-forge-readability-scratch` (called `<pad>` below):
    `writer-common.md`, `checker-common.md`, `reader-instructions.md`, `build_copies.sh`, and
    your unit's files in `questions/`.
 
@@ -31,7 +31,7 @@ not check them yourself in place of the checker.
 | Role | Agent | Fresh each round? |
 | :-- | :-- | :-- |
 | Writer, and the trim | `Agent`, `subagent_type: general-purpose`, `model: opus` | No: resume the same writer with `SendMessage` for each later round. A writer the pass lead started is out of your reach; start your own and point it at the earlier hand-backs |
-| Checker | the same, `model: fable` | Yes |
+| Checker | the same, `model: opus` (no Fable on the owner's account since 2026-12-04); never the writer's agent, and never told the writer's reasoning | Yes |
 | Cold readers | the same, `model: sonnet` | Yes; three a round, launched in one message |
 
 If you find you cannot start an agent, stop at once and say so in your hand-back.
@@ -40,10 +40,12 @@ If you find you cannot start an agent, stop at once and say so in your hand-back
 wait for it: a turn that ends draws a demand for your hand-back. Wait in the foreground on
 its report file, with `Monitor` and an until-loop (`until [ -f <report> ]; do sleep 20; done`),
 then open the file to see it is complete before you act on it. An agent cut off by a usage
-limit keeps its work: resume it with `SendMessage` and do not start another.
+limit keeps its work: if it is small, resume it with `SendMessage`; if it holds a large
+context, start a fresh one pointed at its report files, since resuming re-reads all it holds.
 
-Every agent counts against the owner's weekly limit, and you and the checker against the
-scarcer Fable limit. So: start an agent only for a role that needs a fresh reader; read an
+Every agent counts against the owner's 5-hour and weekly limits. So: start an agent only
+for a role that needs a fresh reader; never resume a large idle agent for a small job (start a
+fresh one with a short brief); read an
 agent's final message and its report file, never its transcript; do not re-read what you
 have; keep your own messages short.
 
@@ -93,13 +95,14 @@ Touch no other worktree, and never the checkout at `/Users/yuting/repos/radar-fo
    what is left is mended by a clause each, and the checker has already checked each fix
    against the code, send the writer the list, then read its diff yourself against the
    checker's fix lines, redo by hand every number the diff touches, and rerun the gates.
-   Fable is the scarce limit; a checker costs about as much as you do. In such a round give
+   A checker costs about as much as you do. In such a round give
    no line cap (a cap made one writer cut things not on the list); open the file, since a
    writer's "done" has arrived before its edit; and save the diff as `<scratch>/last-round.diff`,
    because the code round's checker checks it too.
 6. **Commit the page** in the unit worktree, on the unit branch, yourself:
    `docs(guide): <what the page now does>` (a spec: `docs(spec): ...`), with a body of two
-   to five lines and the trailer `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`.
+   to five lines and the trailer `Co-Authored-By: <the model that writes the commit> <noreply@anthropic.com>`
+   (Claude Opus 5.5 on the owner's present account).
    The hooks run on commit; `--no-verify` is not a fix.
 
 ## A code round (after the page is committed)

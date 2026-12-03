@@ -6,36 +6,56 @@ Every guide page, module and open spec is being brought to the aims in
 or the owner on another machine, picks up from here. It is deleted before the pass merges into
 `main`; what it records moves to the pull request.
 
-**Who does what.** A lead (Claude Fable) plans, writes briefs and questions, and decides when a
-unit is done. Writers and trims are Claude Opus 5.5, checkers and judges Claude Fable, cold
-readers Claude Sonnet 5.5, each a fresh subagent.
+**Who does what.** A lead plans, writes briefs and questions, and decides when a unit is done.
+Until 03:00 on 2026-12-04 the lead, the unit leads, checkers and judges were Claude Fable. The
+owner's present account has no Fable, so from then on every role but the cold reader is Claude
+Opus 5.5, and cold readers stay Claude Sonnet 5.5, each a fresh subagent. A checker is never
+the writer's agent and is never told the writer's reasoning.
 
 ## Where things stand
 
-Updated 2026-12-04, 02:20. The run goes on until the usage reset at 11:00 on 2026-12-04.
+Updated 2026-12-04, 03:20. The run goes on until 11:00 on 2026-12-04, when the owner reviews.
 
 | # | Unit | State | Branch |
 | :-- | :-- | :-- | :-- |
 | 0 | Triage | done: 13 texts and 17 modules read, old files surveyed | `refactor/readability-pass` |
 | 1 | Glossary (`docs/user-guide/README.md`) | **done** in three rounds, `c445c3e` | `docs/readability-glossary` |
-| 2 | Page 1, then `radar.py`, `constants.py`, `units.py` | page **merged**, `16051ec` (384 lines); code round running under its unit lead | `docs/readability-page-01` |
-| 3 | Page 2, then `coordinates.py`, `propagation.py`, `_periodic.py` | page **merged**, `0449c1b` (366 lines); code round running under a unit lead | `docs/readability-page-02` |
-| 4 | Page 3, then `signal.py` | page **merged**, `fe8a3ac` (350 lines); code round running under a unit lead | `docs/readability-page-03` |
-| 5 | Page 4, then `dsp.py` | page **merged**, `f84abe3` (375 lines); its lead trims the 120-line opening, then runs the code round | `docs/readability-page-04` |
+| 2 | Page 1, then `radar.py`, `constants.py`, `units.py` | page **merged**, `16051ec` (384 lines); code round **stopped** mid-way (below) | `docs/readability-page-01` |
+| 3 | Page 2, then `coordinates.py`, `propagation.py`, `_periodic.py` | page **merged**, `0449c1b` (366 lines); code round **stopped** mid-way (below) | `docs/readability-page-02` |
+| 4 | Page 3, then `signal.py` | page **merged**, `fe8a3ac` (350 lines); code round **stopped** mid-way (below) | `docs/readability-page-03` |
+| 5 | Page 4, then `dsp.py` | page **merged**, `f84abe3` (375 lines); opening trimmed to 84 lines in `895fac4` (on the unit branch, not merged); code round **stopped** mid-way (below) | `docs/readability-page-04` |
 | - | The renames | **merged**, `6444e2a`, one `refactor!` commit, 18 files | `refactor/readability-renames` |
 | 6-7 | Pages 5 and 6, each with its modules | waiting | |
 | 8 | Modules with no page | waiting; seven new pages ruled, 07 to 13 | |
 | 9 | Specs 007-010, data-001, tracker-001 | waiting | |
 | 10 | Intern tasks and `docs/README.md` | last | |
 
+**The four code rounds stopped at the 5-hour limit, at about 02:30.** All four unit leads (the
+code rounds of pages 1 to 4) and the agents they had started were cut off together. Their work
+is uncommitted in each worktree and their reports are in each unit's scratch folder. Those
+agents belonged to the old session and cannot be messaged; a fresh unit lead for each takes
+over from `git diff` and the newest reports. Found at 03:10:
+
+| Unit | Uncommitted in its worktree | Last reports in `work/<unit>/` | Next step |
+| :-- | :-- | :-- | :-- |
+| Page 1 | `radar.py`, `constants.py`, `units.py` | `writer-code1.md`, `trim-code1.md`, `checker-code1.md`, `code-read/`, `nothing-moved/` | rule on the checker's findings; cold read of both versions; the `refactor(radar)` commit; then bugs 1 and 2, each a `fix(radar)` commit |
+| Page 2 | `coordinates.py`, `propagation.py`, `_periodic.py` | `writer-code1.md`, `trim-code1.md`, `checker-code1.md` (complete; it rules on a latitude fix), `code-read/` | rule; cold read; the refactor commit; any fix the checker ruled |
+| Page 3 | `signal.py`, the page, `tests/test_signal.py`, `tests/test_conventions.py` | `writer-code-round1.md`, `trim-report.md`, `fixes/` (the three bug fixes under way), `code-read/`; no code checker report yet | the checker's code pass; the refactor commit; bugs 3, 4 and 9, each a `fix(signal)` commit |
+| Page 4 | `dsp.py`, the page | `writer-code.md`, `trim-code.md`, `checker-code.md`, `checker-code-pagediffs.md`, `code-read/` | rule; the refactor commit; bug 12 if worth it; the scenario 001 description as `docs(config)` |
+
 A unit's work sits uncommitted in its worktree (`../radar-forge-<unit>`) until it meets the stop
-rule; then its lead commits it, and the pass lead rebases, merges and pushes. Each unit's briefs, scripts, reports and readers' answers are in
-the session's scratch folder, outside the repo, so a new session starts a unit's next round from
-the worktree's diff and the table below. The prompts every unit shares are copied into
-`CLAUDE-readability-prompts/`: `unit-lead.md` (how a Fable unit lead runs one unit),
-`writer-common.md`, `checker-common.md`, `reader-instructions.md`, `build_copies.sh`, the
-readers' questions, and the two judges' reports. Their paths name this machine's scratch
-folder; on another machine, point them at a new one.
+rule; then its lead commits it, and the pass lead rebases, merges and pushes.
+
+**The scratch folder is `/Users/yuting/repos/radar-forge-readability-scratch`**, beside the
+worktrees. It was copied there at 03:15 from the old session's temporary folder, which a reboot
+would clear; page 3's 137 MB of timing runs were left behind. `work/<unit>/` holds each unit's
+briefs, scripts, reports, readers' answers and the saved outputs that prove nothing moved. The
+prompts every unit shares are in `CLAUDE-readability-prompts/` and in the scratch folder's top
+level: `unit-lead.md` (how a unit lead runs one unit), `writer-common.md`,
+`checker-common.md`, `reader-instructions.md`, `build_copies.sh`, `renames.sed`, the
+readers' questions, and the two judges' reports. Their paths name the scratch folder above. A
+new session reaches the worktrees and the scratch folder when started with
+`--add-dir /Users/yuting/repos`.
 
 | Unit, round 1 | Whole read | Opening read | Segment read | Checker: false, lost, rule, taste |
 | :-- | :-- | :-- | :-- | :-- |
@@ -330,6 +350,14 @@ None yet. A ruling that outlives the pass moves to check.md's "Rulings from code
 - **Round 2's checker gives exact clauses**, so round 3 is a fresh writer with a ten-line
   list and the lead's diff-read: about 95 thousand Opus tokens against 290 thousand to wake
   the first writer.
+- **Waking a long session costs its whole context, every time.** A resume or a scheduled
+  wake-up re-reads everything the session holds, and a change of account starts its cache
+  cold. So when a limit stops a long run, the owner starts a new lead from these notes and a
+  short prompt, and fresh unit leads take over from the worktree diffs and the reports on disk.
+  The 06:54 wake-up of the old session was cancelled for this reason.
+- **A limit that stops every agent at once leaves no one to hand back.** The four code-round
+  leads were cut off mid-step together. Everything survived because each step's report was a
+  file; a lead's own rulings and plans, held only in its context, were lost.
 - **The limit that stopped two unit leads lost nothing.** Reports were on disk; a message
   after the reset set each going from where it stopped.
 - **A unit lead cannot reach a writer the pass lead started**, so a unit handed over mid-way
@@ -342,9 +370,10 @@ None yet. A ruling that outlives the pass moves to check.md's "Rulings from code
 
 The owner's figures, percent used, always in the order 5-hour window, weekly, Fable: 6, 43, 43
 at the start; 33, 47, 49 after triage and round 1's launch; 75, 54, 61, then 87, 56, 62 late on
-12-03; the 5-hour window ran out before its 01:50 reset and the work restarted at 01:54. Fable is the
-scarce one: about 35 points are left to spend by 11:00, some 17 to 20 checker or unit-lead runs. The 5-hour window resets
-at 01:50; if it runs out first, the work restarts then.
+12-03; the 5-hour window ran out before its 01:50 reset and the work restarted at 01:54. It ran out
+again at about 02:30, with four Fable unit leads and their agents at work. At 03:00 the owner
+moved to another account: Opus 5.5 at extra-high effort, no Fable, figures 0 and 0 (5-hour
+window, weekly). From there the figures are posted in that order, with no Fable column.
 
 | Step | Sonnet | Opus | Fable |
 | :-- | --: | --: | --: |
@@ -355,14 +384,20 @@ at 01:50; if it runs out first, the work restarts then.
 | Unit leads for the pages of 1 and 4, with their own agents | 6 | 2, resumed | 2 leads, 2 checkers |
 | Round-2 checks and round 3 of pages 2 and 3; page 4's last opening read | 7 | 2 | 2 |
 | The rename commit | | 1 | |
-| Code rounds started (pages 1 to 4) | | | 4 leads |
+| Code rounds started (pages 1 to 4), stopped at the limit | about 8 | about 8 | 4 leads, 2 checkers |
 
 ## Next
 
-1. Four code rounds are running (pages 1 to 4). As each lead hands back its commits: rebase on
-   the pass branch, fast-forward, push.
+The owner starts a new lead (Opus 5.5) with a prompt of their own; these notes are its state.
+
+1. A fresh unit lead for each stopped code round (pages 1 to 4), carrying on from the table in
+   "Where things stand". As each hands back its commits: rebase on the pass branch, fast-forward,
+   run the gates, push. Page 4's opening trim (`895fac4`) rides in with its unit.
 2. When page 3's pair is in, proposal 1 (check.md's sentences about that pair) is settled from
    the lead's list of what is now true.
-3. Then, as the Fable limit allows: page 5 with `detection.py` and `pipeline.py`, page 6, the
-   new pages 07 to 13, the specs, the intern tasks.
-4. A draft pull request into `main` once the first pair is pushed.
+3. A draft pull request into `main` once the first code round is merged.
+4. Then, as usage allows: page 5 with `detection.py` and `pipeline.py`; page 6 with
+   `tracking/` and `scan_tracker.py`; the new pages 07 to 13; the modules that follow from
+   their names; the six specs; the intern tasks, `docs/README.md` and the top `README.md` last.
+5. At 11:00, the closing report: 40 lines at most, in the order of CLAUDE.md's "Presenting your
+   plan", written into these notes and pushed.
