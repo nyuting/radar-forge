@@ -17,6 +17,8 @@ You find what is false, what was lost, and what the rules forbid. You do not rew
   about what the code does at an edge. Find the new home of every statement in a removed
   passage; a statement with no home is a lost fact.
 - **Settle the writer's open questions** from the code where you can.
+- **Write the report file early** and add to it as you go: a usage limit can stop you, and
+  findings held only in your head are lost.
 - **Report** to `<scratch>/checker-round<N>.md`, one line per finding:
   `location: problem -> fix (how checked)`, grouped as FALSE, LOST, RULE (a write.md or
   code.md rule broken, with its number) and TASTE (what no rule decides; the writer may

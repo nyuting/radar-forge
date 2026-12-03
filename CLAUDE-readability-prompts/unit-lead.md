@@ -36,6 +36,12 @@ not check them yourself in place of the checker.
 
 If you find you cannot start an agent, stop at once and say so in your hand-back.
 
+**Waiting.** An agent you start or resume runs in the background. Do not end your turn to
+wait for it: a turn that ends draws a demand for your hand-back. Wait in the foreground on
+its report file, with `Monitor` and an until-loop (`until [ -f <report> ]; do sleep 20; done`),
+then open the file to see it is complete before you act on it. An agent cut off by a usage
+limit keeps its work: resume it with `SendMessage` and do not start another.
+
 Every agent counts against the owner's weekly limit, and you and the checker against the
 scarcer Fable limit. So: start an agent only for a role that needs a fresh reader; read an
 agent's final message and its report file, never its transcript; do not re-read what you
@@ -56,7 +62,9 @@ Touch no other worktree, and never the checkout at `/Users/yuting/repos/radar-fo
    (round 1: the triage answers in `<pad>/results/`; later: the checker's report and the
    readers' answers, with your ruling on each point they dispute); the old counterparts under
    the tag `archive/pre-rewrite` (`<pad>/results/old-files.md` maps old to current); a line
-   limit (the page ends no longer than it began unless a named gap needs the lines). It adds
+   limit (the page ends no longer than it began unless a named gap needs the lines, and its
+   opening, all that stands before "Quantities and equations", stays under 85 lines: one
+   unit's grew to 120 without a cap). It adds
    only the task's facts: the method is in `write.md`. A page round changes no code.
 2. **Questions.** For round 1 write two files in `<pad>/questions/`, as check.md's cold read
    asks: `<unit>-whole.txt` (about twelve questions on the whole page, ending with "Explain
@@ -64,7 +72,8 @@ Touch no other worktree, and never the checkout at `/Users/yuting/repos/radar-fo
    which sentence would you have stopped reading, and why?") and `<unit>-segment.txt` (five
    on the opening plus the step-by-step section). The opening read reuses the triage file
    `<unit>.txt`. Ask what a newcomer must be able to answer: the method in order, the worked
-   numbers, what happens at each edge. Keep the same questions every round.
+   numbers, what happens at each edge. Keep the same questions every round. A question that asks for hand work gives every
+   input the sum needs.
 3. **Copies.** `<pad>/build_copies.sh <unit> <round> <page path> '<opening-end regex>'
    '<segment-start regex>' '<segment-end regex>'`; for a guide page the three are
    `'^## Quantities and equations' '^## How it works, step by step' '^## Try it'`, after
@@ -80,10 +89,14 @@ Touch no other worktree, and never the checkout at `/Users/yuting/repos/radar-fo
    or PIECED answer worth closing, with your ruling where they conflict. Taste is the
    writer's call. Stop when check.md's stop rule holds: no false statement, no lost fact, no
    MISSING answer, only taste left. After three rounds stop anyway and report what remains.
-   **A last round of clause-sized fixes gets no new checker and no new readers:** when the
-   checker reports no false statement and what is left is mended by a clause each, send the
-   writer the list, then read its diff yourself against the checker's fix lines and rerun
-   the gates. Fable is the scarce limit; a checker costs about as much as you do.
+   **A last round of clause-sized fixes gets no new checker and no new readers:** when
+   what is left is mended by a clause each, and the checker has already checked each fix
+   against the code, send the writer the list, then read its diff yourself against the
+   checker's fix lines, redo by hand every number the diff touches, and rerun the gates.
+   Fable is the scarce limit; a checker costs about as much as you do. In such a round give
+   no line cap (a cap made one writer cut things not on the list); open the file, since a
+   writer's "done" has arrived before its edit; and save the diff as `<scratch>/last-round.diff`,
+   because the code round's checker checks it too.
 6. **Commit the page** in the unit worktree, on the unit branch, yourself:
    `docs(guide): <what the page now does>` (a spec: `docs(spec): ...`), with a body of two
    to five lines and the trailer `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`.
@@ -100,7 +113,8 @@ The code follows the page: check.md's "existing code" row and code.md "Reading t
 2. **The writer** restructures so the code reads in the page's order, adds the page's path
    to each module docstring, and fixes the docstring errors listed for the unit. Modules stay
    under 800 lines. Then a **trim** (`model: opus`, a fresh agent) cuts what the page now says.
-3. **Checker**, code pass; then a **code cold read** on both versions (before and after,
+3. **Checker**, code pass, which also checks `<scratch>/last-round.diff` if the page's last
+   round had no checker; then a **code cold read** on both versions (before and after,
    `<pad>/questions/module.txt` plus the page's "Always" questions), two Sonnet readers a
    module.
 4. **Commit:** `refactor(<scope>): <what>`; nothing a caller sees has changed.
@@ -111,6 +125,12 @@ The code follows the page: check.md's "existing code" row and code.md "Reading t
    `uv run python readability/check_code.py`, `make lint type`, `make test-fast`, and
    `uv run pytest -m slow <test files>` for the files the checker names. **Never the whole
    suite**: not `make test`, `make check`, a bare `uv run pytest`, or a CI dispatch.
+
+Rulings every unit follows (from page 1's lead): the opening's drawing may carry its one
+relation, and a second symbol relation becomes words there; a worked number is quoted to the
+precision at which the hand sum closes; say only the rules the code has (no general rule
+where the code checks cases); the step section's first line points to "Try it" and names
+each step's module.
 
 ## What is yours to decide, and what goes back to the pass lead
 

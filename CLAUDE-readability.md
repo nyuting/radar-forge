@@ -12,23 +12,24 @@ readers Claude Sonnet 5.5, each a fresh subagent.
 
 ## Where things stand
 
-Updated 2026-12-03, 23:45. The run goes on until the usage reset at 11:00 on 2026-12-04.
+Updated 2026-12-04, 02:20. The run goes on until the usage reset at 11:00 on 2026-12-04.
 
 | # | Unit | State | Branch |
 | :-- | :-- | :-- | :-- |
 | 0 | Triage | done: 13 texts and 17 modules read, old files surveyed | `refactor/readability-pass` |
-| 1 | Glossary (`docs/user-guide/README.md`) | **done** in three rounds, merged as `c445c3e` | `docs/readability-glossary` |
-| 2 | Page 1, then `radar.py`, `constants.py`, `units.py` | round 2 written; a unit lead is running its check, up to the page commit | `docs/readability-page-01` |
-| 3 | Page 2, then `coordinates.py`, `propagation.py`, `_periodic.py` | round 2 written, 356 lines; its check waits for the 01:50 reset | `docs/readability-page-02` |
-| 4 | Page 3, then `signal.py` | round 1 checked (false 4, lost 1, rule 10); round 2 with its writer | `docs/readability-page-03` |
-| 5 | Page 4, then `dsp.py`, `_fourier.py` | a unit lead is running it from round 1, up to the page commit | `docs/readability-page-04` |
+| 1 | Glossary (`docs/user-guide/README.md`) | **done** in three rounds, `c445c3e` | `docs/readability-glossary` |
+| 2 | Page 1, then `radar.py`, `constants.py`, `units.py` | page **merged**, `16051ec` (384 lines); code round running under its unit lead | `docs/readability-page-01` |
+| 3 | Page 2, then `coordinates.py`, `propagation.py`, `_periodic.py` | page **merged**, `0449c1b` (366 lines); code round running under a unit lead | `docs/readability-page-02` |
+| 4 | Page 3, then `signal.py` | page **merged**, `fe8a3ac` (350 lines); code round running under a unit lead | `docs/readability-page-03` |
+| 5 | Page 4, then `dsp.py` | page **merged**, `f84abe3` (375 lines); its lead trims the 120-line opening, then runs the code round | `docs/readability-page-04` |
+| - | The renames | **merged**, `6444e2a`, one `refactor!` commit, 18 files | `refactor/readability-renames` |
 | 6-7 | Pages 5 and 6, each with its modules | waiting | |
 | 8 | Modules with no page | waiting; seven new pages ruled, 07 to 13 | |
 | 9 | Specs 007-010, data-001, tracker-001 | waiting | |
 | 10 | Intern tasks and `docs/README.md` | last | |
 
-A unit's page sits uncommitted in its worktree (`../radar-forge-<unit>`) until it meets the stop
-rule; then the lead commits it. Each unit's briefs, scripts, reports and readers' answers are in
+A unit's work sits uncommitted in its worktree (`../radar-forge-<unit>`) until it meets the stop
+rule; then its lead commits it, and the pass lead rebases, merges and pushes. Each unit's briefs, scripts, reports and readers' answers are in
 the session's scratch folder, outside the repo, so a new session starts a unit's next round from
 the worktree's diff and the table below. The prompts every unit shares are copied into
 `CLAUDE-readability-prompts/`: `unit-lead.md` (how a Fable unit lead runs one unit),
@@ -44,6 +45,16 @@ folder; on another machine, point them at a new one.
 | Page 3 | 10 / 2 / 0 / 0 | 6 / 2 / 1 / 0 | 3 / 2 / 0 / 0 | 4, 1, 10, 7 |
 | Glossary, round 2 | 8 / 2 / 0 / 0 | 5 / 5 / 0 / 0 | 4 / 1 / 0 / 0 | 0, 1, 3, 9 |
 | Glossary, round 3 | not read again | | | the lead read the diff against the checker's four fixes |
+| Page 1, round 2 | 6 / 7 / 0 / 0 | 6 / 3 / 0 / 0 | 1 / 4 / 0 / 0 | 4, 1, 9, 6 |
+| Page 1, round 3 | not read again | | | its lead read the diff and redid the numbers; found five more, all mended |
+| Page 2, round 2 | 9 / 3 / 0 / 0 | 5 / 4 / 0 / 0 | 3 / 2 / 0 / 0 | 1, 0, 2, 6 |
+| Page 3, round 2 | 7 / 5 / 0 / 0 | 5 / 2 / 1 / 0 | 3 / 2 / 0 / 0 | 1, 0, 3, 9 |
+| Pages 2 and 3, round 3 | not read again | | | the lead read each diff against the checker's exact clauses |
+| Page 4, round 1 | 9 / 3 / 0 / 0 | 7 / 3 / 0 / 0 | 2 / 3 / 0 / 0 | 4, 3, 7, 6 |
+| Page 4, round 2 | not read again | 8 / 2 / 0 / 0 after the commit | | its lead read the diff; three more clauses mended |
+
+A last round with no checker is checked again in the unit's code round: its checker is given
+that round's diff.
 
 Reads are counted stated / pieced / elsewhere / missing.
 
@@ -196,6 +207,16 @@ Rule text is quoted word for word. None is applied yet.
    expected one. Against: spec 008 plans "the optional ICM taper in `clutter.py`", so the
    module is due to gain the clutter model its name promises, and the rename breaks a public
    module path.
+7. **From the unit leads, not yet judged.** Move `migration.pulse_compress` to `dsp` (page 4
+   teaches it as its pulsed step; a public move). Glossary rows asked for: "blind rate" (page
+   4); link budget, fold, reach, slant range, range-Doppler map, matched receiver, duty cycle,
+   baseline (page 1; several are defined on their page and may need no row). `_fourier.py`
+   is imported only by `migration.py` and `datachip.py`, so it joins pages 07 and 08, not
+   page 4 (the lead agrees).
+8. **The commit email, for the owner.** Every commit of the pass is authored as the address in
+   `~/.gitconfig`, the same one `main`'s own commits carry. The owner's memory index says to
+   keep a different one. The lead changed no configuration; if the other address is wanted,
+   the branch can be re-authored before the pull request.
 6. **Every module on a page or on a named exception list.** The judge would extend proposal 2's
    check that far, so a new module cannot arrive with no page and no decision.
 
@@ -241,7 +262,10 @@ its own `fix(...)` commit with a test that fails first, in its unit's code round
 | 5 | `pipeline._pair` | two bursts at one PRF load, then die with a `ValueError` at detection | unconfirmed; page 5's unit |
 | 6 | `enu_to_range_azimuth_elevation_rad` | NaN elevation at the origin, unsaid in the docstring | page 2's code round |
 | 7 | `trajectory.py` `_starts`; `figures.py` opening | docstring shape `(n_legs + 1, 4)` against 5 values; "relative to the peak" against `render_cancellation` | confirmed at triage; unit 8 |
-| 8 | `config/scenario_001_fmcw_low_prf.toml` | its description's "80 m/s aircraft" matches nothing in the scenario | page 4's unit |
+| 8 | `config/scenario_001_fmcw_low_prf.toml` | its description's "80 m/s aircraft" is the old spec's design speed; the aircraft runs -110.6 to +78.6 m/s of bistatic rate | new wording drafted and checked; page 4's code round, its own commit |
+| 10 | `figures.render_range_doppler` | a gated map's dashed range line is folded by the gate's span from zero: on scenario 004 it lands at 395.2 m against a truth of 5000 m, off the figure | page 4's checker confirmed through the renderer; unit 8 (`figures.py`) |
+| 11 | `migration.pulse_compress` | flattens a whole-PRI pulsed cube with a channel axis into one stream (peak 9.25 dB low, at the wrong column) | found by page 4's checker; latent, since `scenario.py` refuses a receive array off FMCW; the migration page's unit |
+| 12 | `dsp.fold_range_rate_mps` | returns -0.0 for zero | cosmetic; page 4's code round if its checker thinks it worth a commit |
 
 ## Renames and words: the judge's verdicts
 
@@ -252,8 +276,8 @@ compatibility shims; `!` and a `BREAKING CHANGE:` footer".
 
 | Proposal | Verdict | What happens, and when |
 | :-- | :-- | :-- |
-| `Radar.unambiguous_bistatic_range_m`, `unambiguous_bistatic_range_rate_mps`, `unambiguous_delay_s` | go | become `range_period_m`, `rate_period_mps`, `delay_period_s`: 60 lines in 13 files, and the two keys the `geometry` stage prints. One `refactor!` commit on the pass branch, code and pages together, after 01:50 |
-| `FixedDiscretes.report_probability` and its TOML key | go | become `detection_probability`: 10 lines in 5 files. Same commit; it also drops the glossary's "`report_probability` excepted" |
+| `Radar.unambiguous_bistatic_range_m`, `unambiguous_bistatic_range_rate_mps`, `unambiguous_delay_s` | go | become `range_period_m`, `rate_period_mps`, `delay_period_s`: 60 lines in 13 files, and the two keys the `geometry` stage prints. **Done**, `6444e2a` |
+| `FixedDiscretes.report_probability` and its TOML key | go | become `detection_probability`: 10 lines in 5 files. **Done**, same commit; it also drops the glossary's "`report_probability` excepted" |
 | "batch" | go, prose only | one meaning, a block of samples processed as one (glossary row added). The tracker's hand-over is "a sector's plots" or a `Scan`; vectorised code is "vectorised". Each module's unit changes its own docstrings; the private alias `Batch` in `scan_tracker.py` is renamed in page 6's unit |
 | "stage" | no rename | public on 226 lines in 73 files. The glossary row now has one meaning and says which pages each stage covers. That `rd` already runs CFAR is a structure question for the `verify/chain` unit |
 | private `_check_dwell` | go | `_check_burst`, in page 3's code round |
@@ -261,7 +285,8 @@ compatibility shims; `!` and a `BREAKING CHANGE:` footer".
 | every page's heading "What this stage does" | open, for the owner | write.md fixes the heading; page 1 is not a stage, and the headings are anchors |
 
 A unit branch cut before the rename commit meets a conflict on its page when it is rebased:
-keep the unit's text and apply the same renames to it.
+keep the unit's text and run `sed -E -f renames.sed` on it (the script is in
+`CLAUDE-readability-prompts/`). Pages 2 to 4 went in that way.
 
 ## Rulings
 
@@ -296,6 +321,17 @@ None yet. A ruling that outlives the pass moves to check.md's "Rulings from code
 - **Waking a large idle agent re-caches all it holds** (the owner's warning). A writer carries
   about 270 thousand tokens after two rounds, so a small job long after it stopped goes to a
   fresh agent with a short brief. The pass lead batches its own work into few turns.
+- **Unit leads work.** Two ran a page from a standing prompt to its commit and handed back
+  thirty lines each; the pass lead's part shrank to merging and ruling. What they taught the
+  prompt: wait in the foreground on the report file (a lead's turn that ends is asked for its
+  hand-back at once); give the opening its own line budget (one grew to 120 lines); a line
+  cap in a clause-sized round makes a writer cut what is not on the list; a cut-off checker
+  is resumed, not replaced, and writes its report file early.
+- **Round 2's checker gives exact clauses**, so round 3 is a fresh writer with a ten-line
+  list and the lead's diff-read: about 95 thousand Opus tokens against 290 thousand to wake
+  the first writer.
+- **The limit that stopped two unit leads lost nothing.** Reports were on disk; a message
+  after the reset set each going from where it stopped.
 - **A unit lead cannot reach a writer the pass lead started**, so a unit handed over mid-way
   starts its own writer from the earlier hand-backs.
 - **A background push reported through a pipe hid its failure.** Read the push's own output.
@@ -305,7 +341,8 @@ None yet. A ruling that outlives the pass moves to check.md's "Rulings from code
 ## Usage
 
 The owner's figures, percent used, always in the order 5-hour window, weekly, Fable: 6, 43, 43
-at the start; 33, 47, 49 after triage and round 1's launch; 75, 54, 61 at 23:05. Fable is the
+at the start; 33, 47, 49 after triage and round 1's launch; 75, 54, 61, then 87, 56, 62 late on
+12-03; the 5-hour window ran out before its 01:50 reset and the work restarted at 01:54. Fable is the
 scarce one: about 35 points are left to spend by 11:00, some 17 to 20 checker or unit-lead runs. The 5-hour window resets
 at 01:50; if it runs out first, the work restarts then.
 
@@ -315,13 +352,17 @@ at 01:50; if it runs out first, the work restarts then.
 | Judge on new pages | 0 | 0 | 1 |
 | Round 1: glossary, pages 1 to 3 | 12 | 4 | 4 |
 | Rounds 2 and 3 so far, and the judge on renames | 3 | 4 resumed | 2 |
-| Unit leads started (pages 1 and 4; each starts its own agents) | | | 2 |
+| Unit leads for the pages of 1 and 4, with their own agents | 6 | 2, resumed | 2 leads, 2 checkers |
+| Round-2 checks and round 3 of pages 2 and 3; page 4's last opening read | 7 | 2 | 2 |
+| The rename commit | | 1 | |
+| Code rounds started (pages 1 to 4) | | | 4 leads |
 
 ## Next
 
-1. After the 01:50 reset: page 2 goes to a unit lead for its round-2 check; the rename commit
-   lands on the pass branch (an Opus agent applies the judge's table; tests named there).
-2. As each unit lead hands back a committed page: rebase on the pass branch, fast-forward,
-   push, then send that lead its code round.
-3. Pages 5 and 6, the new pages 07 to 13, the specs and the intern tasks follow as the Fable
-   limit allows; at the present rate they are not reached by 11:00.
+1. Four code rounds are running (pages 1 to 4). As each lead hands back its commits: rebase on
+   the pass branch, fast-forward, push.
+2. When page 3's pair is in, proposal 1 (check.md's sentences about that pair) is settled from
+   the lead's list of what is now true.
+3. Then, as the Fable limit allows: page 5 with `detection.py` and `pipeline.py`, page 6, the
+   new pages 07 to 13, the specs, the intern tasks.
+4. A draft pull request into `main` once the first pair is pushed.
