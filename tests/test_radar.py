@@ -286,6 +286,25 @@ class TestGeometry:
         with pytest.raises(ValueError, match=r"range > 0"):
             S1_PAIR.geometry(targets_m, np.zeros(3))
 
+    @pytest.mark.parametrize(
+        "range_m",
+        [0.0, -5.0, math.nan, math.inf, [1.0e4, 0.0]],
+        ids=["zero", "negative", "nan", "inf", "one-of-two-zero"],
+    )
+    def test_a_monostatic_target_on_the_site_is_rejected(
+        self, range_m: float | list[float]
+    ) -> None:
+        """Catches a zero range reaching the radar equation as infinite power.
+
+        A negative range gave a finite power and a negative delay, with no warning.
+        """
+        with pytest.raises(ValueError, match="off the site: range_m must be finite and > 0"):
+            TargetGeometry.monostatic(range_m, 0.0)
+
+    def test_a_monostatic_geometry_of_no_targets_is_allowed(self) -> None:
+        """Catches a range check that refuses no targets, which ``test_signal.py`` builds."""
+        assert TargetGeometry.monostatic(np.zeros(0), 0.0).range_tx_m.shape == (0,)
+
     def test_a_hand_built_geometry_must_agree_on_the_number_of_targets(self) -> None:
         good = TargetGeometry.monostatic([1.0e4, 2.0e4], 0.0)
         with pytest.raises(ValueError, match=r"bistatic_range_rate_mps must have shape \(2,\)"):

@@ -227,6 +227,7 @@ class TargetGeometry:
     ) -> TargetGeometry:
         """Return one site's geometry: twice the slant range and its derivatives, beta 0.
 
+        ``range_m`` must be finite and above zero.
         ``radial_velocity_mps`` and ``radial_acceleration_mps2`` are one-way, positive receding.
         """
         range_arr, rate_arr, azimuth_arr, elevation_arr, acceleration_arr = np.broadcast_arrays(
@@ -236,6 +237,9 @@ class TargetGeometry:
             np.asarray(elevation_rad, dtype=np.float64),
             np.asarray(radial_acceleration_mps2, dtype=np.float64),
         )
+        if not np.all((range_arr > 0.0) & np.isfinite(range_arr)):
+            msg = "every target must be off the site: range_m must be finite and > 0."
+            raise ValueError(msg)
         angles_rad = np.stack([azimuth_arr, elevation_arr], axis=-1)
         return cls(
             range_tx_m=range_arr.copy(),

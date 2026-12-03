@@ -168,7 +168,8 @@ keeps both unhalved; only `figures.display_axes` halves them, for a monostatic r
      either, $\beta$ is $\pi$ to within 1e-6 rad, and $R_b = L_b$; monostatic, $\beta$ is
      exactly 0. The cosine is clipped, so neither is NaN;
    - `TargetGeometry.monostatic(range_m, radial_velocity_mps)` doubles a slant range and its
-     one-way rate into one site's route, and does not check the range: zero gives infinite power.
+     one-way rate into one site's route; like `Radar.geometry` it refuses a target on the site: a
+     range that is zero, negative, NaN or infinite raises `ValueError`.
 5. **Paths.** `line_of_sight_paths(radar, geometry, rcs_m2)` returns a `PropagationPaths`, one
    path per target: `delay_s` from `propagation_delay_s(bistatic_range_m)` and `doppler_hz` from
    `doppler_shift_hz(bistatic_range_rate_mps, wavelength_m)`, all targets in one call;
