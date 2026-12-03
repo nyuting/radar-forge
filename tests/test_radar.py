@@ -7,6 +7,7 @@ transforms are tested in ``test_coordinates.py``.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import numpy as np
@@ -79,6 +80,23 @@ class TestTransmitter:
         with pytest.raises(ValueError, match="'fmcw' or 'pulsed'"):
             Transmitter(9.8e9, 2.0e6, 100.0, 30.0, 1.0e-3, 1.0e3, waveform="cw")  # type: ignore[arg-type]  # deliberately bad value
 
+    @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "carrier_frequency_hz",
+            "bandwidth_hz",
+            "transmit_power_w",
+            "gain_tx_dbi",
+            "chirp_duration_s",
+            "prf_hz",
+        ],
+    )
+    def test_rejects_a_setting_that_is_not_finite(self, field: str, value: float) -> None:
+        """Catches ``nan <= 0.0`` being false: a NaN passed every check, and infinity most."""
+        with pytest.raises(ValueError, match=f"{field} must be finite"):
+            dataclasses.replace(S1_TRANSMITTER, **{field: value})
+
 
 class TestReceiver:
     def test_noise_figure_of_three_db_is_about_a_factor_of_two(self) -> None:
@@ -100,6 +118,13 @@ class TestReceiver:
         with pytest.raises(ValueError, match="strictly positive"):
             Receiver(0.0, 30.0, 3.0)
 
+    @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+    @pytest.mark.parametrize("field", ["sample_rate_hz", "gain_rx_dbi", "noise_figure_db"])
+    def test_rejects_a_setting_that_is_not_finite(self, field: str, value: float) -> None:
+        """Catches a NaN or infinite setting passing: NaN fails no comparison, the gain had none."""
+        with pytest.raises(ValueError, match=f"{field} must be finite"):
+            dataclasses.replace(S1_RECEIVER, **{field: value})
+
     def test_noise_density_is_kt0_times_the_noise_figure(self) -> None:
         """-174 dBm/Hz + F, the first line of every link budget."""
         density_dbm_per_hz = 10.0 * np.log10(S1_RECEIVER.noise_density_w_per_hz * 1e3)
@@ -117,6 +142,13 @@ class TestSite:
     def test_rejects_an_impossible_latitude(self) -> None:
         with pytest.raises(ValueError, match=r"\[-90, 90\]"):
             Site(91.0, 103.0, 60.0)
+
+    @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+    @pytest.mark.parametrize("field", ["latitude_deg", "longitude_deg", "altitude_m"])
+    def test_rejects_a_coordinate_that_is_not_finite(self, field: str, value: float) -> None:
+        """Catches a NaN latitude passing ``abs(x) > 90``, and longitude and altitude unchecked."""
+        with pytest.raises(ValueError, match=f"{field} must be finite"):
+            dataclasses.replace(DUKE, **{field: value})
 
     def test_a_site_is_the_origin_of_its_own_frame(self) -> None:
         """Exactly zero, which is what makes a collocated radar exactly monostatic."""

@@ -76,7 +76,9 @@ class Transmitter:
     waveform: WaveformKind = "fmcw"
 
     def __post_init__(self) -> None:
-        """Reject a non-positive quantity, an unknown waveform, or a duty cycle above one."""
+        """Reject NaN, infinity, a non-positive quantity, a bad waveform, or a duty above one."""
+        _check_finite(self, "carrier_frequency_hz", "bandwidth_hz", "transmit_power_w")
+        _check_finite(self, "gain_tx_dbi", "chirp_duration_s", "prf_hz")
         _check_positive(self, "carrier_frequency_hz", "bandwidth_hz", "transmit_power_w")
         _check_positive(self, "chirp_duration_s", "prf_hz")
         if self.waveform not in ("fmcw", "pulsed", "noise"):
@@ -128,7 +130,8 @@ class Receiver:
     noise_figure_db: float
 
     def __post_init__(self) -> None:
-        """Reject a non-positive sample rate or a negative noise figure."""
+        """Reject NaN, infinity, a non-positive sample rate or a negative noise figure."""
+        _check_finite(self, "sample_rate_hz", "gain_rx_dbi", "noise_figure_db")
         _check_positive(self, "sample_rate_hz")
         if self.noise_figure_db < 0.0:
             msg = "noise_figure_db must be non-negative; a receiver cannot improve the SNR."
@@ -164,7 +167,8 @@ class Site:
     altitude_m: float
 
     def __post_init__(self) -> None:
-        """Reject a latitude outside [-90, 90] degrees."""
+        """Reject NaN, infinity, or a latitude outside [-90, 90] degrees."""
+        _check_finite(self, "latitude_deg", "longitude_deg", "altitude_m")
         if abs(self.latitude_deg) > 90.0:
             msg = f"latitude_deg must lie in [-90, 90]; got {self.latitude_deg!r}."
             raise ValueError(msg)
@@ -452,7 +456,16 @@ def _direction(
     return unit_vector, np.stack([azimuth_rad, elevation_rad], axis=-1)
 
 
-# Argument checks shared by the transmitter and the receiver.
+# Argument checks shared by the transmitter, the receiver and the site.
+
+
+def _check_finite(settings: Transmitter | Receiver | Site, *names: str) -> None:
+    """Raise ``ValueError`` naming the first of ``names`` whose value is NaN or infinite."""
+    for name in names:
+        value = getattr(settings, name)
+        if not math.isfinite(value):
+            msg = f"{name} must be finite; got {value!r}."
+            raise ValueError(msg)
 
 
 def _check_positive(settings: Transmitter | Receiver, *names: str) -> None:
