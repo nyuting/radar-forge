@@ -1,12 +1,14 @@
 r"""The radar: transmitter, receiver, sites, and the route geometry of a target.
 
-One :class:`Radar` covers monostatic and bistatic: ``rx_site=None`` is the zero-baseline,
-monostatic case. Sites are stationary and synchronised, with no direct signal. A
-target's route has transmit and receive ranges :math:`R_T`, :math:`R_R`, the
-bistatic range :math:`R_b = R_T + R_R` (monostatic :math:`2R`) and its rate
-:math:`dR_b/dt`, positive receding. Positions are WGS-84 local east, north, up
-metres; azimuth is zero north, clockwise (``spec/data-001-formats.md`` §5). The conversions
-between geodetic, ENU and range-azimuth-elevation live in :mod:`radar_forge.coordinates`.
+Its page is ``docs/user-guide/01-radar-and-link-budget.md``; the page's steps done here:
+
+- the transmitter and the receiver: :class:`Transmitter`, :class:`Receiver`;
+- the radar: :class:`Site`, :class:`Radar`;
+- the resolution and the periods: ``Radar.wavelength_m`` to ``Radar.rate_period_mps``;
+- the geometry: :meth:`Radar.geometry`, returning a :class:`TargetGeometry` (page 2).
+
+The target, and the power and the SNR, are :mod:`radar_forge.propagation`'s steps; the SNR's
+noise is ``Radar.noise_power_matched_w``.
 
 References
 ----------
@@ -57,28 +59,12 @@ WaveformKind = Literal["fmcw", "pulsed", "noise"]
 """Which waveform family a transmitter emits: deramped FMCW, a pulse train or a noise code."""
 
 
-def range_resolution_m(bandwidth_hz: ArrayLike) -> NDArray[np.float64]:
-    r"""Return the monostatic range resolution :math:`c/2B`, m (Richards [1], §4.6.1)."""
-    result: NDArray[np.float64] = SPEED_OF_LIGHT_MPS / (
-        2.0 * np.asarray(bandwidth_hz, dtype=np.float64)
-    )
-    return result
-
-
-def sweep_rate_hzps(bandwidth_hz: ArrayLike, chirp_duration_s: ArrayLike) -> NDArray[np.float64]:
-    r"""Return the chirp slope :math:`\alpha = B/T`, Hz/s."""
-    result: NDArray[np.float64] = np.asarray(bandwidth_hz, dtype=np.float64) / np.asarray(
-        chirp_duration_s, dtype=np.float64
-    )
-    return result
-
-
 @dataclass(frozen=True)
 class Transmitter:
     """A radar transmitter; when pulsed, its power is peak power and its chirp is the pulse.
 
-    A continuous noise code has no chirp: ``chirp_duration_s`` is its correlation batch, the
-    slow-time interval, and ``prf_hz`` the batch rate, so the duty cycle is one.
+    A continuous noise code has no chirp: ``chirp_duration_s`` is its correlation batch and
+    ``prf_hz`` the batch rate.
     """
 
     carrier_frequency_hz: float
@@ -91,11 +77,8 @@ class Transmitter:
 
     def __post_init__(self) -> None:
         """Reject a non-positive quantity, an unknown waveform, or a duty cycle above one."""
-        positive = ("carrier_frequency_hz", "bandwidth_hz", "transmit_power_w", "chirp_duration_s")
-        for name in (*positive, "prf_hz"):
-            if getattr(self, name) <= 0.0:
-                msg = f"{name} must be strictly positive; got {getattr(self, name)!r}."
-                raise ValueError(msg)
+        _check_positive(self, "carrier_frequency_hz", "bandwidth_hz", "transmit_power_w")
+        _check_positive(self, "chirp_duration_s", "prf_hz")
         if self.waveform not in ("fmcw", "pulsed", "noise"):
             msg = f"waveform must be 'noise', 'fmcw' or 'pulsed'; got {self.waveform!r}."
             raise ValueError(msg)
@@ -125,13 +108,20 @@ class Transmitter:
 
     @property
     def sweep_rate_hzps(self) -> float:
-        r"""Chirp slope :math:`\alpha = B/T`, Hz/s."""
+        r"""Chirp slope :math:`\alpha = B/T_c`, Hz/s."""
         return float(sweep_rate_hzps(self.bandwidth_hz, self.chirp_duration_s))
+
+
+def sweep_rate_hzps(bandwidth_hz: ArrayLike, chirp_duration_s: ArrayLike) -> NDArray[np.float64]:
+    r"""Return the chirp slope :math:`\alpha = B/T_c`, Hz/s."""
+    bandwidth_arr = np.asarray(bandwidth_hz, dtype=np.float64)
+    result: NDArray[np.float64] = bandwidth_arr / np.asarray(chirp_duration_s, dtype=np.float64)
+    return result
 
 
 @dataclass(frozen=True)
 class Receiver:
-    """A complex-baseband radar receiver; FMCW samples the deramped beat, NF is at 290 K."""
+    """A complex-baseband receiver; FMCW samples the deramped beat. Noise figure is at 290 K."""
 
     sample_rate_hz: float
     gain_rx_dbi: float
@@ -139,9 +129,7 @@ class Receiver:
 
     def __post_init__(self) -> None:
         """Reject a non-positive sample rate or a negative noise figure."""
-        if self.sample_rate_hz <= 0.0:
-            msg = f"sample_rate_hz must be strictly positive; got {self.sample_rate_hz!r}."
-            raise ValueError(msg)
+        _check_positive(self, "sample_rate_hz")
         if self.noise_figure_db < 0.0:
             msg = "noise_figure_db must be non-negative; a receiver cannot improve the SNR."
             raise ValueError(msg)
@@ -163,16 +151,13 @@ class Receiver:
 
     @property
     def noise_power_per_sample_w(self) -> float:
-        r"""Noise in one complex sample, :math:`N_0 f_s`, W: a sampler spans :math:`f_s` of band."""
+        r"""Noise in one complex sample, :math:`N_0 f_s`, W."""
         return self.noise_density_w_per_hz * self.sample_rate_hz
 
 
 @dataclass(frozen=True)
 class Site:
-    """A fixed antenna position; ``altitude_m`` is above the WGS-84 ellipsoid, not sea level.
-
-    The ellipsoid is NIMA [3]'s; :mod:`radar_forge.coordinates` does the conversions.
-    """
+    """A fixed antenna position; ``altitude_m`` is above the WGS-84 ellipsoid (NIMA [3])."""
 
     latitude_deg: float
     longitude_deg: float
@@ -186,9 +171,9 @@ class Site:
 
     def enu_m(self, origin: Site) -> NDArray[np.float64]:
         """Return this site in ``origin``'s east, north, up frame, ``(3,)``, m."""
-        site = (self.latitude_deg, self.longitude_deg, self.altitude_m)
+        geodetic = (self.latitude_deg, self.longitude_deg, self.altitude_m)
         return geodetic_to_enu_m(
-            *site, origin.latitude_deg, origin.longitude_deg, origin.altitude_m
+            *geodetic, origin.latitude_deg, origin.longitude_deg, origin.altitude_m
         )
 
 
@@ -196,12 +181,11 @@ class Site:
 class TargetGeometry:
     r"""Each target's route, transmitter to target to receiver, as ``(n_targets,)`` arrays.
 
-    ``range_tx_m`` runs from the transmitter site and ``range_rx_m`` to the
-    receiver site; the rate is positive receding; :math:`\beta` is the angle at
-    the target, 0 monostatic and :math:`\pi` on the baseline; ``aod_rad`` and
-    ``aoa_rad`` are ``(n_targets, 2)`` (azimuth, elevation), each in its own
-    site's frame (Willis [2] §1.2). ``bistatic_range_acceleration_mps2`` is
-    :math:`\ddot R_b`, positive when the rate grows; it defaults to zero.
+    Rates are positive receding.
+    :math:`\beta` is the angle at the target (Willis [2] §1.2); ``aod_rad`` and ``aoa_rad`` are
+    ``(n_targets, 2)`` (azimuth clockwise from north, elevation up from the horizon), rad, each
+    in its own site's frame.
+    ``bistatic_range_acceleration_mps2`` is :math:`\ddot R_b`, zero by default.
     """
 
     range_tx_m: NDArray[np.float64]
@@ -219,8 +203,8 @@ class TargetGeometry:
         """Reject fields that disagree on the number of targets; store one acceleration each."""
         n_targets = np.size(self.range_tx_m)
         if np.shape(self.bistatic_range_acceleration_mps2) == ():
-            acceleration_mps2 = np.zeros(n_targets) + self.bistatic_range_acceleration_mps2
-            object.__setattr__(self, "bistatic_range_acceleration_mps2", acceleration_mps2)
+            route_acceleration_mps2 = np.zeros(n_targets) + self.bistatic_range_acceleration_mps2
+            object.__setattr__(self, "bistatic_range_acceleration_mps2", route_acceleration_mps2)
         for name, value in vars(self).items():
             expected = (n_targets, 2) if name in ("aod_rad", "aoa_rad") else (n_targets,)
             if np.shape(value) != expected:
@@ -237,11 +221,9 @@ class TargetGeometry:
         elevation_rad: ArrayLike = 0.0,
         radial_acceleration_mps2: ArrayLike = 0.0,
     ) -> TargetGeometry:
-        """Return one site's geometry: twice the range and its derivatives (receding), beta 0.
+        """Return one site's geometry: twice the slant range and its derivatives, beta 0.
 
-        ``radial_velocity_mps`` and ``radial_acceleration_mps2`` are the one-way (monostatic)
-        range rate and its derivative, positive receding: the radial velocity, the one name
-        besides a halved display that the glossary (``docs/user-guide/README.md``) allows.
+        ``radial_velocity_mps`` and ``radial_acceleration_mps2`` are one-way, positive receding.
         """
         range_arr, rate_arr, azimuth_arr, elevation_arr, acceleration_arr = np.broadcast_arrays(
             np.atleast_1d(np.asarray(range_m, dtype=np.float64)),
@@ -281,11 +263,7 @@ class Radar:
     rx_site: Site | None = None
 
     def __post_init__(self) -> None:
-        """Reject a pulsed receiver sampling below the bandwidth (FMCW may: it deramps).
-
-        A noise code is white across the sampled band, so its bandwidth is the sample rate, and
-        continuous, so its batch is its PRI.
-        """
+        """Reject a pulsed sample rate below B; a noise code's not B, or batch not its PRI."""
         waveform, sample_rate_hz = self.transmitter.waveform, self.receiver.sample_rate_hz
         if waveform == "pulsed" and sample_rate_hz < self.transmitter.bandwidth_hz:
             msg = "a pulsed receiver's sample_rate_hz is below bandwidth_hz; the pulse would alias."
@@ -315,6 +293,18 @@ class Radar:
         return float(np.linalg.norm(self._receive_site.enu_m(self.tx_site)))
 
     @property
+    def n_samples_per_chirp(self) -> int:
+        """Fast-time samples spanning one chirp or pulse; a noise code's correlation batch."""
+        return round(self.transmitter.chirp_duration_s * self.receiver.sample_rate_hz)
+
+    @property
+    def n_samples_per_pri(self) -> int:
+        """Fast-time samples in one repetition interval: a cube's row length."""
+        return round(self.transmitter.pulse_repetition_interval_s * self.receiver.sample_rate_hz)
+
+    # The resolution and the periods.
+
+    @property
     def wavelength_m(self) -> float:
         """Carrier wavelength, m."""
         return self.transmitter.wavelength_m
@@ -328,14 +318,9 @@ class Radar:
     def delay_period_s(self) -> float:
         r"""Delay period the map wraps at: one PRI; FMCW :math:`f_s/\alpha` (Oppenheim [7]_ §8.5).
 
-        Pulsed, the map holds ``round(PRI f_s)`` samples, equal whenever the PRI is a whole number
-        of samples (every config is). FMCW, it mirrors :func:`~radar_forge.dsp.range_bin_centres_m`
-        and can exceed the chirp (S3, ``scenario_001_fmcw_dual_prf``: :math:`2T_c` at
-        :math:`f_s = 2B`), though a sawtooth deramp caps the physical reach at :math:`T_c` (Charvat
-        [6]_, ch. 3). A noise code folds nothing,
-        so it is infinite: batched correlation reads each lag whole, past its own batch, and the
-        map is a window of lags, :math:`c\,m/f_s` for ``m < n_range_lags``
-        (:func:`~radar_forge.pipeline.map_axes`), which an echo beyond it misses.
+        Pulsed, the map wraps after ``round(PRI f_s)`` samples: the PRI when that is whole.
+        FMCW, it can exceed the chirp, past the chirp cap (Charvat [6]_, ch. 3). A noise code
+        folds nothing: infinite.
         """
         if self.transmitter.waveform == "noise":
             return math.inf
@@ -345,36 +330,26 @@ class Radar:
 
     @property
     def range_period_m(self) -> float:
-        r"""Span of the map's range axis, :math:`c\,\tau_{ua}`, m; half of it monostatic.
+        r"""Range period :math:`c\,\tau_{ua}`, m, in route length: where the map's range axis wraps.
 
-        Infinite for a noise code, which folds nothing; that map's
-        :attr:`~radar_forge.pipeline.RangeDopplerProduct.range_period_m` is instead the width of
-        its lag window, which does not wrap.
+        It is the axis's whole span unless the map is range-gated.
+        Infinite for a noise code; its map's
+        :attr:`~radar_forge.pipeline.RangeDopplerProduct.range_period_m` is its lag window's width.
         """
         return SPEED_OF_LIGHT_MPS * self.delay_period_s
 
     @property
     def rate_period_mps(self) -> float:
-        r"""Rate span before folding, :math:`\lambda\,\mathrm{PRF}`, m/s (Richards [1] §3.1.3)."""
+        r"""Rate period :math:`\lambda\,\mathrm{PRF}` of the route's rate, m/s.
+
+        It is twice the radial-velocity span for one site (Richards [1] §3.1.3).
+        """
         return self.wavelength_m * self.transmitter.prf_hz
 
-    @property
-    def noise_power_matched_w(self) -> float:
-        r"""Noise in the transmitted band, :math:`k T_0 B F`, W: the radar-equation term."""
-        return self.receiver.noise_density_w_per_hz * self.transmitter.bandwidth_hz
-
-    @property
-    def n_samples_per_chirp(self) -> int:
-        """Fast-time samples spanning one chirp or pulse; a noise code's correlation batch."""
-        return round(self.transmitter.chirp_duration_s * self.receiver.sample_rate_hz)
-
-    @property
-    def n_samples_per_pri(self) -> int:
-        """Fast-time samples in one repetition interval: a cube's row length."""
-        return round(self.transmitter.pulse_repetition_interval_s * self.receiver.sample_rate_hz)
+    # The geometry.
 
     def sites_enu_m(self, origin: Site | None = None) -> NDArray[np.float64]:
-        """Return the transmitter and receiver sites in ``origin``'s frame (default: receiver's)."""
+        """Return both sites, transmitter first, ``(2, 3)``, in ``origin``'s frame (receiver's)."""
         origin_site = self._receive_site if origin is None else origin
         return np.stack([self.tx_site.enu_m(origin_site), self._receive_site.enu_m(origin_site)])
 
@@ -388,21 +363,10 @@ class Radar:
     ) -> TargetGeometry:
         r"""Return the route geometry of targets at given positions, velocities, accelerations.
 
-        Each is ``(n_targets, 3)`` in ``origin``'s ENU frame, by default the
-        receiver's. The rate is :math:`\vec v\cdot(\hat u_T + \hat u_R)`; the law of
-        cosines gives :math:`\beta`, clipped to be exactly 0 at zero baseline and
-        :math:`\pi`, not NaN, on it. The departure vector is rotated into the
-        transmitter's own axes, so each angle is in its site's frame (Willis [2] ch. 3).
-        A leg :math:`R = |\vec p - \vec s|` has :math:`\dot R = \hat u\cdot\vec v`, and
-        :math:`\dot{\hat u} = (\vec v - \hat u\dot R)/R` gives its acceleration
-
-        .. math::
-
-            \ddot R = \hat u\cdot\vec a + \left(|\vec v|^2 - \dot R^2\right)/R,
-
-        the second term the velocity across the line of sight turning it;
-        :math:`\ddot R_b` sums both legs. Without ``acceleration_enu_mps2`` it is
-        zero, not this with :math:`\vec a = 0`: the paths then keep a constant rate.
+        Each is ``(n_targets, 3)`` in ``origin``'s ENU frame, by default the receiver's (Willis
+        [2] ch. 3). :math:`\beta` is clipped: exactly 0 at zero baseline, :math:`\pi`, not NaN,
+        on it. Without ``acceleration_enu_mps2``, :math:`\ddot R_b` is zero, not its value at
+        :math:`\vec a = 0`.
 
         Examples
         --------
@@ -421,32 +385,49 @@ class Radar:
         if not (np.all(range_tx_m > 0.0) and np.all(range_rx_m > 0.0)):
             msg = "every target must be off both sites: a direction from a site needs range > 0."
             raise ValueError(msg)
-        unit_tx, aod_rad = _look(offset_tx_m, range_tx_m, self.tx_site, origin_site)
-        unit_rx, aoa_rad = _look(offset_rx_m, range_rx_m, self._receive_site, origin_site)
+        unit_tx, aod_rad = _direction(offset_tx_m, range_tx_m, self.tx_site, origin_site)
+        unit_rx, aoa_rad = _direction(offset_rx_m, range_rx_m, self._receive_site, origin_site)
+        # In the origin's frame, as the ranges are: `Radar.baseline_m`, in the transmitter's,
+        # differs in the last bits.
         baseline_m = np.sqrt(np.sum((rx_enu_m - tx_enu_m) ** 2))
-        cosine = (range_tx_m**2 + range_rx_m**2 - baseline_m**2) / (2.0 * range_tx_m * range_rx_m)
+        cos_beta = (range_tx_m**2 + range_rx_m**2 - baseline_m**2) / (2.0 * range_tx_m * range_rx_m)
         rate_tx_mps = np.sum(velocity_mps * unit_tx, axis=-1)
         rate_rx_mps = np.sum(velocity_mps * unit_rx, axis=-1)
-        acceleration_mps2: ArrayLike = 0.0
+        route_acceleration_mps2: ArrayLike = 0.0
         if acceleration_enu_mps2 is not None:
-            accel_mps2 = np.asarray(acceleration_enu_mps2, dtype=np.float64)
+            target_acceleration_mps2 = np.asarray(acceleration_enu_mps2, dtype=np.float64)
             speed_squared = np.sum(velocity_mps**2, axis=-1)
-            acceleration_mps2 = (
-                np.sum(accel_mps2 * unit_tx, axis=-1)
-                + (speed_squared - rate_tx_mps**2) / range_tx_m
-                + np.sum(accel_mps2 * unit_rx, axis=-1)
-                + (speed_squared - rate_rx_mps**2) / range_rx_m
+            along_tx_mps2 = np.sum(target_acceleration_mps2 * unit_tx, axis=-1)
+            turning_tx_mps2 = (speed_squared - rate_tx_mps**2) / range_tx_m
+            along_rx_mps2 = np.sum(target_acceleration_mps2 * unit_rx, axis=-1)
+            turning_rx_mps2 = (speed_squared - rate_rx_mps**2) / range_rx_m
+            route_acceleration_mps2 = (
+                along_tx_mps2 + turning_tx_mps2 + along_rx_mps2 + turning_rx_mps2
             )
         return TargetGeometry(
             range_tx_m=range_tx_m,
             range_rx_m=range_rx_m,
             bistatic_range_m=range_tx_m + range_rx_m,
             bistatic_range_rate_mps=rate_tx_mps + rate_rx_mps,
-            bistatic_angle_rad=np.arccos(np.clip(cosine, -1.0, 1.0)),
+            bistatic_angle_rad=np.arccos(np.clip(cos_beta, -1.0, 1.0)),
             aod_rad=aod_rad,
             aoa_rad=aoa_rad,
-            bistatic_range_acceleration_mps2=np.asarray(acceleration_mps2, dtype=np.float64),
+            bistatic_range_acceleration_mps2=np.asarray(route_acceleration_mps2, dtype=np.float64),
         )
+
+    # The power and the SNR: the noise a caller divides `propagation.received_power_w` by.
+
+    @property
+    def noise_power_matched_w(self) -> float:
+        r"""Noise in the transmitted band, :math:`k T_0 B F`, W: the radar-equation term."""
+        return self.receiver.noise_density_w_per_hz * self.transmitter.bandwidth_hz
+
+
+def range_resolution_m(bandwidth_hz: ArrayLike) -> NDArray[np.float64]:
+    r"""Return the monostatic range resolution :math:`c/2B`, m (Richards [1], §4.6.1)."""
+    bandwidth_arr = np.asarray(bandwidth_hz, dtype=np.float64)
+    result: NDArray[np.float64] = SPEED_OF_LIGHT_MPS / (2.0 * bandwidth_arr)
+    return result
 
 
 def _slant_range_m(offset_enu_m: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -457,15 +438,27 @@ def _slant_range_m(offset_enu_m: NDArray[np.float64]) -> NDArray[np.float64]:
     return result
 
 
-def _look(
+def _direction(
     offset_enu_m: NDArray[np.float64], range_m: NDArray[np.float64], site: Site, origin: Site
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Return the unit vector, and (azimuth, elevation) in ``site``'s own frame (Misra [4] 4.A)."""
-    site_axes_m = offset_enu_m
+    offset_site_m = offset_enu_m
     if site != origin:
         origin_axes = enu_axes_in_ecef(origin.latitude_deg, origin.longitude_deg)
         site_axes = enu_axes_in_ecef(site.latitude_deg, site.longitude_deg)
-        site_axes_m = offset_enu_m @ (origin_axes @ site_axes.T)
-    _, azimuth_rad, elevation_rad = enu_to_range_azimuth_elevation_rad(site_axes_m)
+        offset_site_m = offset_enu_m @ (origin_axes @ site_axes.T)
+    _, azimuth_rad, elevation_rad = enu_to_range_azimuth_elevation_rad(offset_site_m)
     unit_vector = offset_enu_m / range_m[..., None]
     return unit_vector, np.stack([azimuth_rad, elevation_rad], axis=-1)
+
+
+# Argument checks shared by the transmitter and the receiver.
+
+
+def _check_positive(settings: Transmitter | Receiver, *names: str) -> None:
+    """Raise ``ValueError`` naming the first of ``names`` whose value is zero or less."""
+    for name in names:
+        value = getattr(settings, name)
+        if value <= 0.0:
+            msg = f"{name} must be strictly positive; got {value!r}."
+            raise ValueError(msg)

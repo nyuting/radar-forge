@@ -1,5 +1,8 @@
 r"""Decibels: a power or an amplitude to and from dB, each conversion written once.
 
+Its page is ``docs/user-guide/01-radar-and-link-budget.md``, whose link budget converts the
+antenna gains and the SNR here.
+
 A power ratio is :math:`10\log_{10}` of itself and an amplitude ratio (a voltage, a field, a
 magnitude) :math:`20\log_{10}`, so a signal's power and its amplitude are the same number of
 decibels [1]. MATLAB calls the pairs ``pow2db``/``db2pow`` and ``mag2db``/``db2mag``. A power in

@@ -162,10 +162,10 @@ never typed in ([conventions](README.md#conventions-used-on-every-page)); $T_0$ 
    `noise_power_per_sample_w`.
 2. **The radar** (`radar_forge.radar`). `Site(latitude_deg, longitude_deg, altitude_m)` is where an
    antenna stands, altitude above the WGS-84 ellipsoid. `Radar(transmitter, receiver, tx_site,
-   rx_site=None)` puts them together, monostatic with no `rx_site` and bistatic with one: one
-   class, as a monostatic radar is a bistatic one with a zero baseline. It gives `is_monostatic`,
-   `baseline_m`, `n_samples_per_chirp` and `n_samples_per_pri`, the row length of the
-   `(n_pulses, n_samples)` IQ cube. A `ValueError` comes from:
+   rx_site=None)` puts them together, monostatic with no `rx_site` and bistatic with one
+   elsewhere: one class, as a monostatic radar is a bistatic one with a zero baseline. It gives
+   `is_monostatic`, `baseline_m`, `n_samples_per_chirp` and `n_samples_per_pri`, the row length
+   of the `(n_pulses, n_samples)` IQ cube. A `ValueError` comes from:
    - `Site`, at a latitude beyond ±90°, which names no place on Earth;
    - `Radar`, at a pulsed receiver whose $f_s$ is below $B$, because the pulse would alias;
    - `Radar`, at a noise code whose $f_s$ is not $B$ exactly, because the code fills the sampled

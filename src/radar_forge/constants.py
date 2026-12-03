@@ -1,5 +1,8 @@
 """Physical constants — the single source of truth for the whole library.
 
+Its page is ``docs/user-guide/01-radar-and-link-budget.md``, whose link budget takes
+:math:`c`, :math:`k` and :math:`T_0` from here.
+
 Every physical constant used anywhere in ``radar_forge`` is defined here, once,
 and imported from here. Nothing else defines one, and nothing hardcodes a
 literal for one.
@@ -25,7 +28,8 @@ References
 .. [1] CODATA 2018 recommended values,
        https://physics.nist.gov/cuu/Constants/archive2018.html
 .. [2] M. I. Skolnik, *Introduction to Radar Systems*, 3rd ed., McGraw-Hill,
-       2001, §8.4 (atmospheric refraction: standard propagation).
+       2001, §2.3 (the reference noise temperature :math:`T_0`) and §8.4
+       (atmospheric refraction: standard propagation).
 .. [3] National Imagery and Mapping Agency, *Department of Defense World
        Geodetic System 1984*, NIMA TR8350.2, 3rd ed., Amendment 1, 2000, §3.2
        and Table 3.1 (defining parameters), Table 3.3 (derived constants).
@@ -50,14 +54,14 @@ __all__ = [
 # --------------------------------------------------------------------------- #
 
 SPEED_OF_LIGHT_MPS: Final[float] = 299_792_458.0
-"""Speed of light in vacuum, m/s. Exact by the 2019 SI definition of the metre.
+"""Speed of light in vacuum, m/s [1]_. Exact by the 2019 SI definition of the metre.
 
 Use this, never 3e8. The 0.07% error in 3e8 is 70 cm of range error at 1 km —
 larger than the range resolution of a 1 GHz-bandwidth automotive radar.
 """
 
 BOLTZMANN_JPK: Final[float] = 1.380_649e-23
-"""Boltzmann constant, J/K. Exact by the 2019 SI definition of the kelvin.
+"""Boltzmann constant, J/K [1]_. Exact by the 2019 SI definition of the kelvin.
 
 Thermal noise power in a bandwidth B is ``BOLTZMANN_JPK * T * B`` watts.
 """
@@ -67,7 +71,7 @@ Thermal noise power in a bandwidth B is ``BOLTZMANN_JPK * T * B`` watts.
 # --------------------------------------------------------------------------- #
 
 STANDARD_NOISE_TEMPERATURE_K: Final[float] = 290.0
-"""Reference noise temperature :math:`T_0`, K.
+"""Reference noise temperature :math:`T_0`, K (Skolnik [2]_, §2.3).
 
 The conventional reference temperature against which noise figure is
 defined. It is a
@@ -77,7 +81,7 @@ noise figure.
 """
 
 EARTH_RADIUS_M: Final[float] = 6_371_008.771_4
-"""Mean Earth radius, m (IUGG mean radius :math:`R_1`)."""
+"""Mean Earth radius, m (IUGG mean radius :math:`R_1`; [3]_, Table 3.3)."""
 
 FOUR_THIRDS_EARTH_RADIUS_M: Final[float] = 4.0 / 3.0 * EARTH_RADIUS_M
 """Effective Earth radius for radar horizon calculations, m.
