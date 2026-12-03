@@ -82,6 +82,13 @@ class TestGeodeticToEnu:
         with pytest.raises(ValueError, match=r"shape \(\.\.\., 3\)"):
             ecef_to_enu_m(np.zeros((4, 2)), 0.0, 0.0, 0.0)
 
+    def test_a_bad_reference_latitude_is_named_as_the_reference(self) -> None:
+        """Catches an error naming ``latitude_deg``, the point's argument in geodetic_to_enu_m."""
+        with pytest.raises(ValueError, match="reference_latitude_deg"):
+            ecef_to_enu_m(np.zeros(3), -90.1, 0.0, 0.0)
+        with pytest.raises(ValueError, match="reference_latitude_deg"):
+            geodetic_to_enu_m(0.0, 0.0, 0.0, 90.1, 0.0, 0.0)
+
 
 class TestSphericalCoordinates:
     def test_azimuth_is_zero_at_north_and_increases_clockwise(self) -> None:

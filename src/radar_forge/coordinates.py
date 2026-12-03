@@ -92,6 +92,9 @@ def ecef_to_enu_m(
     if ecef_arr.shape[-1] != 3:
         msg = f"ecef_m must have shape (..., 3) for (x, y, z); got {ecef_arr.shape}."
         raise ValueError(msg)
+    if np.any(np.abs(np.asarray(reference_latitude_deg, dtype=np.float64)) > 90.0):
+        msg = "reference_latitude_deg must lie in [-90, 90]; values outside it are not a latitude."
+        raise ValueError(msg)
     offset_m = ecef_arr - geodetic_to_ecef_m(
         reference_latitude_deg, reference_longitude_deg, reference_altitude_m
     )
