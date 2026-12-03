@@ -103,7 +103,7 @@ page 4, like page 3, still needs its checker.
 
 | Unit | Uncommitted in its worktree | Done, reports in `work/<unit>/` | Next step |
 | :-- | :-- | :-- | :-- |
-| Page 1 | `radar.py`, `constants.py`, `units.py` | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`, complete; bugs 1 and 2 confirmed), code reads of `radar.py` before and after and of `constants.py` and `units.py` before only (`code-read/`), `nothing-moved/` | rule on the checker's findings; the code reads still missing; the `refactor(radar)` commit; bugs 1 and 2, each a `fix(radar)` commit |
+| Page 1 | `radar.py`, `constants.py`, `units.py`; unit branch moved to `ea8b784` at 07:25, and nothing moved | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`, complete; bugs 1 and 2 confirmed), code reads of `radar.py` before and after and of `constants.py` and `units.py` before only (`code-read/`), `nothing-moved/`; the unit lead's rulings (Rulings, below; `lead-handback-code.md`) | a fresh Opus writer makes the checker's FALSE, LOST and RULE fixes; the `refactor(radar)` commit; bugs 1 and 2, each a `fix(radar)` commit; Sonnet code reads of `constants.py` and `units.py` after |
 | Page 2 | nothing: **done**, merged and pushed | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`: FALSE 1, LOST 2, RULE 3, TASTE 6; its §6 to §8 hold proposals for other units and six on the exemplar), `code-read/`, `nothing-moved/`; the last round (`writer-code2.md`, `last-round-code.diff`, `fixes/` with each failing run, `nothing-moved/compare-fixes.out`), `lead-handback-code.md` | a fresh Fable checker of `50e9ee2`, `b208a6d`, `a1dca25` (the resume prompt's first step) |
 | Page 3 | `signal.py`, the page, `tests/test_signal.py`, `tests/test_conventions.py` | writer (`writer-code-round1.md`), trim (`trim-report.md`), code reads of the original, refactored and trimmed module, `nothing-moved/`; each step saved apart in `fixes/0-refactor`, `1-delay`, `2-tab`, `3-jerk` | **a fresh code checker**, which also checks `last-round.diff` (the page's round 3 had none); the refactor commit; bugs 3, 4 and 9, each a `fix(signal)` commit |
 | Page 4 | `dsp.py`, one sentence of the page; the opening trim `895fac4` is committed on the unit branch | writer (`writer-code.md`), trim (`trim-code.md`), code reads before and after, `nothing-moved/` | **a fresh checker** of the code, `last-round.diff` and `trim.diff` (`checker-code.md` and `checker-code-pagediffs.md` are stubs); the refactor commit; bug 8 as `docs(config)`; bug 12 if the checker thinks it worth a commit. Its slow tests took 8 min 41 s |
@@ -341,8 +341,8 @@ its own `fix(...)` commit with a test that fails first, in its unit's code round
 
 | # | Where | What happens | State |
 | :-- | :-- | :-- | :-- |
-| 1 | `radar.py`: `Transmitter`, `Receiver`, `Site`, `PointTarget` | NaN passes every input check, because `nan <= 0.0` is false; infinity passes six fields | checker confirmed; fix is `not value > 0.0`, test adds `float("nan")` to `test_rejects_non_positive_quantities` |
-| 2 | `TargetGeometry.monostatic(0.0, 0.0)` | returns infinite power with warnings; a negative range passes silently | checker confirmed; raise `ValueError` for a range at or below zero |
+| 1 | `radar.py`: `Transmitter`, `Receiver`, `Site`, `PointTarget` | NaN passes every input check, because `nan <= 0.0` is false; infinity passes six fields, and the gains, longitude and altitude have no check at all | code checker confirmed. Page 1's lead ruled its fix: `_check_finite(settings, *names)`, first in each `__post_init__` over every numeric field, text `{name} must be finite; got {value!r}.`; tests for NaN, +inf, -inf in each field. This replaces the earlier plan (`not value > 0.0`). `PointTarget` (`propagation.py`) is a proposal: `if not self.rcs_m2 >= 0.0:` with today's text, then `if np.isinf(self.rcs_m2):` with `rcs_m2 must be finite; got inf.`; test `PointTarget(rcs_m2=nan)` and `(rcs_m2=inf)` |
+| 2 | `TargetGeometry.monostatic(0.0, 0.0)` | returns infinite power with warnings; a negative range passes silently | code checker confirmed. Fix: after `np.broadcast_arrays`, `if not np.all((range_arr > 0.0) & np.isfinite(range_arr)):` raises `every target must be off the site: range_m must be finite and > 0.`; an empty array passes; page 2's "does not check the range: zero gives infinite power" changes in the same commit. A hand-built `TargetGeometry` with a zero range still builds |
 | 3 | `signal._delayed`, the delay series | `OverflowError` once a path moves about 27.5 samples in a burst, and accurate only up to about 9.5 (the largest in any shipped scenario is 0.3) | checker confirmed, with a fix prototyped: shift whole samples circularly, run the series on the fraction. This is the overflow check.md describes as already fixed |
 | 4 | `fmcw_deramp_baseband` docstring | a literal tab where the maths meant a multiplication sign | checker confirmed; page 3's code round |
 | 9 | `stream_baseband` | a path with only a Doppler jerk gets no carrier phase: the jerk is left out of the `moving` mask | found by page 3's checker; no library code builds such a path |
@@ -356,6 +356,10 @@ its own `fix(...)` commit with a test that fails first, in its unit's code round
 | 13 | `ecef_to_enu_m` | a bad reference latitude raised an error naming `latitude_deg`, which in `geodetic_to_enu_m` is the point's own argument | **fixed**, `a1dca25`: `ecef_to_enu_m` checks and names `reference_latitude_deg`; test seen failing first |
 | 14 | `received_power_w` | at zero range returns `inf` (documented) with an unscoped `RuntimeWarning: divide by zero`; NaN when the cross-section is zero too. `TargetGeometry.monostatic(0, ...)` reaches it | page 2's checker, open for the owner: scope the division with `np.errstate` as `units.py:52` does (its recommendation, since the page documents `inf`), or raise; its own `fix(propagation)` commit |
 | 15 | `plot_simulator.poisson_clutter_plots` | a clutter region centred on the radar raises `ZeroDivisionError` at `radius_m / centre_range_m` (l.254); l.404 divides by `ranges` and warns for a target on the radar | page 2's checker reproduced it; the plot simulator's unit |
+| 16 | `Radar.geometry` | a NaN position is refused with the "off both sites" text; an infinite one is accepted, with three "invalid value" warnings and NaN directions | page 1's code checker confirmed; fix: before the ranges, `if not np.all(np.isfinite(position_m)):` raising `position_enu_m must be finite; got NaN or infinity.`; page 2 l.166 gains "a position that is NaN or infinite raises too". A NaN velocity still gives a NaN rate. Left: the owner's steps for page 1 name bugs 1 and 2 |
+| 17 | `TargetGeometry.__post_init__` | a scalar `range_tx_m` gets "must have shape (1,), as range_tx_m; got ()" (text only; the refusal is right) | page 1's code checker confirmed; optional fix: first, `if np.ndim(self.range_tx_m) != 1:` raising `range_tx_m must have shape (n_targets,); got ()`. Left, as 16 |
+| 18 | `radar.range_resolution_m`, `radar.sweep_rate_hzps` | a zero bandwidth or chirp gives inf with a divide warning; a negative bandwidth a negative resolution, silently (code.md §7) | page 1's code checker confirmed; fix: `if not np.all(bandwidth_arr > 0.0):` (both arguments for the sweep rate) raising `... must be strictly positive.`, as `dsp.py:360` does. `db_to_power(1e5)`'s overflow warning is right, not a bug. Left, as 16 |
+| 19 | `Radar.geometry` | a velocity of the wrong shape raises numpy's broadcast error, naming no argument; a scalar velocity is taken as (v, v, v) | page 1's code checker: minor; a guard accepting `(3,)`, `(1, 3)`, `(n_targets, 3)` would refuse the scalar accepted today, so **the owner decides** |
 
 ## Renames and words: the judge's verdicts
 
@@ -380,7 +384,19 @@ keep the unit's text and run `sed -E -f renames.sed` on it (the script is in
 
 ## Rulings
 
-None yet. A ruling that outlives the pass moves to check.md's "Rulings from code rewrites".
+A ruling that outlives the pass moves to check.md's "Rulings from code rewrites".
+
+**Page 1's code round** (the unit lead, on `checker-code1.md`, 2026-12-04). Every FALSE, LOST and
+RULE finding is accepted with the checker's fix line: the noise comment names a caller, not
+`propagation.py`; `range_period_m` is where the axis wraps, its span unless range-gated; rates
+positive receding, the azimuth convention and whose rate the rate period is, restored to
+`TargetGeometry` and `rate_period_mps`; `Site.enu_m`'s tuple named `geodetic`; a comment on
+`geometry`'s own baseline (merging it with `baseline_m` would move β in the last bits); R̈_b's
+four terms named and added in today's order; CODATA cited by `c` and `k`; `EARTH_RADIUS_M` cited to
+NIMA Table 3.3 if the table is seen, else as (2a + b)/3; T_0 cited to Skolnik §2.3; page 1's
+"bistatic with one" becomes "bistatic with one elsewhere". The eight taste lines are left, as
+the owner's steps ask for FALSE, LOST and RULE only. Bugs 1 and 2 are fixed as the checker ruled
+(Bugs found); the writer's four more are bugs 16 to 19, left.
 
 ## Learnings
 
