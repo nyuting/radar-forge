@@ -25,6 +25,47 @@ Fable checker goes through them again, against the code, when Fable is available
 prompt's first step covers it. A lead that runs an Opus checker, or reads a last round in its
 place, adds its unit and report file to this paragraph.
 
+**From 06:50 on 2026-12-04 the work is split across two computers.** An Opus 5.5 lead
+(extra-high) carries on with the code rounds of pages 1, 3 and 4 on the owner's computer, where
+the worktrees and the scratch folder are. Fable, on another computer, sees only the pushed
+branch: it re-checks each Opus check listed below against the code from git. The scratch
+folder's reports do not reach it, so each entry carries all that Fable needs. A finding goes
+into the notes and, where it needs one, a fix commit on `refactor/readability-pass`. Both sides
+fetch before they push.
+
+Opus checks owed a Fable re-check:
+
+- **Page 2's code round** (`coordinates.py`, `propagation.py`, `_periodic.py`). An earlier
+  checker checked the writer's and the trim's work. The Opus lead then read the last round
+  against that checker's fix lines, with no new checker. Check from git:
+  - `50e9ee2` (parent `76b2edb`). With docstrings stripped, each module's code must equal the
+    parent's; the one exception is that `enu_axes_in_ecef` moves to just after `ecef_to_enu_m`.
+    Every changed docstring sentence must be true against the code. The last round's sentences
+    first:
+    - the coordinates module's "The last three serve other stages …";
+    - the azimuth "folded into [0, 2 pi)";
+    - `PropagationPaths`' "the generators read only its magnitude";
+    - the propagation module's three paragraphs;
+    - `_periodic`'s "some carry a comment starting "Unguarded"";
+    - "``signal``'s generators";
+    - `_specified_paths`' zero angles.
+  - `b208a6d`: elevation masked `where=range_m != 0.0`. No bit may move except at a zero range.
+    Test random points, points from 1e-162 m to 1e150 m, NaN rows, an empty input and one point,
+    with its return types. Is "as pymap3d's is" true? Read pymap3d's `enu2aer` source; do not
+    install it.
+  - `a1dca25`: the `reference_latitude_deg` guard. Test ±90 exactly, a NaN or an array reference
+    latitude, and which error comes first in `geodetic_to_enu_m`.
+  - Scenarios: `scripts/run_scenario.py` at `76b2edb` and at `a1dca25` must give the same
+    outputs, since no scenario reaches the origin or a bad latitude. The slow tests the earlier
+    checker named passed at `a1dca25` (`tests/test_plot_simulator.py`, `test_scan_tracker.py`,
+    `tracking/test_hypotheses.py`, `tracking/test_imm.py`: 5 passed).
+  - Settle as proposals:
+    - `doppler_shift_hz` says it is "the one place the sign convention lives", yet
+      `bistatic_range_rate_from_doppler_mps` writes its own minus sign; CLAUDE.md says the
+      same.
+    - `n_bounces` is 1 for leakage.
+    - Bug 14 was left to the owner.
+
 ## Where things stand
 
 Updated 2026-12-04, 04:20. The night's run ended at 06:00, when the owner reviews. On the
@@ -458,13 +499,15 @@ Standing rulings from the owner:
   small job; start a fresh one with a short brief. Batch your own work into few turns.
   Write the notes before a limit can stop you.
 
-First: a fresh Fable checker goes over each check listed in the notes' paragraph "A check
-made by an Opus checker is checked again by Fable". So far that is page 2's code round,
-whose last round an Opus lead read in place of a checker: give it the three commits
-(50e9ee2, b208a6d, a1dca25), work/page-02/last-round-code.diff and checker-code1.md, and
-have it check them against the code. A finding goes to a fix commit on the pass branch.
+First: a fresh Fable checker goes over each entry in the notes' list "Opus checks owed a
+Fable re-check", against the code from git: a commit's parent is its "before". If you run
+on another computer, the scratch folder and the unit worktrees are not there; the entries
+carry what the checker needs. A finding goes into the notes and, where it needs one, a
+fix commit on the pass branch. Fetch before each push: an Opus lead may be pushing too.
 
-Then the three code rounds still open (pages 1, 3 and 4), stopped mid-way. Each worktree
+Then the three code rounds still open (pages 1, 3 and 4), stopped mid-way, but only those
+the notes do not show an Opus lead holding on the owner's computer (from 06:50 on
+2026-12-04 it holds all three); a held unit's work is there, not in git. Each worktree
 /Users/yuting/repos/radar-forge-page-0N holds uncommitted code, and each scratch folder
 work/page-0N holds the reports. "Where things stand" in the notes says how far each got;
 pages 3 and 4 have no code checker yet. For each unit, start one fresh Fable unit lead,
