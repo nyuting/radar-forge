@@ -1,48 +1,57 @@
 # 3. Waveforms and signals
 
-This stage builds what a receiver records: a block of complex samples, one row per chirp. It
-sits between propagation, which says how long each echo's route is and how fast it changes, and
-range-Doppler processing, which turns the samples into a map (see [the chain](README.md#the-chain)).
-It covers one module, `radar_forge.signal`: the chirp, the equations that link its settings to
-what a receiver measures, and the generators that turn propagation paths into a baseband cube
-with noise.
+To test a range FFT, a detector or a tracker on targets whose truth you know, you need the samples a
+receiver records from them. `radar_forge.signal` makes them, a row per chirp, from each echo's route
+([page 2](02-geometry-and-propagation.md)) for [page 4](04-range-doppler-processing.md)'s map.
 
 ## What this stage does
 
-Every waveform on this page is a **linear-FM chirp**: a tone whose frequency sweeps in a
-straight line across a bandwidth $B$ in a time $T_c$. The sweep is centred on the carrier, so it
-covers $f_c \pm B/2$. Its **range resolution** is $c/2B$: the bandwidth alone decides it, not the
-chirp's length or power. That is why radars chirp: a long chirp carries a lot of energy and still
-resolves like a short pulse.
+A plain pulse cannot both carry energy and tell targets apart: echoes merge when their routes differ
+by less than $c$, the speed of light (299 792 458 m/s, `constants.SPEED_OF_LIGHT_MPS`), times the
+pulse's duration.
+A 1 ms pulse blurs echoes 300 km of route apart; a 0.5 µs pulse separates 150 m and, at the same
+peak power, carries 2000 times less energy.
 
-This page covers two receivers. An **FMCW** (frequency-modulated continuous-wave) radar transmits
-chirp after chirp and **deramps** each echo: it mixes the echo with the chirp being transmitted.
-An echo delayed by $\tau$ is a copy of the chirp shifted in time, so the mixer's output is a
-steady tone, the **beat frequency**, proportional to the delay. A **pulsed** radar transmits short
-chirps with gaps between them and records the echo itself, to be compressed by a matched filter
-on [page 4](04-range-doppler-processing.md).
+So the radars here send a **linear-FM chirp**, except a **noise radar**, which sends random noise.
+A chirp's frequency sweeps in a straight line across a bandwidth $B$ in a duration $T_c$, at the
+**sweep rate** $\alpha = B / T_c$. The bandwidth alone sets the resolution, not the duration, which
+sets the energy.
+Echoes merge within $c/B$ of route, the **bistatic range** $R_b = R_T + R_R$. A monostatic route
+is twice the slant range $R$, so that is $c/2B$ of slant range.
 
-Every range here is a **bistatic range** $R_b = R_T + R_R$, the length of the whole route from
-transmitter to target to receiver, and every rate is its time derivative $\dot R_b$, positive
-receding. For a monostatic radar $R_b = 2R$ and $\dot R_b$ is twice the radial velocity, so the
-numbers below are twice the slant values you may expect; only a display halves them
-([page 4](04-range-doppler-processing.md)).
-
-Both generators take a `PropagationPaths` from `propagation` (one entry per route, with its
-delay, Doppler and amplitude) and return a cube of shape `(n_pulses, n_samples)`: slow time
-(one row per chirp) on axis 0, fast time (samples within a chirp) on axis 1. Both add thermal
-noise if you give them a random generator. `pipeline.synthesise` builds the paths and picks the
-generator for you; `pipeline.scan_iq` does that for every scan of a scenario.
+A **pulsed** radar sends short chirps with gaps and records each echo for page 4's matched filter.
+An **FMCW** (frequency-modulated continuous-wave) radar sends chirp after chirp and **deramps** each
+echo: it mixes the echo with the chirp being sent. The echo is the sent chirp delayed by its travel
+time $\tau$, so the two differ by a constant frequency, $\alpha\tau$, and a steady tone is left.
 
 ```
- frequency
- f_c + B/2 |\        \           transmitted down sweep (solid)
-           | \  .     \  .       echo, delayed by tau (dotted)
-           |  \   .    \   .
- f_c - B/2 |   \    .   \    .   mixing the two leaves a steady
-           +----+-------+------> time     beat tone f_b = alpha * tau
-           0   T_c    2 T_c
+ f_c + B/2 |\   .    frequency against time: the sent chirp (solid) falls at alpha = B / T_c
+           | \<->.   echo (dots): the same line, a delay tau = R_b / c later
+           |  \   .  at any instant the echo sits alpha * tau above the sent chirp,
+ f_c - B/2 |   \   . so the mixer leaves one tone, the beat frequency f_b = alpha * tau
+           +----+----> time; the chirp ends at T_c
 ```
+
+Example, scenario 001's S1: $B$ = 2 MHz in $T_c$ = 1 ms, so $\alpha$ = 2×10⁹ Hz/s. A target
+17.56 km away has a route of 35.12 km, a delay of 117.15 µs and a beat of 234.3 kHz; targets
+merge within 149.9 m of route. Double $T_c$: the beat halves to 117.2 kHz; the resolution stays.
+The sweep runs down: only a down sweep puts the beat at $+\alpha\tau$ and gives a closing target a
+positive Doppler, where an up sweep gets one sign wrong
+([things that look like bugs](#things-that-look-like-bugs-and-arent)).
+
+A generator (`pipeline.synthesise` picks it) fills a cube `(n_pulses, n_samples)`, a row per chirp
+(slow time) and a column per sample (fast time), from page 2's `PropagationPaths`. For each path it:
+
+1. reads the bistatic range at each chirp's start and holds it through the chirp (stop-and-hop);
+2. turns it into a delay, $\tau = R_b / c$;
+3. writes the echo. FMCW: a tone at $\alpha\tau$, whose phase turns from chirp to chirp as $\tau$
+   changes (the Doppler shift). Pulsed: the chirp itself, placed in its row at $\tau$ modulo the
+   pulse repetition interval (PRI), so an echo later than one PRI **folds** to a shorter range,
+   short by whole PRIs: scenario 001's S2 shows its target's 35.12 km of route at 11.14 km;
+4. scales it by the path's amplitude and adds it in. Thermal noise comes last, if you pass `rng`.
+
+A pulsed receiver can keep a **range gate**, a window of each row, and a noise radar returns a
+stream: both are in [how it works](#how-it-works-step-by-step).
 
 ## Quantities and equations
 
@@ -59,33 +68,29 @@ generator for you; `pipeline.scan_iq` does that for every scan of a scenario.
 | Bistatic range from beat | $R_b$ | $R_b = c f_b / \alpha$ | `signal.bistatic_range_from_beat_frequency_m` | 35121.4 m |
 | Samples per chirp | $N_s$ | $N_s = T_c f_s$ | `Radar.n_samples_per_chirp`, `Radar.n_samples_per_pri` | 1000 |
 | Period of the FMCW range axis | $R_{\mathrm{period}}$ | $R_{\mathrm{period}} = c f_s / \alpha$ | `pipeline.map_axes`, `RangeDopplerProduct.range_period_m`, `Radar.range_period_m` | 149896.2 m (74948.1 m slant) |
-| Motion during one chirp | $\delta R_b$ | $\delta R_b = \lvert \dot R_b \rvert T_c$ | checked in both generators | 0.0562 m (warns above $\Delta R_b/4$ = 37.4741 m) |
+| Motion during one chirp | $\delta R_b$ | $\delta R_b = \lvert \dot R_b \rvert T_c$ | checked in every generator | 0.0562 m (warns above $\Delta R_b/4$ = 37.4741 m) |
 | Noise density | $N_0$ | $N_0 = k T_0 F$ | `Receiver.noise_density_w_per_hz` | 7.9888e-21 W/Hz |
 | Noise power per sample | $P_n$ | $P_n = N_0 f_s$ | `Receiver.noise_power_per_sample_w` | 7.9888e-15 W |
 
 The S1 values are for scan 0, where the target is at 17560.7 m and opening at 28.08 m/s: a
 bistatic range of 35121.4 m and a rate of +56.16 m/s.
 
-Symbols used only on this page:
-
-- $R_b$, bistatic range $R_T + R_R$ (m); $\dot R_b$, its rate, positive receding (m/s);
-  $\Delta R$, range resolution (m), and $\Delta R_b$ the same in bistatic range (m); $N_s$,
-  fast-time samples per chirp; $R_{\mathrm{period}}$, the bistatic range an FMCW map covers before
-  it wraps (m); $\delta R_b$, route change during one chirp (m); $N_0$, noise power spectral
-  density (W/Hz); $P_n$, noise power in one complex sample (W).
+Symbols used only on this page, beside [the notation](README.md#notation): $\Delta R$, range
+resolution (m), and $\Delta R_b$ the same in bistatic range (m); $N_s$, fast-time samples per
+chirp; $\delta R_b$, route change during one chirp (m); $N_0$, noise power spectral density
+(W/Hz); $P_n$, noise power in one complex sample (W); $R_g$, where a range gate opens, in
+bistatic range (m).
 
 The four equations that matter most:
 
 $$ \Delta R = \frac{c}{2B} $$
 
-Two targets closer together than this in slant range fall in the same range bin. On the bistatic
-axis the same bin is $c/B$ wide, because a metre of slant range adds two metres of route. Only
-the bandwidth sets it.
+Two targets closer than this in slant range fall in one range bin, $c/B$ wide on the map's
+bistatic axis. Only the bandwidth sets it.
 
 $$ f_b = \alpha \tau = \frac{\alpha R_b}{c} $$
 
-Deramping turns route length into a frequency. There is no factor of 2: for a monostatic radar
-$R_b = 2R$ gives the textbook $2 \alpha R / c$. The range FFT on page 4 measures $f_b$, and
+Deramping turns route length into a frequency. The range FFT on page 4 measures $f_b$, and
 `bistatic_range_from_beat_frequency_m` turns it back into metres of route.
 
 $$ s[m, n] = \sum_p A_p \exp\left(-j 2\pi \left(f_c + \tfrac{B}{2}\right) \tau_p[m]\right) \exp\left(j 2\pi \alpha \tau_p[m] t_n\right) $$
@@ -101,13 +106,18 @@ The noise in one sample fills the band the sampler sees, $f_s$ wide, not the swe
 
 ## How it works, step by step
 
+`propagation.line_of_sight_paths(radar, geometry, rcs_m2)` builds the generators' `paths` from a
+`TargetGeometry` (page 2); `scenario.load_scenario(path).radar`, or a `radar.Radar` of your own
+([page 1](01-radar-and-link-budget.md)), is their `radar`. `pipeline.synthesise(radar, geometry,
+rcs_m2, n_pulses, rng=...)` builds the paths and picks the generator; `pipeline.scan_iq(scenario)`
+does that for every scan of a scenario.
+
 1. **Pick the waveform.** `radar.sweep_rate_hzps(bandwidth_hz, chirp_duration_s)` and
    `radar.range_resolution_m(bandwidth_hz)` give $\alpha$ and $\Delta R$. `Transmitter` and
    `Radar` expose both as properties.
 2. **Map bistatic range to beat frequency, and back.** `signal.beat_frequency_hz(bistatic_range_m,
    bandwidth_hz, chirp_duration_s)` gives $f_b$ for a stationary target.
    `bistatic_range_from_beat_frequency_m` is its inverse; it is how an FFT bin becomes a range.
-   For a monostatic slant range, pass $2R$ in, or halve what comes out.
 3. **Build a chirp, when you need one.** `signal.lfm_chirp(bandwidth_hz, chirp_duration_s,
    sample_rate_hz, start_frequency_hz=..., sweep_direction="up")` returns one chirp of shape
    `(n_samples,)`, with $n_\mathrm{samples} = \mathrm{round}(T_c f_s)$, sampled on $[0, T_c)$. By
@@ -118,22 +128,64 @@ The noise in one sample fills the band the sampler sees, $f_s$ wide, not the swe
 4. **Synthesise the FMCW cube.** `signal.fmcw_deramp_baseband(paths, radar, n_pulses, rng=...)`
    holds each path's bistatic range fixed during a chirp and moves it by
    $\dot R_b\, T_{\mathrm{PRI}}$ between chirps (`PropagationPaths.bistatic_range_at_m`). It
-   computes the delay, shape `(n_pulses, n_paths)`, then broadcasts it against the fast-time axis
-   `(n_samples,)` to get the residual phase and beat phase, and sums the paths a chunk at a time
-   (`max_bytes`), so memory does not grow with the number of paths. The result is
-   `(n_pulses, n_samples)` with `n_samples = radar.n_samples_per_pri`. Before that it checks the
-   stop-and-hop bound (below) and warns if it fails.
+   computes the delay, `(n_pulses, n_paths)`, broadcasts it against fast time `(n_samples,)` for
+   the residual and beat phases, and sums the paths a chunk at a time (`max_bytes`), so memory
+   does not grow with the path count. The result is `(n_pulses, n_samples)`, `n_samples =
+   radar.n_samples_per_pri`. First it warns if a path breaks the stop-and-hop bound
+   ([limits](#limits)). Pass `rx_response_linear`, each path's complex response at each receive
+   channel, `(n_paths, n_rx)`, and the cube gains a channel axis, `(n_pulses, n_samples, n_rx)`,
+   with independent noise in each channel; `pulsed_baseband` takes it too.
 5. **Or synthesise the pulsed cube.** `signal.pulsed_baseband(paths, radar, n_pulses, rng=...)`
-   places a delayed copy of `lfm_chirp(B, T_c, f_s)` in each row of length `n_samples_per_pri`.
-   The delay that places the pulse is the true delay **modulo the pulse repetition interval**,
-   which is how a pulsed radar folds distant targets. The carrier phase uses the **true** delay,
-   because folding is about when the receiver listens and does not change the phase the target
-   imposed. An echo that runs past the end of its row goes on at the start of the next, because
+   places a delayed copy of `lfm_chirp(B, T_c, f_s)` in each row of length `n_samples_per_pri`,
+   at the delay **modulo the PRI**, which folds distant targets, with the carrier phase of the
+   **true** delay: folding changes when the receiver listens, not the phase the target imposed.
+   An echo that runs past the end of its row goes on at the start of the next, because
    the receiver keeps listening; the last row's overrun is lost. The output is not compressed yet.
-6. **Add noise.** Both generators call `signal.thermal_noise(shape, noise_power_w, rng=rng)` with
+   S2's target, 117.15 µs away, lands 37.15 µs into a 40 µs row, at 11.14 km of route instead of
+   35.12 km, and its 10 µs pulse runs 7.15 µs into the next row.
+6. **Record only a range gate (pulsed).** Without a gate a pulsed receiver records the whole PRI,
+   and at a high sample rate most of each row holds only noise.
+   - **The cost.** Scenario 004 samples at 600 MHz: its 20 µs PRI is 12 000 samples, so one
+     1024-pulse burst is 196.6 MB at 16 bytes a complex sample, and every step after it runs over
+     12 000 range cells to find one target at 5 km of route. Its gate keeps 1024 samples, 511.6 m
+     of route and 16.8 MB.
+   - **Where it opens.** `pulsed_baseband(..., range_gate_start_m=, n_gate_samples=)` opens the
+     gate on the sample nearest the delay of $R_g$, $\mathrm{round}(R_g f_s/c)$
+     (`signal.range_gate_first_sample`): for 004's 4800 m, sample 9607 counting from 0, 4800.18 m.
+   - **What it keeps.** Those columns of the whole cube; an echo outside them is not recorded.
+   - **Who reads it.** `signal.RangeGate` carries a burst's `[[burst]] range_gate_start_m` and
+     `n_gate_samples` to everything that reads the cube: compression (`migration.pulse_compress`)
+     and the range axis (`dsp.delay_bin_centres_m`) need the same gate.
+7. **Or synthesise a noise radar's stream.** A noise radar (scenario 005) sends white Gaussian
+   noise without a break and listens while it sends, so an echo runs on across any row.
+   - **Its words.** The **code** is the noise the radar draws to send, which it keeps. The receiver
+     correlates what it hears with the code one **correlation batch** at a time:
+     `chirp_duration_s` of stream, `n_samples_per_chirp` samples, which plays a pulse's part
+     (`n_pulses` counts them).
+   - **The call.** `signal.stream_baseband(paths, radar, n_pulses, rng=...)` needs a `radar` whose
+     `Transmitter.waveform` is `"noise"` (`waveform = "noise"` in a `[[burst]]` table; any other
+     raises a `ValueError`) and `rng`, here as everywhere, a `numpy.random.Generator`, such as
+     `np.random.default_rng(seed)`. It returns `(surveillance, reference)`, each
+     `(n_pulses * n_samples_per_chirp,)`: the stream heard, with noise from `rng`, and the code,
+     drawn by `signal.noise_waveform` unless you pass `reference`.
+     `pipeline.synthesise` cuts the stream into rows, a correlation batch each.
+   - **Why noise.** Away from its peak the code's correlation is a flat floor, as many decibels
+     under the peak as 10 log10 of the stream's samples, at every delay and Doppler: 59.13 dB for
+     005's 819 200 samples.
+   - **Delays.** The stream is one period of the code, so a delay wraps round it, but only past
+     $c$ times the stream's duration: 30 700 km of route for 005. A path's delay is held over each
+     correlation batch (stop-and-hop) and applied as a phase ramp on the sent code's spectrum
+     ([limits](#limits) for a fast path). Its carrier phase follows the route at every sample.
+   - **The amplifier.** `amplifier`, a function, distorts the code before it is sent, so every echo
+     carries the distorted code while the receiver holds the clean one. 005's distorted-transmitter
+     variant passes `cubic_amplifier` with `a3=-0.07`, which compresses the code's peaks.
+   - **What reads it.** Correlation is `dsp.batched_correlation`; the leakage canceller, which
+     subtracts the radar's own leaked code before correlation, is in `clutter.py`'s docstring.
+8. **Add noise.** Every generator calls `signal.thermal_noise(shape, noise_power_w, rng=rng)` with
    `radar.receiver.noise_power_per_sample_w`. It draws complex Gaussian noise with variance
    $P_n/2$ in each of the real and imaginary parts. `rng` has no default: pass `rng=None` for a
-   noiseless cube, which helps when you are chasing a geometry bug.
+   noiseless cube, which helps when you are chasing a geometry bug; the noise stream then needs its
+   code as `reference`, or it raises a `ValueError`.
 
 ## Try it
 
@@ -235,20 +287,20 @@ model, checked against `fmcw_deramp_baseband`.
 
 ## Things that look like bugs and aren't
 
-**The FMCW sweep runs downwards.** In a deramp, the range and Doppler signs are locked
-together: both come from the same delay $\tau$. With an up sweep, a target at a positive beat
-frequency would show its Doppler with the wrong sign, so a closing target would look as if it
-receded. A down sweep, from $f_c + B/2$ to $f_c - B/2$, gives both the right sign.
-`fmcw_deramp_baseband`'s docstring says so, and it is why `lfm_chirp` takes `sweep_direction`.
+**The FMCW sweep runs downwards.** The beat and the carrier phase both come from $\tau$, so their
+signs are locked. With an up sweep, the mix that puts the beat positive makes the phase grow with
+$\tau$, and a closing target shows a receding one's Doppler. It is why `lfm_chirp` takes
+`sweep_direction`.
 
 **`beat_frequency_hz` has no factor of 2.** Textbooks write $f_b = 2\alpha R / c$ for a slant
 range $R$. The library passes the route length $R_b$, which is $2R$ for a monostatic radar, so the
 2 is already inside it.
 
 **The residual phase uses $f_c + B/2$, yet Doppler converts with $\lambda = c/f_c$.**
-$f_c + B/2$ is the frequency transmitted at the start of each chirp. Read at a fixed range bin
-after the range FFT, though, the beat tone adds back $\pi B$ times the change in delay, so the
-phase from chirp to chirp advances at the mid-sweep frequency $f_c$.
+The residual phase is the echo's phase at the chirp's first sample, where the down sweep sends
+$f_c + B/2$. A range bin's phase follows the beat tone half a chirp in, by when the beat has added
+$2\pi\alpha\tau\,T_c/2 = \pi B\tau$; so the phase from chirp to chirp advances at
+$f_c + B/2 - B/2 = f_c$, the mid-sweep frequency.
 
 **S1 samples at 1 MHz, half its 2 MHz bandwidth, and nothing aliases.** After the deramp, the
 receiver samples the beat tone, not the chirp. The beat is at most a few hundred kilohertz for
@@ -257,21 +309,31 @@ $f_s < B$.
 
 ## Limits
 
-- **Stop-and-hop.** Range is held constant during each chirp and moves only between chirps. This
-  is good while a target moves much less than a range bin per chirp; both generators warn when a
-  route changes by more than a quarter of a bin, $\Delta R_b / 4$.
-- **Constant velocity over a CPI.** Acceleration during the burst is ignored unless a path
-  carries a `doppler_rate_hzps`; line-of-sight paths do not.
+- **Stop-and-hop.** Range is held constant during each chirp and moves only between chirps. The
+  peak stays unsmeared while a target moves much less than a range bin per chirp; every generator
+  warns when a route changes by more than a quarter of a bin, $\Delta R_b / 4$.
+- **No range-Doppler coupling.** A real FMCW route keeps moving through the chirp, which shifts the
+  beat by the Doppler: by as many range bins as the route moves wavelengths per chirp. S1's route
+  moves 0.0562 m, 1.84 wavelengths, so its beat would sit 1836 Hz lower: 1.84 bins, 275 m of
+  route.
+- **Constant velocity over a burst**, unless a path carries a `doppler_rate_hzps`: a line-of-sight
+  path does only for a target given `acceleration_enu_mps2` (scenario 004's K2).
+- **One deramp phase term left out.** Mixing leaves three phase terms, $-2\pi(f_c + B/2)\tau$,
+  $2\pi\alpha\tau t$ and $-\pi\alpha\tau^2$. The model keeps the first two, step 4's residual and
+  beat phases, and drops the third (the field's residual video phase). A real deramp's Doppler is
+  then $f_b/f_c$ larger in size: 0.0439 Hz, 1.12 % of a 3.906 Hz bin, for S1.
+- **A fast noise-radar path.** A path's change of delay through a burst is a Taylor series in the
+  sent code's derivatives, accurate to 1e-10 of the path's amplitude until the delay walks about
+  9.5 samples: an error of 1.5e-6 at 16 samples, and an `OverflowError` from 27.5. No shipped
+  scenario comes near; the largest walk is 0.3 sample.
 - **No eclipsing.** A pulsed echo that arrives while the transmitter is on is received anyway.
   At S2's 25 % duty cycle that is a quarter of all ranges.
 - **No sawtooth delay limit.** A real FMCW echo must arrive within the chirp, $\tau < T_c$; the
   simulator does not model this.
-- **Magnitude only.** The generators use $\lvert A_p \rvert$ and rebuild the phase from the
-  delay, so a backend adds a phase of its own, such as a complex reflection coefficient, only
-  through `PropagationPaths.scattering_phase_rad` (`PropagationPaths`'s docstring).
-- **Three waveforms only**: linear-FM FMCW and linear-FM pulses, on this page, and scenario
-  005's continuous noise code (`signal.noise_waveform`, `signal.stream_baseband`). No phase
-  codes, no non-linear FM, no stepped frequency.
+- **Magnitude only.** The generators use $\lvert A_p \rvert$ and rebuild the phase from the delay;
+  a backend adds a phase of its own only through `PropagationPaths.scattering_phase_rad`.
+- **Three waveforms only**: linear-FM FMCW, linear-FM pulses and a continuous noise code. No
+  phase codes, no non-linear FM, no stepped frequency.
 
 ## References
 
@@ -282,5 +344,7 @@ $f_s < B$.
   compression and linear FM).
 - G. L. Charvat, *Small and Short-Range Radar Systems*, CRC Press, 2014, ch. 3, "Mathematics of
   FMCW Radar" (FMCW deramp and the beat-frequency relation).
+- K. Kulpa, *Signal Processing in Noise Waveform Radar*, Artech House, 2013, ch. 3 (the noise code
+  and its correlation).
 - N. J. Willis, *Bistatic Radar*, 2nd ed., SciTech, 2005, ch. 3 (the range-sum ellipse), §6.1
   (target Doppler).
