@@ -12,16 +12,34 @@ readers Claude Sonnet 5.5, each a fresh subagent.
 
 ## Where things stand
 
-Updated 2026-12-03, 22:30. The run goes on until the usage reset at 11:00 on 2026-12-04.
+Updated 2026-12-03, 22:45. The run goes on until the usage reset at 11:00 on 2026-12-04.
 
 | # | Unit | State | Branch |
 | :-- | :-- | :-- | :-- |
 | 0 | Triage | done: 13 texts and 17 modules read, old files surveyed | `refactor/readability-pass` |
-| 1 | Glossary (`docs/user-guide/README.md`) | next | `docs/readability-glossary` |
-| 2-7 | Pages 1 to 6, each with its modules | waiting, in chain order | |
+| 1 | Glossary (`docs/user-guide/README.md`) | round 2 written; its checker and readers are out | `docs/readability-glossary` |
+| 2 | Page 1, then `radar.py`, `constants.py`, `units.py` | page in round 2 with its writer | `docs/readability-page-01` |
+| 3 | Page 2, then `coordinates.py`, `propagation.py`, `_periodic.py` | page in round 2 with its writer | `docs/readability-page-02` |
+| 4 | Page 3, then `signal.py` | page round 1 read; its checker is out | `docs/readability-page-03` |
+| 5-7 | Pages 4 to 6, each with its modules | waiting, in chain order | |
 | 8 | Modules with no page | waiting; seven new pages ruled, 07 to 13 | |
 | 9 | Specs 007-010, data-001, tracker-001 | waiting | |
 | 10 | Intern tasks and `docs/README.md` | last | |
+
+A unit's page sits uncommitted in its worktree (`../radar-forge-<unit>`) until it meets the stop
+rule; then the lead commits it. Each unit's briefs, scripts, reports and readers' answers are in
+the session's scratch folder, outside the repo, so a new session starts a unit's next round from
+the worktree's diff and the table below.
+
+| Unit, round 1 | Whole read | Opening read | Segment read | Checker: false, lost, rule, taste |
+| :-- | :-- | :-- | :-- | :-- |
+| Glossary | 6 / 4 / 0 / 0 | 4 / 3 / 3 / 0 | 4 / 1 / 0 / 0 | 3, 2, 7, 6 |
+| Page 1 | 8 / 5 / 0 / 0 | 7 / 2 / 0 / 0 | 1 / 3 / 0 / 1 | 3, 7, 6, 5 |
+| Page 2 | 9 / 2 / 0 / 0 | 4 / 3 / 0 / 0 | 3 / 2 / 0 / 0 | 4, 3, 6, 6 |
+| Page 3 | 10 / 2 / 0 / 0 | 6 / 2 / 1 / 0 | 3 / 2 / 0 / 0 | out |
+| Glossary, round 2 | 8 / 2 / 0 / 0 | 5 / 5 / 0 / 0 | 4 / 1 / 0 / 0 | out |
+
+Reads are counted stated / pieced / elsewhere / missing.
 
 Branches: the pass collects on `refactor/readability-pass`, cut from `origin/main` plus the
 root-MUSIC fix (`210cbf8`) and the vivid-voice rules (`e1d8164`). Each unit works on
@@ -202,7 +220,32 @@ a pipelines package). It joins the last unit.
 
 ## Bugs found
 
-None yet.
+Found by writers while re-deriving a page's numbers; none is fixed yet. Each confirmed one gets
+its own `fix(...)` commit with a test that fails first, in its unit's code round.
+
+| # | Where | What happens | State |
+| :-- | :-- | :-- | :-- |
+| 1 | `radar.py`: `Transmitter`, `Receiver`, `Site`, `PointTarget` | NaN passes every input check, because `nan <= 0.0` is false; infinity passes six fields | checker confirmed; fix is `not value > 0.0`, test adds `float("nan")` to `test_rejects_non_positive_quantities` |
+| 2 | `TargetGeometry.monostatic(0.0, 0.0)` | returns infinite power with warnings; a negative range passes silently | checker confirmed; raise `ValueError` for a range at or below zero |
+| 3 | `signal._delayed`, the delay series | `OverflowError` once a path moves about 27.5 samples in a burst, and wrong before that (error 1.5e-6 at 16 samples, 0.49 at 24) | writer's reproduction; page 3's checker to confirm. This is the overflow check.md describes as already fixed |
+| 4 | `fmcw_deramp_baseband` docstring | a literal tab where the maths meant a multiplication sign | page 3's code round |
+| 5 | `pipeline._pair` | two bursts at one PRF load, then die with a `ValueError` at detection | unconfirmed; page 5's unit |
+| 6 | `enu_to_range_azimuth_elevation_rad` | NaN elevation at the origin, unsaid in the docstring | page 2's code round |
+| 7 | `trajectory.py` `_starts`; `figures.py` opening | docstring shape `(n_legs + 1, 4)` against 5 values; "relative to the peak" against `render_cancellation` | confirmed at triage; unit 8 |
+| 8 | `config/scenario_001_fmcw_low_prf.toml` | its description's "80 m/s aircraft" matches nothing in the scenario | page 4's unit |
+
+## Renames and words waiting on a judge
+
+One Fable judge has the batch; what the judge and the lead both pass lands as one `refactor!`
+commit with check.md's rename table, between the page commits and the code rounds.
+
+| Proposal | From |
+| :-- | :-- |
+| `Radar.unambiguous_bistatic_range_m` to `range_period_m`, `unambiguous_bistatic_range_rate_mps` to `rate_period_mps` | page 1's writer and checker: the glossary's word is "period" |
+| `FixedDiscretes.report_probability` and its TOML key to `detection_probability` | the glossary's checker: the one public name that says "report" |
+| "batch" means three things (a noise radar's correlation block; what a scan hands the tracker; NumPy vectorisation) | the glossary's writer |
+| "stage" means a box of the chain and a named step of a scenario run, cut differently | the glossary's writer |
+| private `_check_dwell` to `_check_burst` | page 1's writer |
 
 ## Rulings
 
@@ -220,21 +263,37 @@ None yet. A ruling that outlives the pass moves to check.md's "Rulings from code
   in words.
 - **A cold reader's claim that a docstring is false was right two times in four.** A checker
   confirms each against the code before anything changes.
+- **A checker finds three or four false statements a page even when readers find nothing
+  missing.** Page 2's whole read came back clear while its checker found four. Readers test
+  whether the page can be followed, the checker whether it is true; neither replaces the other.
+- **Round two goes to the same writer, resumed, not a new one.** It keeps the scripts and the
+  reasons for round one's choices, and costs a fraction of a fresh start. Checkers and readers
+  stay fresh every round.
+- **The opening copy of the front page ends before its conventions**, so its reader always
+  pieces the folding rule together. A pieced answer there is the cut, not a gap.
+- **Writers find real bugs while re-deriving numbers** (eight so far). The brief says report,
+  never fix, so the page round stays a page round.
+- **A background push reported through a pipe hid its failure.** Read the push's own output.
 - **Asking readers for a short hand-back and a full answers file** keeps the lead's reading
   small. The answers files sit outside the repo; the counts are in the table above.
 
 ## Usage
 
-The owner's figures at the start, read as percent used: session 6, weekly 43, Fable 43.
+The owner's figures, percent used, always in the order 5-hour window, weekly, Fable: 6, 43, 43
+at the start; 33, 47, 49 after triage and round 1's launch. Fable is the scarce one, at about
+four points an hour, so three or four units are in flight and no more. The 5-hour window resets
+at 01:50; if it runs out first, the work restarts then.
 
 | Step | Sonnet | Opus | Fable |
 | :-- | --: | --: | --: |
 | Triage | 31 | 0 | 0 |
 | Judge on new pages | 0 | 0 | 1 |
+| Round 1: glossary, pages 1 to 3 | 12 | 4 | 4 |
+| Round 2 so far, and the judge on renames | 3 | 3 resumed | 2 |
 
 ## Next
 
-1. Glossary unit and page 1 start together: the glossary's reader found no answer missing, so
-   page writers can rely on it while it is sharpened.
-2. Pages 2 to 6 follow in chain order as units finish, up to three in flight.
-3. A judge rules on the four new pages before unit 8 starts.
+1. Each page repeats its round until no false statement, lost fact or missing answer is left
+   (three rounds at most), then is committed, merged into the pass branch and pushed.
+2. The rename commit follows the judge's report; then the code rounds of pages 1 to 3.
+3. Page 4 starts when a unit finishes; pages 5 and 6 after it, then the new pages 07 to 13.
