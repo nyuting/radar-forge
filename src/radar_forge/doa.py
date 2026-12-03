@@ -250,13 +250,22 @@ def root_music(
     # and take one of each pair, nearest the circle first.
     mirrored = np.where(np.abs(roots) <= 1.0, roots, 1.0 / np.conj(roots))
     chosen: list[complex] = []
+    angles_rad: list[float] = []
     # A loop: each pick skips the twins of the picks before it.
-    for z in mirrored[np.argsort(-np.abs(mirrored))]:
-        if all(abs(z - c) > _PAIR_TOLERANCE for c in chosen):
-            chosen.append(complex(z))
+    for i in np.argsort(-np.abs(mirrored)):
+        z = complex(mirrored[i])
+        if any(abs(z - c) <= _PAIR_TOLERANCE for c in chosen):
+            continue
+        chosen.append(z)
+        # z and its twin 1/z* share one angle, but round-off splits a noiseless source's
+        # double root into two about 1e-8 either side of it: their mean angle cancels that.
+        others = np.delete(mirrored, i)
+        twin = complex(others[np.argmin(np.abs(others - z))])
+        split_rad = np.angle(twin / z) if abs(twin - z) <= _PAIR_TOLERANCE else 0.0
+        angles_rad.append(float(np.angle(z) + split_rad / 2.0))
         if len(chosen) == n_sources:
             break
-    return np.sort(np.angle(np.array(chosen)) / (2.0 * np.pi * spacing_wavelengths))
+    return np.sort(np.array(angles_rad) / (2.0 * np.pi * spacing_wavelengths))
 
 
 def esprit(

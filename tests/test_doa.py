@@ -72,6 +72,14 @@ def test_root_music_and_esprit_find_one_noiseless_source_exactly():
     np.testing.assert_allclose(esprit(r, 1, spacing_wavelengths=0.5), [0.2], atol=1e-10)
 
 
+def test_root_music_reads_a_noiseless_pairs_double_roots_to_round_off():
+    """Noiseless, each source is a double root, which round-off splits ~1e-8 either side."""
+    u = np.array([-0.06, 0.0025])
+    r = _a(u) @ _a(u).conj().T
+    # The split is ~sqrt(eps); averaging each root's angle with its twin's cancels it: 1e-12.
+    np.testing.assert_allclose(root_music(r, 2, spacing_wavelengths=0.5), u, atol=1e-12)
+
+
 def test_one_source_bound_is_the_closed_form():
     """6 sigma^2 / (pi^2 |s|^2 n (n^2 - 1)) at d = lambda/2; catches sigma^2 vs sigma^2/2."""
     bound = crb_deterministic(_a(0.13), _derivative(0.13), [np.sqrt(3.0) * 1j], 2.0)
