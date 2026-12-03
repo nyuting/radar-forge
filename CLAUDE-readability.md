@@ -19,7 +19,7 @@ Updated 2026-12-03, 22:30. The run goes on until the usage reset at 11:00 on 202
 | 0 | Triage | done: 13 texts and 17 modules read, old files surveyed | `refactor/readability-pass` |
 | 1 | Glossary (`docs/user-guide/README.md`) | next | `docs/readability-glossary` |
 | 2-7 | Pages 1 to 6, each with its modules | waiting, in chain order | |
-| 8 | Modules with no page | waiting; four new pages proposed below | |
+| 8 | Modules with no page | waiting; seven new pages ruled, 07 to 13 | |
 | 9 | Specs 007-010, data-001, tracker-001 | waiting | |
 | 10 | Intern tasks and `docs/README.md` | last | |
 
@@ -101,16 +101,18 @@ a name, the module needs a page. Four pages are proposed (item 4 under Proposals
 (`clustering`, `trajectory`, `scenario`, `settings`, `figures`, `verify/stepper`,
 `verify/chain`, `verify/multitarget`) get the trim and the code cold read.
 
-Statements the readers caught that look false, to be confirmed by a checker before any fix:
+Statements the readers flagged as false, after the judge checked each against the code:
 
-- `trajectory.py`: the `_starts` docstring gives shape `(n_legs + 1, 4)`; each row holds 5 values.
-- `array.py`: the comment on `_SYMMETRY_TOLERANCE` says "fraction of the aperture"; the code
-  scales by the largest position or 1 m.
-- `figures.py`: `render_doa_spectra`'s docstring says the view spans the truths plus four
-  Rayleigh widths; the code uses a fixed ±0.25. The opening says magnitudes are relative to
-  the peak; `render_cancellation` uses power over a noise floor.
-- `clustering.py`: line 7 says mean shift separates two peaks that touch; line 118 says peaks
-  closer than a bandwidth are not separated.
+- Real: `trajectory.py`'s `_starts` docstring gives shape `(n_legs + 1, 4)`; each row holds 5
+  values.
+- Real: `figures.py`'s opening says magnitudes are relative to the peak; `render_cancellation`
+  uses power over a noise floor.
+- Open: `array.py`'s comment on `_SYMMETRY_TOLERANCE` says "fraction of the aperture"; the code
+  scales by the largest position or 1 m. Not yet checked.
+- The reader was wrong: `render_doa_spectra`'s docstring is right (four Rayleigh widths of
+  0.125 is the code's ±0.25), and `clustering.py`'s lines 7 and 118 do not contradict.
+
+Each real one is fixed in its module's unit, as a docstring correction in the code commit.
 
 ## Decisions taken
 
@@ -119,6 +121,8 @@ Statements the readers caught that look false, to be confirmed by a checker befo
 | 12-03 | Pass branch named `refactor/readability-pass`: commit.md's "Integration branches" says "goes through an integration branch: `refactor/<name>`, cut from `main`". | lead; owner asked |
 | 12-03 | Unit branches fast-forward into the pass branch with no squash, so check.md's separate commits survive. This departs from commit.md's "Each step is a PR into it". | lead |
 | 12-03 | The vivid-voice rules (`5903b86` on `docs/vivid-voice`, changing `readability/write.md` and `check.md`) cherry-picked as `e1d8164`. Another session wrote them; the owner confirmed in this session. | owner |
+| 12-03 | Seven new pages, 07 to 13 (proposal 4). | lead and a Fable judge, agreeing |
+| 12-03 | No full test suite, locally or by CI dispatch: `make test-fast` plus the slow tests of the modules touched, named by the checker. | owner |
 | 12-03 | Nothing waits for the owner: a new page, a public rename, a deletion, a rule edit and the PR go ahead once a second agent and the lead both judge it sound, and are logged here. | owner |
 
 ## Proposals
@@ -139,18 +143,35 @@ Rule text is quoted word for word. None is applied yet.
 3. **commit.md, integration branches.** It reads: "Each step is a PR into it, and the branch
    reaches `main` in one final PR." Proposal: add that a pass whose steps must keep separate
    commits (page, code, fix) fast-forwards its steps instead.
-4. **Four new guide pages**, for modules whose readers asked for the concept. Each goes ahead
-   once a second agent agrees, as the owner ruled. The old scenario walkthroughs are the
-   plain-language source for each.
-   - *Leakage and clutter cancellation*: `clutter.py`, `verify/leakage.py`. Source:
-     `docs/scenarios/scenario-005-leakage-cancellation.md` under the tag.
-   - *Range migration and fine estimates*: `migration.py`, `datachip.py`, `verify/keystone.py`.
-     Source: `docs/scenarios/scenario-004-keystone.md`.
-   - *Arrays and direction of arrival*: `array.py`, `doa.py`, `verify/doa.py`. Source:
-     `docs/scenarios/scenario-006-parallel-approach-doa.md`.
-   - *Many targets*: `plot_simulator.py`, `trajectory.py`, and the IMM, MHT, PMBM and GOSPA
-     parts of page 6, which is 545 lines. Source:
-     `docs/scenarios/scenario-011-terminal-area-tracking.md`. Decided with page 6.
+4. **Seven new guide pages, 07 to 13.** The lead proposed four; an independent judge (Fable)
+   read the modules and the readers' answers and ruled seven, because pages 3 to 5 run at half
+   a page line per module line, so a page for `migration.py` and `datachip.py` together would
+   pass 600 lines, and check.md says "A reader stops reading one file at about 400 lines". The
+   lead agrees. Both agree on which modules need a page, so the pages go ahead, in this order,
+   as the budget allows. Pages 01 to 06 keep their numbers.
+
+   | Page | Working title | Modules | Scenario it sends the reader to |
+   | :-- | :-- | :-- | :-- |
+   | 07 | Range migration: a target that leaves its bin | `migration`, `verify/keystone` | 004, K1 |
+   | 08 | Finer than a bin: the data chip | `datachip` | 004, K2 |
+   | 09 | Leakage cancellation: a radar that hears itself | `clutter`, `verify/leakage` | 005, static leakage |
+   | 10 | The receive array and its beam | `array` | 006, resolved |
+   | 11 | Direction of arrival: two aircraft in one cell | `doa`, `verify/doa` | 006, sub-Rayleigh |
+   | 12 | Plots without IQ: the plot-level scene | `plot_simulator`, `trajectory` | 011, crossing |
+   | 13 | Tracking many targets | `verify/multitarget`, and IMM, MHT, PMBM, JPDA and GOSPA from page 6 | 011, manoeuvre |
+
+   Page 6 hands page 13 its "Choosing the associator and the motion model" section, the rotating
+   half of "How a scan reaches the tracker", and seven rows of its module table. The modules
+   that follow from their names (`clustering`, `trajectory`, `scenario`, `settings`, `figures`,
+   `verify/stepper`, `verify/chain`) get the trim and a code cold read; the judge would not
+   write a "running a scenario" page, since reference belongs in docstrings.
+5. **Rename `clutter.py` to `cancellation.py`** (the judge's proposal; the lead disagrees, so it
+   waits for the owner). For: the file cancels leakage and holds no clutter model; a reader
+   expected one. Against: spec 008 plans "the optional ICM taper in `clutter.py`", so the
+   module is due to gain the clutter model its name promises, and the rename breaks a public
+   module path.
+6. **Every module on a page or on a named exception list.** The judge would extend proposal 2's
+   check that far, so a new module cannot arrive with no page and no decision.
 
 ## Old files with no home
 
@@ -194,6 +215,11 @@ None yet. A ruling that outlives the pass moves to check.md's "Rulings from code
 - **The same three gaps recur on every page** (the method in order, a worked example, the edge
   case), so each page brief names them up front, and the reader's questions for round two are
   the triage questions again, as check.md asks.
+- **A conventions test bans the old specs' decision tags outside `spec/`**, in any tracked
+  file, these notes included. The first push failed on one; briefs now say to name a decision
+  in words.
+- **A cold reader's claim that a docstring is false was right two times in four.** A checker
+  confirms each against the code before anything changes.
 - **Asking readers for a short hand-back and a full answers file** keeps the lead's reading
   small. The answers files sit outside the repo; the counts are in the table above.
 
@@ -204,6 +230,7 @@ The owner's figures at the start, read as percent used: session 6, weekly 43, Fa
 | Step | Sonnet | Opus | Fable |
 | :-- | --: | --: | --: |
 | Triage | 31 | 0 | 0 |
+| Judge on new pages | 0 | 0 | 1 |
 
 ## Next
 
