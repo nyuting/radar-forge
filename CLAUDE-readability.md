@@ -166,7 +166,7 @@ Proposals only.
 | `docs/scenarios/scenario-011-terminal-area-tracking.md` | Coalescence in a picture; why one motion model is not enough; how the run is scored | IMM, MHT, PMBM and GOSPA have only page 6's short sections |
 | `docs/scenarios/scenario-001-xband.md`, "What the input data cannot tell you" | No altitude (held at 1500 m), fixes 2 to 8 s apart, start and end 416 m apart | Anyone reading a scenario's results needs these limits; they are nowhere now |
 | `scripts/translate_flight_coordinates.py` | Moves a real ADS-B track onto RDU and Duke by one constant offset | One paragraph on where the data comes from; no current text says it is a real track |
-| `spec/structure.md`, decisions D9 to D23 | Why the data chip, cancellation, the steering convention and the adaptive-array interfaces are shaped as they are | The reasons live nowhere now; the new pages and specs 007 to 010 can carry them |
+| `spec/structure.md`, its fifteen later numbered decisions | Why the data chip, cancellation, the steering convention and the adaptive-array interfaces are shaped as they are | The reasons live nowhere now; the new pages and specs 007 to 010 can carry them |
 | `docs/conventions/audit.md` | How to audit a test suite: classify each test redundant, weak or wrong; count before and after | `readability/test.md` has no such method; useful before the next audit |
 | `docs/reviews/pr1-review.md` | A full review written for a newcomer's PR | One worked example of the layout `readability/review.md` asks for; low priority |
 | `tools/generate_reading_view.py` | A view of each module with docstrings, types and guards stripped, for tracing the maths | The survey's reader would leave it out: the pass makes the real code read well instead |
