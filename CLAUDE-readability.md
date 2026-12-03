@@ -23,10 +23,15 @@ checker's fix lines (`checker-code1.md`). Its commits: `50e9ee2` refactor(propag
 not NaN; `a1dca25` fix(coordinates): name reference_latitude_deg when it is out of range. A fresh
 Fable checker goes through them again, against the code, when Fable is available; the resume
 prompt's first step covers it. A lead that runs an Opus checker, or reads a last round in its
-place, adds its unit and report file to this paragraph.
+place, adds its unit and report file to this paragraph. Two: page 1's code round, finished at
+07:50 the same way by an Opus 5.5 unit lead and one Opus writer (extra-high): the lead read the
+writer's fixes (`work/page-01/last-round-code.diff`, `writer-code2.md`) and both bug fixes
+(`writer-code2-bug1.md`, `writer-code2-bug2.md`) against the earlier checker's fix lines
+(`work/page-01/checker-code1.md`), with no new checker. Its commits are in the list below.
 
 **From 06:50 on 2026-12-04 the work is split across two computers.** From 07:10 the code rounds
-of pages 1, 4 and 3 run on the owner's computer, where the worktrees and the scratch folder are,
+of pages 4 and 3 (page 1's was merged at 07:50) run on the owner's computer, where the worktrees
+and the scratch folder are,
 on the team-premium account: an Opus 5.5 pass lead (extra-high) starts one Opus unit lead a
 unit, in that order, from the [restart prompt](#restart-prompt-for-the-code-rounds). Fable had 9
 of its window left until 11:00, so it checks last: after 11:00, once the three units are merged,
@@ -67,6 +72,51 @@ Opus checks owed a Fable re-check:
       same.
     - `n_bounces` is 1 for leakage.
     - Bug 14 was left to the owner.
+- **Page 1's code round** (`radar.py`, `constants.py`, `units.py`; page 1, and one sentence of
+  page 2). An earlier checker, run before 03:00, checked the writer's restructure and the trim,
+  ran bugs 1 and 2 on a scratch copy and gave fix lines. The Opus unit lead ruled (Rulings,
+  below); one Opus writer made the fixes and the two bugs; the lead read each diff against the
+  fix lines, reran the snapshot and the failing tests, with no new checker. Check from git:
+  - `2b19ace` refactor(radar): make page 1's three modules follow its steps (parent `c3ccb72`).
+    - With docstrings and comments stripped, each module must equal the parent's except:
+      `radar.py`'s order (the page's steps 1, 2, 3, 5, then the noise, then the helpers);
+      `_look` renamed `_direction`; `_check_positive` new, called in the old field order with
+      the old text; the locals `site` to `geodetic`, `cosine` to `cos_beta`, `accel_mps2` to
+      `target_acceleration_mps2`, `acceleration_mps2` to `route_acceleration_mps2`,
+      `site_axes_m` to `offset_site_m`; and R̈_b's four terms named and added in the old order.
+    - Every changed docstring sentence must be true. The fix lines first:
+      - `range_period_m`: "where the map's range axis wraps", "its whole span unless the map is
+        range-gated";
+      - `rate_period_mps`: "twice the radial-velocity span for one site";
+      - `TargetGeometry`: "Rates are positive receding", azimuth "clockwise from north";
+      - the noise comment, "the noise a caller divides `propagation.received_power_w` by";
+      - `geometry`'s baseline comment, "differs in the last bits".
+    - Citations (code.md §4.1): CODATA 2018 for `c` and `k`, and NIMA TR8350.2 Table 3.3 for
+      R_1 = 6371008.7714 m, which the writer saw; Skolnik 3rd ed. §2.3 for T_0, which it did
+      not (`radar.py` cites the same section for N_0). `radar.py`'s other citations were never
+      checked against their sources.
+    - Page 1: "bistatic with one elsewhere".
+  - `112e004` fix(radar): refuse a setting that is NaN or infinite.
+    - `_check_finite` runs first in each `__post_init__` over every numeric field. Every text
+      for a finite value must be unchanged.
+    - Test NaN and ±inf in each field, which field is named when two are bad, and an int, a
+      numpy scalar, a one-element array and a str. The writer found the last two now raise
+      `math.isfinite`'s `TypeError`, which names no field; the one-element array was accepted
+      before in 11 fields.
+    - Page 1: the refusal list's first bullet, and the `Site` bullet's new clause.
+  - `24e8551` fix(radar): refuse a monostatic target on the site.
+    - Test zero, -5, NaN, inf, `[1e4, 0]`, an empty array, and a broadcast range.
+    - Page 2 l.170-172 and `monostatic`'s one docstring line.
+  - Scenarios: `scripts/run_scenario.py <toml> --scans 3 --out <dir>` at `c3ccb72` and at
+    `24e8551`, for the three `scenario_001_*` configs and `scenario_002_bistatic_xband`: the
+    outputs must agree but for the wall-time lines and the run path, since no scenario builds
+    a NaN setting or a monostatic geometry at range zero. The scratch snapshot found only
+    `errors.txt` changed, 20 lines, each a newly refused input.
+  - The slow tests that passed at the unit's head: `tests/test_conventions.py` (4 passed) and
+    `tests/test_scenarios.py -k three_scans` (9 passed).
+  - Settle as proposals: the `TypeError` above; `PointTarget` (bug 1's row); bugs 16 to 19;
+    the checker's eight taste lines, left by the owner's steps; and the two code reads after the
+    refactor (Where things stand).
 
 ## Where things stand
 
@@ -76,13 +126,13 @@ run finished page 2's code round. A Fable lead takes over from the
 [resume prompt](#resume-prompt). From 07:10 an Opus pass lead on the owner's computer runs the
 code rounds of pages 1, 4 and 3, one unit lead at a time, from the
 [restart prompt](#restart-prompt-for-the-code-rounds); each unit's row below changes when it
-merges.
+merges. Page 1's merged at 07:50 (`2b19ace`, `112e004`, `24e8551`).
 
 | # | Unit | State | Branch |
 | :-- | :-- | :-- | :-- |
 | 0 | Triage | done: 13 texts and 17 modules read, old files surveyed | `refactor/readability-pass` |
 | 1 | Glossary (`docs/user-guide/README.md`) | **done** in three rounds, `c445c3e` | `docs/readability-glossary` |
-| 2 | Page 1, then `radar.py`, `constants.py`, `units.py` | page **merged**, `16051ec` (384 lines); code round **stopped** mid-way (below) | `docs/readability-page-01` |
+| 2 | Page 1, then `radar.py`, `constants.py`, `units.py` | page **merged**, `16051ec` (384 lines); code round **merged** at 07:50: `2b19ace` refactor, `112e004` and `24e8551` fixes; a Fable re-check is owed (top of these notes) | `docs/readability-page-01` |
 | 3 | Page 2, then `coordinates.py`, `propagation.py`, `_periodic.py` | page **merged**, `0449c1b` (366 lines); code round **merged**: `50e9ee2` refactor, `b208a6d` and `a1dca25` fixes; a Fable re-check is owed (top of these notes) | `docs/readability-page-02` |
 | 4 | Page 3, then `signal.py` | page **merged**, `fe8a3ac` (350 lines); code round **stopped** mid-way (below) | `docs/readability-page-03` |
 | 5 | Page 4, then `dsp.py` | page **merged**, `f84abe3` (375 lines); opening trimmed to 84 lines in `895fac4` (on the unit branch, not merged); code round **stopped** mid-way (below) | `docs/readability-page-04` |
@@ -103,7 +153,7 @@ page 4, like page 3, still needs its checker.
 
 | Unit | Uncommitted in its worktree | Done, reports in `work/<unit>/` | Next step |
 | :-- | :-- | :-- | :-- |
-| Page 1 | `radar.py`, `constants.py`, `units.py`; unit branch moved to `ea8b784` at 07:25, and nothing moved | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`, complete; bugs 1 and 2 confirmed), code reads of `radar.py` before and after and of `constants.py` and `units.py` before only (`code-read/`), `nothing-moved/`; the unit lead's rulings (Rulings, below; `lead-handback-code.md`) | a fresh Opus writer makes the checker's FALSE, LOST and RULE fixes; the `refactor(radar)` commit; bugs 1 and 2, each a `fix(radar)` commit; Sonnet code reads of `constants.py` and `units.py` after |
+| Page 1 | nothing: **done**, merged and pushed (`c3ccb72..24e8551`) | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`), the lead's rulings and hand-back (`lead-handback-code.md`), the last round (`writer-code2.md`, `last-round-code.diff`, `writer-code2-bug1.md`, `writer-code2-bug2.md`, `fixes/` with each failing run), `nothing-moved/lead-final.diff`, `gates/`; code reads of all three modules before and after (`code-read/`) | a fresh Fable checker of `2b19ace`, `112e004`, `24e8551` (`prompt-page-01-fable-recheck.md` in the scratch folder) |
 | Page 2 | nothing: **done**, merged and pushed | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`: FALSE 1, LOST 2, RULE 3, TASTE 6; its §6 to §8 hold proposals for other units and six on the exemplar), `code-read/`, `nothing-moved/`; the last round (`writer-code2.md`, `last-round-code.diff`, `fixes/` with each failing run, `nothing-moved/compare-fixes.out`), `lead-handback-code.md` | a fresh Fable checker of `50e9ee2`, `b208a6d`, `a1dca25` (the resume prompt's first step) |
 | Page 3 | `signal.py`, the page, `tests/test_signal.py`, `tests/test_conventions.py` | writer (`writer-code-round1.md`), trim (`trim-report.md`), code reads of the original, refactored and trimmed module, `nothing-moved/`; each step saved apart in `fixes/0-refactor`, `1-delay`, `2-tab`, `3-jerk` | **a fresh code checker**, which also checks `last-round.diff` (the page's round 3 had none); the refactor commit; bugs 3, 4 and 9, each a `fix(signal)` commit |
 | Page 4 | `dsp.py`, one sentence of the page; the opening trim `895fac4` is committed on the unit branch | writer (`writer-code.md`), trim (`trim-code.md`), code reads before and after, `nothing-moved/` | **a fresh checker** of the code, `last-round.diff` and `trim.diff` (`checker-code.md` and `checker-code-pagediffs.md` are stubs); the refactor commit; bug 8 as `docs(config)`; bug 12 if the checker thinks it worth a commit. Its slow tests took 8 min 41 s |
@@ -305,6 +355,30 @@ Rule text is quoted word for word. None is applied yet.
    yuting@dxecleaner.org, the address every commit of the pass already carries.
 6. **Every module on a page or on a named exception list.** The judge would extend proposal 2's
    check that far, so a new module cannot arrive with no page and no decision.
+9. **From page 1's code round, not yet judged.**
+   - `radar._check_finite` lets `math.isfinite`'s `TypeError` through for a str, None or a
+     one-element array, naming no field (code.md §8). It could catch it and raise
+     `TypeError(f"{name} must be a real number; got {value!r}.")`.
+   - The code reads after the refactor (Sonnet, one intern reader a module), counted as above,
+     before then after: `constants.py` 3/0/0/0, then 0/2/0/1, where the missing answer is "the
+     longest function", which a module of constants lacks. The reader wanted to know who uses the
+     four Earth constants, since the new page line names only c, k and T_0; the checker's taste
+     line 8 says the WGS-84 pair is page 2's. Proposal: that line names page 2 too. `units.py`
+     2/1/0/0, then 1/2/0/0. That reader wanted to know what `db_to_power` does with -inf, NaN and
+     a scalar, and what the `errstate-exempt` tag means. No line was read more than twice in
+     either module.
+   - The checker's eight taste lines were left, by the owner's steps:
+     - `sites_enu_m`: "(default: the receiver's)";
+     - `delay_period_s`: "when PRI f_s is a whole number";
+     - `Radar.__post_init__`'s docstring, reworded so it reads in one pass;
+     - Willis's citation on `geometry`'s summary line;
+     - `[7]_` and `[6]_` beside `[1]` in one file;
+     - `duty_cycle_linear` "(0, 1]";
+     - page 1's refusal bullets in the code's order;
+     - `constants.py`'s page.
+   - The page's two taste lines were also left: l.6-8's "from the settings" leaves out the
+     target's cross-section and range, and l.43's 56.16 m/s is the route's rate where l.334 gives
+     28.08 m/s.
 
 ## Old files with no home
 
@@ -336,13 +410,13 @@ a pipelines package). It joins the last unit.
 ## Bugs found
 
 Found by writers and checkers while re-deriving a page's numbers; bugs 6 and 13 are fixed (page
-2's code round), the rest not yet. Each confirmed one gets
+2's code round), bugs 1 and 2 (page 1's), the rest not yet. Each confirmed one gets
 its own `fix(...)` commit with a test that fails first, in its unit's code round.
 
 | # | Where | What happens | State |
 | :-- | :-- | :-- | :-- |
-| 1 | `radar.py`: `Transmitter`, `Receiver`, `Site`, `PointTarget` | NaN passes every input check, because `nan <= 0.0` is false; infinity passes six fields, and the gains, longitude and altitude have no check at all | code checker confirmed. Page 1's lead ruled its fix: `_check_finite(settings, *names)`, first in each `__post_init__` over every numeric field, text `{name} must be finite; got {value!r}.`; tests for NaN, +inf, -inf in each field. This replaces the earlier plan (`not value > 0.0`). `PointTarget` (`propagation.py`) is a proposal: `if not self.rcs_m2 >= 0.0:` with today's text, then `if np.isinf(self.rcs_m2):` with `rcs_m2 must be finite; got inf.`; test `PointTarget(rcs_m2=nan)` and `(rcs_m2=inf)` |
-| 2 | `TargetGeometry.monostatic(0.0, 0.0)` | returns infinite power with warnings; a negative range passes silently | code checker confirmed. Fix: after `np.broadcast_arrays`, `if not np.all((range_arr > 0.0) & np.isfinite(range_arr)):` raises `every target must be off the site: range_m must be finite and > 0.`; an empty array passes; page 2's "does not check the range: zero gives infinite power" changes in the same commit. A hand-built `TargetGeometry` with a zero range still builds |
+| 1 | `radar.py`: `Transmitter`, `Receiver`, `Site`, `PointTarget` | NaN passes every input check, because `nan <= 0.0` is false; infinity passes six fields, and the gains, longitude and altitude have no check at all | **fixed** for the three `radar.py` classes, `112e004`: `_check_finite(settings, *names)`, first in each `__post_init__` over every numeric field, text `{name} must be finite; got {value!r}.`; 36 test cases seen failing first. This replaced the earlier plan (`not value > 0.0`). A one-element array or a str now gets `math.isfinite`'s `TypeError`, naming no field (proposal 9). `PointTarget` (`propagation.py`) is a proposal: `if not self.rcs_m2 >= 0.0:` with today's text, then `if np.isinf(self.rcs_m2):` with `rcs_m2 must be finite; got inf.`; test `PointTarget(rcs_m2=nan)` and `(rcs_m2=inf)` |
+| 2 | `TargetGeometry.monostatic(0.0, 0.0)` | returns infinite power with warnings; a negative range passes silently | **fixed**, `24e8551`: after `np.broadcast_arrays`, `if not np.all((range_arr > 0.0) & np.isfinite(range_arr)):` raises `every target must be off the site: range_m must be finite and > 0.`; an empty array passes; five test cases seen failing first; page 2 now says the range is refused. A hand-built `TargetGeometry` with a zero range still builds |
 | 3 | `signal._delayed`, the delay series | `OverflowError` once a path moves about 27.5 samples in a burst, and accurate only up to about 9.5 (the largest in any shipped scenario is 0.3) | checker confirmed, with a fix prototyped: shift whole samples circularly, run the series on the fraction. This is the overflow check.md describes as already fixed |
 | 4 | `fmcw_deramp_baseband` docstring | a literal tab where the maths meant a multiplication sign | checker confirmed; page 3's code round |
 | 9 | `stream_baseband` | a path with only a Doppler jerk gets no carrier phase: the jerk is left out of the `moving` mask | found by page 3's checker; no library code builds such a path |
@@ -354,7 +428,7 @@ its own `fix(...)` commit with a test that fails first, in its unit's code round
 | 11 | `migration.pulse_compress` | flattens a whole-PRI pulsed cube with a channel axis into one stream (peak 9.25 dB low, at the wrong column) | found by page 4's checker; latent, since `scenario.py` refuses a receive array off FMCW; the migration page's unit |
 | 12 | `dsp.fold_range_rate_mps` | returns -0.0 for zero | cosmetic; page 4's code round if its checker thinks it worth a commit |
 | 13 | `ecef_to_enu_m` | a bad reference latitude raised an error naming `latitude_deg`, which in `geodetic_to_enu_m` is the point's own argument | **fixed**, `a1dca25`: `ecef_to_enu_m` checks and names `reference_latitude_deg`; test seen failing first |
-| 14 | `received_power_w` | at zero range returns `inf` (documented) with an unscoped `RuntimeWarning: divide by zero`; NaN when the cross-section is zero too. `TargetGeometry.monostatic(0, ...)` reaches it | page 2's checker, open for the owner: scope the division with `np.errstate` as `units.py:52` does (its recommendation, since the page documents `inf`), or raise; its own `fix(propagation)` commit |
+| 14 | `received_power_w` | at zero range returns `inf` (documented) with an unscoped `RuntimeWarning: divide by zero`; NaN when the cross-section is zero too. Since `24e8551` `TargetGeometry.monostatic` refuses a zero range, so only a direct call or a hand-built `TargetGeometry` reaches it | page 2's checker, open for the owner: scope the division with `np.errstate` as `units.py:52` does (its recommendation, since the page documents `inf`), or raise; its own `fix(propagation)` commit |
 | 15 | `plot_simulator.poisson_clutter_plots` | a clutter region centred on the radar raises `ZeroDivisionError` at `radius_m / centre_range_m` (l.254); l.404 divides by `ranges` and warns for a target on the radar | page 2's checker reproduced it; the plot simulator's unit |
 | 16 | `Radar.geometry` | a NaN position is refused with the "off both sites" text; an infinite one is accepted, with three "invalid value" warnings and NaN directions | page 1's code checker confirmed; fix: before the ranges, `if not np.all(np.isfinite(position_m)):` raising `position_enu_m must be finite; got NaN or infinity.`; page 2 l.166 gains "a position that is NaN or infinite raises too". A NaN velocity still gives a NaN rate. Left: the owner's steps for page 1 name bugs 1 and 2 |
 | 17 | `TargetGeometry.__post_init__` | a scalar `range_tx_m` gets "must have shape (1,), as range_tx_m; got ()" (text only; the refusal is right) | page 1's code checker confirmed; optional fix: first, `if np.ndim(self.range_tx_m) != 1:` raising `range_tx_m must have shape (n_targets,); got ()`. Left, as 16 |
@@ -396,7 +470,9 @@ four terms named and added in today's order; CODATA cited by `c` and `k`; `EARTH
 NIMA Table 3.3 if the table is seen, else as (2a + b)/3; T_0 cited to Skolnik §2.3; page 1's
 "bistatic with one" becomes "bistatic with one elsewhere". The eight taste lines are left, as
 the owner's steps ask for FALSE, LOST and RULE only. Bugs 1 and 2 are fixed as the checker ruled
-(Bugs found); the writer's four more are bugs 16 to 19, left.
+(Bugs found); the writer's four more are bugs 16 to 19, left. The checker's prepared docstrings
+for bug 1 were not taken, since its `Transmitter` line made the gain a setting that must be
+positive; and a fix line too long for one summary line became a summary plus one sentence.
 
 ## Learnings
 
@@ -455,6 +531,12 @@ the owner's steps ask for FALSE, LOST and RULE only. Bugs 1 and 2 are fixed as t
   the rule files, the prompts and the four units' reports) used 15 of a personal-pro 5-hour
   window. Four Opus unit leads with their own agents would have spent the rest before the
   owner's review, and a second cut-off in the middle of commits costs more than waiting.
+- **A checker's prepared fix and tests make each bug a short step.** Page 1's writer took about
+  five minutes a bug from the checker's diff and test file, and the lead's failing run took one
+  `git stash`. The prepared docstrings still need reading: one made a gain a setting that must
+  be positive. The same writer also ran old against new on odd inputs and found what the
+  checker had not: a one-element array, accepted before, now refused with an unnamed
+  `TypeError`.
 
 ## Usage
 
@@ -480,6 +562,7 @@ but the cold reader: figures 0, 75, 91 (5-hour window, weekly, Fable). Fable's w
 | Round-2 checks and round 3 of pages 2 and 3; page 4's last opening read | 7 | 2 | 2 |
 | The rename commit | | 1 | |
 | Code rounds started (pages 1 to 4), stopped at the limit | about 8 | about 8 | 4 leads, 2 checkers |
+| Page 1's code round, 07:10 to 07:55 | 2 readers | a unit lead and 1 writer (about 280 thousand tokens) | 0 |
 
 ## Restart prompt for the code rounds
 
@@ -491,8 +574,8 @@ is briefed from
 a unit that stopped mid-way resumes from its `work/page-0N/lead-handback-code.md`.
 
 ```text
-You are the pass lead for the code rounds of pages 1, 4 and 3 of the readability pass
-over radar-forge, on this computer. Read CLAUDE-readability.md's top paragraphs, "Where
+You are the pass lead for the code rounds of pages 4 and 3 of the readability pass
+over radar-forge, on this computer (page 1's is merged). Read CLAUDE-readability.md's top paragraphs, "Where
 things stand" and this section, then CLAUDE-readability-prompts/unit-lead-code-round.md.
 You plan, brief, rule and commit; you write no code yourself. Run one unit at a time, in
 the order below, skipping those the notes show merged. For each, start one fresh unit
@@ -514,16 +597,6 @@ run, what is left, the entries added for Fable.
 
 The units' steps, as the owner wrote them:
 
-- **Page 1** (`radar.py`, `constants.py`, `units.py`). Its checker, `checker-code1.md`, is
-  complete.
-  - Rule on its findings.
-  - Start a fresh writer. It makes the FALSE, LOST and RULE fixes exactly as the checker's fix
-    lines say.
-  - Then bugs 1 and 2, as the checker ruled, each a separate step you commit between, with a
-    test seen failing first.
-  - Code reads of `constants.py` and `units.py` after the rewrite are missing. Run them (Sonnet,
-    one reader a module, a short hand-back) only if usage allows; otherwise log them as owed.
-    At 07:10 the 5-hour window was at 0, so they run.
 - **Page 4** (`dsp.py`, one sentence of the page). Its `checker-code.md` and
   `checker-code-pagediffs.md` are stubs.
   - A fresh Opus checker checks the code, `last-round.diff` and `trim.diff`.
@@ -587,13 +660,13 @@ on another computer, the scratch folder and the unit worktrees are not there; th
 carry what the checker needs. A finding goes into the notes and, where it needs one, a
 fix commit on the pass branch. Fetch before each push: an Opus lead may be pushing too.
 
-Then the three code rounds still open (pages 1, 3 and 4), stopped mid-way, but only those
+Then the two code rounds still open (pages 3 and 4; page 1's is merged), but only those
 the notes do not show an Opus lead holding on the owner's computer (from 06:50 on
-2026-12-04 it holds all three); a held unit's work is there, not in git. Each worktree
+2026-12-04 it holds both); a held unit's work is there, not in git. Each worktree
 /Users/yuting/repos/radar-forge-page-0N holds uncommitted code, and each scratch folder
 work/page-0N holds the reports. "Where things stand" in the notes says how far each got;
 pages 3 and 4 have no code checker yet. For each unit, start one fresh Fable unit lead,
-all three in a single message, giving it:
+both in a single message, giving it:
 - unit-lead.md;
 - its worktree and scratch folder;
 - the unit's facts from the notes: its row of "Where things stand", its rows of "Bugs
@@ -610,7 +683,7 @@ all three in a single message, giving it:
 Each stops after its commits. You then rebase it onto the pass branch, fast-forward, run
 check_text.py, check_code.py, make test-fast and the slow tests its checker names, push,
 and update the notes. Page 4's opening trim (895fac4) rides in with its unit. When the
-three code rounds are merged, open one draft pull request from refactor/readability-pass into
+code rounds are merged, open one draft pull request from refactor/readability-pass into
 main; its description comes from the notes and ends with the attribution line. CI runs
 its whole suite on the pull request by itself; dispatch nothing. Then settle proposal 1
 from page 3's list.
