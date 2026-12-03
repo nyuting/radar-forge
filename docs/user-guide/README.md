@@ -1,11 +1,9 @@
 # radar-forge user guide
 
-This guide explains what each module of `radar_forge` does, the equations behind it, and
-how to try it out. It is for anyone new to the library: new staff, interns and students who
-know Python and NumPy and some signals. You don't need to have built a radar before.
-
-Each page covers one stage of the chain below. Read them in order the first time, because each
-stage uses what the one before it produced.
+This guide follows an aircraft from the sky to a track on a screen: what each module of
+`radar_forge` does, the equations behind it, and code you can run. It is for practitioners and
+newcomers who know Python, NumPy and some signals. Page 1 describes the radar, and pages 2 to 6
+follow the chain below; read them in order the first time, as each uses what the one before made.
 
 ## The chain
 
@@ -20,47 +18,77 @@ flowchart LR
     R -.-> C
 ```
 
-The top line of each box is the question that stage answers; the bottom line is the module that
-answers it. `radar` appears in two boxes because it holds both the radar's description (the
-box with dashed arrows, which the later stages read) and `Radar.geometry`, which measures each
-target's route; `coordinates` turns latitude and longitude into the local frame it works in.
+0. **What the radar is** ([page 1](01-radar-and-link-budget.md)), the dashed box. `radar`
+   describes the transmitter and receiver the later steps read, and page 1 how much power comes back.
+1. **Where things are** ([page 2](02-geometry-and-propagation.md)). `coordinates` and
+   `Radar.geometry` turn a target's position and velocity into the length of its route
+   (transmitter to target to receiver) and that length's rate of change.
+2. **How energy travels** ([page 2](02-geometry-and-propagation.md)). `propagation` gives the
+   echo's delay, Doppler shift and power (the radar equation, from page 1).
+3. **What the receiver samples** ([page 3](03-waveforms-and-signals.md)). `signal` builds the
+   complex samples a receiver records, noise included.
+4. **Range-Doppler map** ([page 4](04-range-doppler-processing.md)). Two FFTs in `dsp` turn
+   the samples into a map of range against range rate.
+5. **Detections** ([page 5](05-detection.md)). A constant-false-alarm-rate (CFAR) test in
+   `detection` keeps the cells that stand out from their noise; `pipeline.scan_plots` makes plots.
+6. **Tracks** ([page 6](06-tracking.md)). `tracking` links plots, scan after scan, into tracks.
 
-| Page | Modules | Read it to learn |
-| :-- | :-- | :-- |
-| [1. The radar and its link budget](01-radar-and-link-budget.md) | `constants`, `radar`, `propagation` (the radar equation, targets) | How much power comes back, how much noise it competes with, and the two limits (range and velocity) that decide what a radar can see |
-| [2. Geometry and propagation](02-geometry-and-propagation.md) | `coordinates` (geodesy), `radar` (`Radar.geometry`), `propagation` | How a latitude and longitude become a range and an angle, and how a target's position and motion become a delay and a Doppler shift |
-| [3. Waveforms and signals](03-waveforms-and-signals.md) | `signal` | The chirp, how range turns into a beat frequency, and how the library builds the complex samples a receiver records |
-| [4. Range-Doppler processing](04-range-doppler-processing.md) | `dsp`, and `pipeline.range_doppler_product` | How two FFTs turn those samples into a map of range against velocity, what a taper costs, and how two PRFs undo folding |
-| [5. Detection](05-detection.md) | `detection`, and `pipeline.scan_plots` | How CFAR decides which cells of the map hold a target, at a false-alarm rate you choose |
-| [6. Tracking](06-tracking.md) | `tracking/`, and `scan_tracker.ScanTracker` | How plots, scan after scan, become tracks, and how to choose GNN, JPDA, MHT, PMBM or an IMM |
+Every page has the same sections, in order: what its step does, quantities and equations, how
+it works step by step, an example, a scenario, things that look like bugs, limits, references.
 
-Every page has the same sections in the same order: what the stage does, a table of quantities
-and equations with a worked value, how it works step by step, a short example to run, a
-scenario to try it in, things that look like bugs but aren't, limits, and references.
+## One target through the chain
+
+Scenario 001's S1 is a 9.8 GHz FMCW (frequency-modulated continuous-wave) radar on a Durham
+rooftop. Each 1 s scan it sends one burst of 256 chirps, 1000 a second: a pulse repetition
+frequency (PRF) of 1 kHz. Here is its light aircraft at scan 0, the first, in
+[a run of S1](#which-scenario-to-try-each-page-in):
+
+1. **Where.** It is 17,560.7 m away, receding at 28.08 m/s. One site sends and receives (the
+   radar is *monostatic*), so the route is there and back: 35,121.4 m long, growing at
+   +56.16 m/s.
+2. **Energy.** The echo is -143.05 dBW in each sample against -140.98 dBW of noise, an SNR
+   (signal-to-noise ratio) of -2.07 dB ([page 1](01-radar-and-link-budget.md) works out both).
+3. **Samples.** The route's length becomes a 234.3 kHz beat tone in each chirp, and its rate a
+   Doppler shift of -1836 Hz.
+4. **Map.** The aircraft lands in range bin 234 of 1000, each 149.9 m of route length. Summing
+   256 chirps of 1000 samples adds the echo in amplitude and the noise only in power, a gain of
+   10 log10(256,000) = 54.08 dB: a target centred on a bin stands -2.07 + 54.08 = 52.01 dB above
+   the noise, and this one, on average 0.35 of a bin off centre during the burst, about 1.9 dB
+   less. Its rate folds: 1000 chirps a second tell apart only ±500 Hz, ±15.30 m/s of range rate,
+   one rate period (30.59 m/s), so +56.16 m/s lands two periods lower, at -5.02 m/s.
+5. **Detection.** CFAR finds one detection on that cell and three false alarms elsewhere. The
+   run's `detections.csv` halves a monostatic radar's values, as figures do: its row reads
+   17,555.0 m and -2.51 m/s. That range is read off the cells the detection covers: 5.7 m from the
+   true 17,560.7 m, which is 11.5 m of route length, 0.08 of a bin.
+6. **Tracks.** Scenario 001 stops at detection; scenario 003 tracks the same aircraft.
 
 ## Conventions used on every page
 
-- **SI units, with the unit in the name.** `range_m`, `carrier_frequency_hz`, `rcs_dbsm`. When a
-  page says "range" it means metres.
-- **Linear inside, decibels at the edge.** Every calculation is linear. Decibels appear only
-  where a number enters or leaves the library, and the name says so (`gain_tx_dbi`,
-  `noise_figure_db`).
-- **East-north-up (ENU) coordinates**, centred on the receiver site (the radar's, monostatic): x is east, y is north, z is up.
-  Azimuth is measured clockwise from north, and elevation up from the horizon.
-- **Bistatic range, positive receding.** Range on a map or in a track is the route length
-  $R_b = R_T + R_R$, twice the slant range for a monostatic radar, and its rate is its time
-  derivative: a target moving away has a positive rate and a negative Doppler shift,
-  $f_d = -\dot R_b / \lambda$ (`propagation.doppler_shift_hz`). Only a display halves a
-  monostatic radar's values (`figures.display_axes`), and so do the stepper's CSVs.
-- **Physical constants come from `radar_forge.constants`**: c is `SPEED_OF_LIGHT_MPS`,
-  k is `BOLTZMANN_JPK`. Never type 3e8. It is 0.07 % high, which puts a target 70 cm out at
-  1 km.
-- **Data cubes are `(n_pulses, n_samples)`**: slow time (one row per chirp) on axis 0, fast time
-  (samples within a chirp) on axis 1.
+- **SI units and linear values, with the unit in the name** (`range_m`). Decibels appear only
+  where a number enters or leaves the library, and the name says so (`gain_tx_dbi`, `rcs_dbsm`).
+- **East-north-up (ENU) coordinates**, x east, y north, z up, centred on the receiver site.
+- **Range is the route's length; rate is positive receding.** On a map, in its plots and in their
+  tracks, range is $R_b = R_T + R_R$, twice the slant range monostatic; scenario 011's simulated
+  plots and tracks are on the ground plane instead. A receding target has a positive rate
+  $\dot R_b$ and a negative Doppler shift, $f_d = -\dot R_b/\lambda$ (`propagation.doppler_shift_hz`).
+  Only figures and the stepper's CSVs halve a monostatic radar's values (`figures.display_axes`).
+- **The fold rule.** A map's range axis wraps after one range period $R_{\mathrm{period}}$; its
+  rate axis holds one rate period, $v_{\mathrm{period}} = \lambda\,\mathrm{PRF}$, as
+  $(-v_{\mathrm{period}}/2,\,+v_{\mathrm{period}}/2]$, top edge included. A value beyond lands a
+  whole number of periods away (`dsp.fold_range_rate_mps`; S1's case is
+  [step 4](#one-target-through-the-chain)). A textbook's monostatic $v_{ua} = \lambda\,\mathrm{PRF}/4$
+  halves the period twice: a ± limit is half the axis, and radial velocity is half the range rate
+  (one site: the route is twice the slant range). Its $R_{ua} = c/(2\,\mathrm{PRF})$ halves a
+  pulsed radar's $R_{\mathrm{period}}$ once, to slant range.
+- **Physical constants come from `radar_forge.constants`** (c is `SPEED_OF_LIGHT_MPS`). Never type
+  3e8: it is 0.07 % high, so a range worked out from a delay is 0.07 % long, 69 cm at 1 km of slant
+  range: over four times the 15 cm range resolution (c/2B) of a 1 GHz chirp.
+- **Data cubes are `(n_pulses, n_samples)`**: slow time, one row per chirp, then fast time, the
+  samples within a chirp.
 
 ## Notation
 
-Each symbol means the same thing on every page.
+Each symbol means the same thing on every page; a page defines any of its own in its own table.
 
 | Symbol | Meaning | Unit | In the code |
 | :-- | :-- | :-- | :-- |
@@ -72,7 +100,7 @@ Each symbol means the same thing on every page.
 | $B$ | swept bandwidth | Hz | `bandwidth_hz` |
 | $T_c$ | chirp (or pulse) duration | s | `chirp_duration_s` |
 | $\alpha$ | sweep rate, $B / T_c$ | Hz/s | `sweep_rate_hzps` |
-| $\mathrm{PRF}$ | chirp repetition frequency | Hz | `prf_hz` |
+| $\mathrm{PRF}$ | pulse repetition frequency: chirps, pulses or noise batches a second | Hz | `prf_hz` |
 | $f_s$ | receiver sample rate | Hz | `sample_rate_hz` |
 | $P_t$ | transmitted power | W | `transmit_power_w` |
 | $G_t$, $G_r$ | transmit and receive antenna gain | linear | `gain_tx_linear`, `gain_rx_linear` |
@@ -80,74 +108,59 @@ Each symbol means the same thing on every page.
 | $F$ | receiver noise figure | linear | `noise_figure_linear` |
 | $R$ | slant range, radar to target | m | `range_m` |
 | $R_T$, $R_R$ | transmitter-to-target and target-to-receiver range | m | `range_tx_m`, `range_rx_m` |
-| $R_b$ | bistatic range $R_T + R_R$, $2R$ monostatic | m | `bistatic_range_m` |
+| $R_b$ | bistatic range, the route's length $R_T + R_R$ | m | `bistatic_range_m` |
 | $\dot R_b$ | bistatic range rate, positive receding | m/s | `bistatic_range_rate_mps` |
 | $\beta$ | bistatic angle, at the target between the two sites | rad | `bistatic_angle_rad` |
-| $\tau$ | route delay, $R_b / c$ | s | `delay_s` |
-| $R_{\mathrm{period}}$ | range period: the bistatic range a map's range axis covers before it wraps, $c/\mathrm{PRF}$ pulsed, $c f_s/\alpha$ FMCW | m | `unambiguous_bistatic_range_m`, `range_period_m` |
-| $v_{\mathrm{period}}$ | rate period, $\lambda\,\mathrm{PRF}$: the map's rate axis holds $(-v_{\mathrm{period}}/2, +v_{\mathrm{period}}/2]$ | m/s | `unambiguous_bistatic_range_rate_mps`, `rate_period_mps` |
+| $\tau$ | delay along the route, $R_b / c$ | s | `delay_s` |
+| $R_{\mathrm{period}}$ | range period, $c/\mathrm{PRF}$ pulsed, $c f_s/\alpha$ FMCW | m | `unambiguous_bistatic_range_m`, `range_period_m` |
+| $v_{\mathrm{period}}$ | rate period, $\lambda\,\mathrm{PRF}$ | m/s | `unambiguous_bistatic_range_rate_mps`, `rate_period_mps` |
 | $f_d$ | Doppler shift | Hz | `doppler_hz` |
 | $f_b$ | beat frequency after the FMCW deramp | Hz | `beat_frequency_hz` |
 | $N$ | chirps in one burst, a coherent processing interval (CPI) | — | `n_pulses` |
 | $P_{fa}$ | probability of false alarm | — | `pfa` |
 | $\alpha_{\mathrm{cfar}}$ | CFAR threshold factor. The code's docstrings write it $\alpha$; the subscript keeps it apart from the sweep rate | — | `cfar_threshold_factor` |
 
-A page may add a symbol of its own. When it does, it defines it in its own table.
-
-Both periods are in route units, the whole width of the axis. Textbooks give the one-sided
-monostatic limits instead, $R_{ua} = c/(2\,\mathrm{PRF})$ and $v_{ua} = \lambda\,\mathrm{PRF}/4$
-of radial velocity: half of $R_{\mathrm{period}}$ for a pulsed radar, and a quarter of
-$v_{\mathrm{period}}$. For scenario 001's S1, $v_{\mathrm{period}}$ is 30.5911 m/s, the map
-holds ±15.2955 m/s, and a monostatic figure shows ±7.6478 m/s, which is the textbook's
-$v_{ua}$. [Page 1](01-radar-and-link-budget.md) uses $R_{ua}$ and $v_{ua}$ once, to compare.
-
-Each word below means one thing on every page and in the code's public names (a few private
-and test names, and `report_probability`, wait for a later rename PR). The last column is the word a
-MATLAB, Stone Soup, TI or radarsimpy reader would search for, and the traps where theirs
-differs.
+Each word below means one thing on every page and in the code's public names, `report_probability`
+excepted. "Elsewhere" is what MATLAB, Stone Soup, TI or radarsimpy call it, and where they differ.
 
 | Word | Meaning | Elsewhere |
 | :-- | :-- | :-- |
-| scan | One revisit of the scene: a full rotation, a full electronic scan pattern or, for a staring radar, one transmission of all its bursts. `[scans] scan_period_s` sets how often. A rotating radar's scan reaches the tracker in sectors ([page 6](06-tracking.md#how-a-scan-reaches-the-tracker)). "Frame" means only a coordinate frame | TI and radarsimpy: frame; MATLAB: update, and `IsScanDone` at the end of a rotation |
-| burst | One coherent processing interval (CPI) at one PRF: a `[[burst]]` table, `n_pulses` long. "Dwell" is not used | MATLAB: CPI, and its dwell is the set of CPIs at one beam position, several to a scan; TI: burst of chirps |
+| scan | One revisit of the scene: a full rotation, a full electronic scan pattern or, for a staring radar, one transmission of all its bursts. `[scans] scan_period_s` sets how often. A rotating radar's scan reaches the tracker in sectors ([page 6](06-tracking.md#how-a-scan-reaches-the-tracker)). "Frame" means only a coordinate frame | TI, radarsimpy: frame; MATLAB: update |
+| burst | One CPI at one PRF: a `[[burst]]` table, `n_pulses` long. A scan holds one burst, or two at different PRFs, paired to undo the fold ([page 4](04-range-doppler-processing.md)). "Dwell" is not used | MATLAB: CPI (its dwell is several CPIs at one beam position); TI: burst of chirps |
 | pulse, chirp | The repeated waveform unit, counted by `n_pulses`; a chirp is an LFM sweep, `chirp_duration_s` long | MATLAB `NumPulses`, `PulseWidth`, `SweepTime`; TI: chirp; radarsimpy `pulses` |
 | detection | A CFAR cluster, in map cells (`detection.Detection`) | Not MATLAB's or Stone Soup's detection, which is our plot |
-| plot | What reaches the tracker, in physical units, after dual-PRF pairing and unfolding (`pipeline.Plots`, `plot_simulator.PlotScan`) | MATLAB `objectDetection` and Stone Soup `Detection`; ASTERIX and surveillance radars: plot |
-| measurement | A plot's vector and covariance inside the filter (`tracking.Scan`) | MATLAB's `Measurement` and `MeasurementNoise`; order differs: our spherical model reports range first, Stone Soup's `CartesianToElevationBearingRange` elevation, bearing, then range |
+| plot | What reaches the tracker, in physical units, after dual-PRF pairing and unfolding (`pipeline.Plots`, `plot_simulator.PlotScan`) | MATLAB `objectDetection`, Stone Soup `Detection`; surveillance radars and ASTERIX: plot |
+| measurement | A plot's vector and covariance inside the filter (`tracking.Scan`) | MATLAB `Measurement`, `MeasurementNoise`; our spherical model puts range first, Stone Soup's `CartesianToElevationBearingRange` last |
 | figure | A picture (`figures.py`, `--no-figures`); "plot" is kept for the tracker's input | |
-| range rate | The time derivative of a route's length, positive receding (`bistatic_range_rate_mps`) | MATLAB's range rate has our sign, but its "speed" is positive approaching; TI and radarsimpy: radial velocity, used here only for the halved monostatic display and `TargetGeometry.monostatic`'s one-way inputs; Stone Soup `CartesianToBearingRangeRate` |
-| period (span in prose) | The whole width of a circular axis before a value folds: a map's unambiguous range or range rate, in route units, $R_{\mathrm{period}}$ and $v_{\mathrm{period}}$. The code names it `*_period_*`; the pages also say span | Most sources give the one-sided monostatic limits, c / 2 PRF and ±λ PRF / 4: see above |
+| route | The path from transmitter to target to receiver. Its length is the bistatic range $R_b$, twice the slant range monostatic; "route" alone never means the length | Most sources: bistatic range, for the length |
+| range rate | The time derivative of the route's length, positive receding (`bistatic_range_rate_mps`) | MATLAB: same sign, but its "speed" is positive approaching; TI, radarsimpy: radial velocity, here only on a monostatic figure and in `TargetGeometry.monostatic`'s inputs; Stone Soup `CartesianToBearingRangeRate` |
+| period (span in prose) | The whole width of a map's axis before a value folds, in route length or its rate ([the fold rule](#conventions-used-on-every-page)). The code names it `*_period_*` | Most sources: the monostatic limits c / 2 PRF and ±λ PRF / 4 |
 | trajectory, track | The true path of a target (`trajectory.Arc`, or a CSV of fixes); a track is the tracker's estimate of it | MATLAB `waypointTrajectory`; Stone Soup: ground truth path |
 | clutter density | False plots per unit of measurement space (`clutter_density`), never "clutter intensity". "Intensity" names only PMBM's Poisson birth and undetected intensities (`birth_intensity_per_scan`, `undetected_intensity`) and, on page 6, the process-noise intensity $q$ | MATLAB `ClutterDensity`; Stone Soup `clutter_spatial_density` |
-| monostatic or bistatic | Spelled out; "geometry" where a noun is needed | MATLAB: `Mode` |
+| monostatic or bistatic | One site transmits and receives, or two sites. Spelled out; "geometry" where a noun is needed | MATLAB: `Mode` |
 | geodetic | Latitude, longitude and height above the WGS-84 ellipsoid (`coordinates.geodetic_to_enu_m`) | pymap3d, MATLAB; NavPy and Stone Soup: lla |
-| range, azimuth, elevation | Azimuth clockwise from north, elevation up from the horizon; `enu_to_range_azimuth_elevation_rad` returns range first | pymap3d `enu2aer` has the same azimuth but returns (azimuth, elevation, range); Stone Soup's bearing is `atan2(y, x)`, counter-clockwise from east |
-| stage, the stepper | One named step of a scenario run, checked against its `[verify]` table; `radar_forge.verify` runs them | No library has one |
+| range, azimuth, elevation | Azimuth clockwise from north, elevation up from the horizon; `enu_to_range_azimuth_elevation_rad` returns range first | pymap3d `enu2aer`: same azimuth, returns (azimuth, elevation, range); Stone Soup's bearing is `atan2(y, x)`, counter-clockwise from east |
+| stage, the stepper | A named stretch of the chain that a scenario run executes and checks against its TOML's `[verify]` table; the stepper, `radar_forge.verify`, runs them in order. `geometry` covers pages 1 and 2 (the link budget and the periods), `iq` page 3, `rd` page 4 and page 5's CFAR, clustering and pairing, `detect` scores those plots and writes `detections.csv`, `track` page 6; some scenarios add their own, such as `keystone` | No library has one |
+| batch | A block of samples processed as one: a noise burst's correlation batch (`dsp.batched_correlation`; 50 µs in scenario 005) or the canceller's (`[cancellation] n_samples_per_batch`; 6.4 ms). Not what a scan or sector hands the tracker (a sector's plots, a `tracking.Scan`), nor code that works over leading axes (vectorised) | Kulpa: the batches algorithm |
 
 ## Which scenario to try each page in
 
-The scenarios in `config/` are complete, runnable set-ups built from these modules. Each is
-a TOML file you can read and edit; its `[verify]` table says what a run must show. Each page of this
-guide ends by sending you to one of them, with one setting to change and what to look for.
+Each scenario in `config/` is a runnable TOML file you can read and edit; its `[verify]` table
+says what a run must show. Each page ends by sending you to one, with one setting to change.
+Set up once with `uv sync --extra dev --extra visualisation`. A run writes `runs/<name>/`; drop
+`--scans` for the whole window, and add `--stop-after rd` to stop after a stage.
 
 | Scenario | Pages it exercises | Run it with |
 | :-- | :-- | :-- |
-| [001, X-band](../../config/scenario_001_fmcw_low_prf.toml): one site, three waveforms | 1, 2, 3, 4 | `uv run python scripts/run_scenario.py config/scenario_001_fmcw_low_prf.toml --scans 3` |
+| [001, X-band](../../config/scenario_001_fmcw_low_prf.toml): one site; this file is S1, one of three waveforms | 1, 2, 3, 4 | `uv run python scripts/run_scenario.py config/scenario_001_fmcw_low_prf.toml --scans 3` |
 | [002, bistatic](../../config/scenario_002_bistatic_xband.toml): two sites | 1, 2, 3 | `uv run python scripts/run_scenario.py config/scenario_002_bistatic_xband.toml --scans 3` |
 | [003, tracking](../../config/scenario_003_tracking.toml): detection and tracking | 5, 6 | `uv run python scripts/run_scenario.py config/scenario_003_tracking.toml --scans 3` |
 | [011, terminal area](../../config/scenario_011_manoeuvre.toml): five manoeuvring aircraft, as a rotating radar's plots, tracked by an IMM | 6 | `uv run python scripts/run_scenario.py config/scenario_011_manoeuvre.toml --scans 3` |
 
-Set up once with `uv sync --extra dev --extra visualisation`. A run writes `runs/<name>/`; drop
-`--scans` for the whole window, and add `--stop-after rd` to stop after a stage.
-
-Want an open problem to work on? See the [intern research tasks](../interns/README.md). Each
-page links to the tasks that build on it.
-
 ## Where to go next
 
-- The module docstrings hold the full derivations, and every page links to them. In Python,
-  `help(radar_forge.dsp)` shows one.
+- Each function's docstring says what it takes and returns: `help(radar_forge.dsp)`.
 - [`spec/`](../../spec/) holds the file formats (data-001), the tracking architecture
-  (tracker-001) and the scenarios not yet built; where a page and a spec disagree, the spec
-  wins. A built scenario's numbers live in its TOML's `[verify]` table.
+  (tracker-001) and the scenarios not yet built; where a page and a spec disagree, the spec wins.
 - [`readability/code.md`](../../readability/code.md) explains the naming rules used above.
+- Want an open problem? The [intern research tasks](../interns/README.md) build on these pages.
