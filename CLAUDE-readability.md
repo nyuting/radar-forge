@@ -25,13 +25,15 @@ Fable checker goes through them again, against the code, when Fable is available
 prompt's first step covers it. A lead that runs an Opus checker, or reads a last round in its
 place, adds its unit and report file to this paragraph.
 
-**From 06:50 on 2026-12-04 the work is split across two computers.** An Opus 5.5 lead
-(extra-high) carries on with the code rounds of pages 1, 3 and 4 on the owner's computer, where
-the worktrees and the scratch folder are. Fable, on another computer, sees only the pushed
-branch: it re-checks each Opus check listed below against the code from git. The scratch
-folder's reports do not reach it, so each entry carries all that Fable needs. A finding goes
-into the notes and, where it needs one, a fix commit on `refactor/readability-pass`. Both sides
-fetch before they push.
+**From 06:50 on 2026-12-04 the work is split across two computers.** From 07:10 the code rounds
+of pages 1, 4 and 3 run on the owner's computer, where the worktrees and the scratch folder are,
+on the team-premium account: an Opus 5.5 pass lead (extra-high) starts one Opus unit lead a
+unit, in that order, from the [restart prompt](#restart-prompt-for-the-code-rounds). Fable had 9
+of its window left until 11:00, so it checks last: after 11:00, once the three units are merged,
+fresh Fable checkers go through pages 1 to 4 on the same computer. Another computer may also use
+the account and push. Fable sees only the pushed branch, so each entry below carries all that it
+needs. A finding goes into the notes and, where it needs one, a fix commit on
+`refactor/readability-pass`. Every session fetches before it pushes.
 
 Opus checks owed a Fable re-check:
 
@@ -71,7 +73,10 @@ Opus checks owed a Fable re-check:
 Updated 2026-12-04, 04:20. The night's run ended at 06:00, when the owner reviews. On the
 personal-pro account the first run went no further than these notes (decisions, 12-04); a second
 run finished page 2's code round. A Fable lead takes over from the
-[resume prompt](#resume-prompt).
+[resume prompt](#resume-prompt). From 07:10 an Opus pass lead on the owner's computer runs the
+code rounds of pages 1, 4 and 3, one unit lead at a time, from the
+[restart prompt](#restart-prompt-for-the-code-rounds); each unit's row below changes when it
+merges.
 
 | # | Unit | State | Branch |
 | :-- | :-- | :-- | :-- |
@@ -445,6 +450,10 @@ moved to another account: Opus 5.5 at extra-high effort, no Fable, figures 0 and
 window, weekly). From there the figures are posted in that order, with no Fable column. On that account,
 personal-pro, the new lead's read-in used 15 and 2 by 03:32; it started no agent.
 
+At 07:10 the work moved back to team-premium, with Opus 5.5 at extra-high effort for every role
+but the cold reader: figures 0, 75, 91 (5-hour window, weekly, Fable). Fable's window resets at
+11:00. Another computer may draw on the same account, so a figure here may include its use.
+
 | Step | Sonnet | Opus | Fable |
 | :-- | --: | --: | --: |
 | Triage | 31 | 0 | 0 |
@@ -455,6 +464,63 @@ personal-pro, the new lead's read-in used 15 and 2 by 03:32; it started no agent
 | Round-2 checks and round 3 of pages 2 and 3; page 4's last opening read | 7 | 2 | 2 |
 | The rename commit | | 1 | |
 | Code rounds started (pages 1 to 4), stopped at the limit | about 8 | about 8 | 4 leads, 2 checkers |
+
+## Restart prompt for the code rounds
+
+For the owner's computer, if the 07:10 run stops on a connection error or a limit. Start the
+pass lead with `cd /Users/yuting/repos/radar-forge-readability-pass && claude --model opus
+--add-dir /Users/yuting/repos`, at extra-high effort, and paste the block below. Each unit lead
+is briefed from
+[`CLAUDE-readability-prompts/unit-lead-code-round.md`](CLAUDE-readability-prompts/unit-lead-code-round.md);
+a unit that stopped mid-way resumes from its `work/page-0N/lead-handback-code.md`.
+
+```text
+You are the pass lead for the code rounds of pages 1, 4 and 3 of the readability pass
+over radar-forge, on this computer. Read CLAUDE-readability.md's top paragraphs, "Where
+things stand" and this section, then CLAUDE-readability-prompts/unit-lead-code-round.md.
+You plan, brief, rule and commit; you write no code yourself. Run one unit at a time, in
+the order below, skipping those the notes show merged. For each, start one fresh unit
+lead (Agent, general-purpose, model: opus, effort xhigh) whose message is that file's
+path, the unit's number and the unit's steps below, word for word. Wait in the
+foreground until its scratch folder's lead-handback-code.md ends with HANDBACK-DONE.
+Then check from git, not from its account: the commits on the pass branch, the remote
+head equal to the local one, a clean unit worktree, its entry in the notes' list "Opus
+checks owed a Fable re-check". When the three are merged, and not before 11:00 on
+2026-12-04: fresh Fable checkers (model: fable), one a page for pages 1 to 4, each given
+the block in /Users/yuting/repos/radar-forge-readability-scratch/prompt-page-0N-fable-recheck.md.
+Each FALSE, LOST and RULE fix line they give goes to one fresh Opus writer as new commits
+on the pass branch (a fix(...) with its test seen failing first). Then close the notes:
+each entry gains Fable's result, and one line under the closing report says what the
+run added, its gates, and what it did not run. Push, and read the push's own output.
+Your hand-back, 25 lines at most: the commits, each gate with its result, what was not
+run, what is left, the entries added for Fable.
+```
+
+The units' steps, as the owner wrote them:
+
+- **Page 1** (`radar.py`, `constants.py`, `units.py`). Its checker, `checker-code1.md`, is
+  complete.
+  - Rule on its findings.
+  - Start a fresh writer. It makes the FALSE, LOST and RULE fixes exactly as the checker's fix
+    lines say.
+  - Then bugs 1 and 2, as the checker ruled, each a separate step you commit between, with a
+    test seen failing first.
+  - Code reads of `constants.py` and `units.py` after the rewrite are missing. Run them (Sonnet,
+    one reader a module, a short hand-back) only if usage allows; otherwise log them as owed.
+    At 07:10 the 5-hour window was at 0, so they run.
+- **Page 4** (`dsp.py`, one sentence of the page). Its `checker-code.md` and
+  `checker-code-pagediffs.md` are stubs.
+  - A fresh Opus checker checks the code, `last-round.diff` and `trim.diff`.
+  - Then the writer's fixes, the refactor commit, bug 8 as `docs(config)`, and bug 12 only if
+    the checker thinks it worth a commit.
+  - The opening trim `895fac4` rides in with the unit.
+  - Its slow tests took 8 min 41 s.
+- **Page 3** (`signal.py`, the page, `tests/test_signal.py`, `tests/test_conventions.py`).
+  - A fresh Opus checker checks the code and `last-round.diff`, and the fixes already saved
+    apart in `fixes/0-refactor`, `1-delay`, `2-tab`, `3-jerk`.
+  - Then the refactor commit, which renames the private `_check_dwell` to `_check_burst`.
+  - Then bugs 3, 4 and 9, each a `fix(signal)` commit. Its hand-back also lists what is now
+    true of page 3 and `signal.py`, for proposal 1.
 
 ## Resume prompt
 
