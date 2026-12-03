@@ -271,7 +271,7 @@ class Radar:
     --------
     >>> tx = Transmitter(9.8e9, 2.0e6, 100.0, 30.0, 1.0e-3, 1.0e3)
     >>> radar = Radar(tx, Receiver(1.0e6, 30.0, 3.0), Site(36.0025, -78.941, 60.0))
-    >>> radar.is_monostatic, radar.baseline_m, round(radar.unambiguous_bistatic_range_m, 1)
+    >>> radar.is_monostatic, radar.baseline_m, round(radar.range_period_m, 1)
     (True, 0.0, 149896.2)
     """
 
@@ -325,7 +325,7 @@ class Radar:
         return float(range_resolution_m(self.transmitter.bandwidth_hz))
 
     @property
-    def unambiguous_delay_s(self) -> float:
+    def delay_period_s(self) -> float:
         r"""Delay period the map wraps at: one PRI; FMCW :math:`f_s/\alpha` (Oppenheim [7]_ §8.5).
 
         Pulsed, the map holds ``round(PRI f_s)`` samples, equal whenever the PRI is a whole number
@@ -344,12 +344,17 @@ class Radar:
         return self.receiver.sample_rate_hz / self.transmitter.sweep_rate_hzps
 
     @property
-    def unambiguous_bistatic_range_m(self) -> float:
-        r"""Span of the map's range axis, :math:`c\,\tau_{ua}`, m; half of it monostatic."""
-        return SPEED_OF_LIGHT_MPS * self.unambiguous_delay_s
+    def range_period_m(self) -> float:
+        r"""Span of the map's range axis, :math:`c\,\tau_{ua}`, m; half of it monostatic.
+
+        Infinite for a noise code, which folds nothing; that map's
+        :attr:`~radar_forge.pipeline.RangeDopplerProduct.range_period_m` is instead the width of
+        its lag window, which does not wrap.
+        """
+        return SPEED_OF_LIGHT_MPS * self.delay_period_s
 
     @property
-    def unambiguous_bistatic_range_rate_mps(self) -> float:
+    def rate_period_mps(self) -> float:
         r"""Rate span before folding, :math:`\lambda\,\mathrm{PRF}`, m/s (Richards [1] §3.1.3)."""
         return self.wavelength_m * self.transmitter.prf_hz
 

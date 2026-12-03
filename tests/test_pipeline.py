@@ -199,8 +199,8 @@ def test_a_dual_prf_pair_unfolds_a_rate_neither_burst_resolves(rng):
 
 
 @pytest.mark.parametrize("path", sorted((REPO / "config").glob("*.toml")), ids=lambda p: p.stem)
-def test_the_radars_unambiguous_limits_are_the_maps_periods(path: Path) -> None:
-    """Each burst's unambiguous range and rate are the spans its map wraps at, every waveform.
+def test_the_radars_periods_are_the_maps_periods(path: Path) -> None:
+    """Each burst's range and rate periods are the spans its map wraps at, every waveform.
 
     A noise burst's lags are a window that folds nothing: its delay period is infinite.
     """
@@ -212,12 +212,12 @@ def test_the_radars_unambiguous_limits_are_the_maps_periods(path: Path) -> None:
         if radar.transmitter.waveform != "noise":
             np.testing.assert_allclose(
                 range_m.size * (range_m[1] - range_m[0]),
-                radar.unambiguous_bistatic_range_m,
+                radar.range_period_m,
                 rtol=1e-12,
             )
         np.testing.assert_allclose(
             rate_mps.size * abs(rate_mps[1] - rate_mps[0]),
-            radar.unambiguous_bistatic_range_rate_mps,
+            radar.rate_period_mps,
             rtol=1e-12,
         )
 
@@ -565,7 +565,7 @@ def test_a_gated_map_labels_its_window_of_the_range_circle():
     product = range_doppler_product(cube, radar, gate=gate)
     assert product.rd_map.shape == (1024, 1024)
     np.testing.assert_allclose(product.range_axis_m[0], 9607 * SPEED_OF_LIGHT_MPS / 600e6)
-    assert product.range_period_m == radar.unambiguous_bistatic_range_m
+    assert product.range_period_m == radar.range_period_m
     range_index, _ = product.index_of(truth.bistatic_range_m, truth.bistatic_range_rate_mps)
     peak = np.unravel_index(int(np.argmax(np.abs(product.rd_map))), product.rd_map.shape)
     # Uncompensated, the walk smears the peak over 28 bins below the pulse-0 range.

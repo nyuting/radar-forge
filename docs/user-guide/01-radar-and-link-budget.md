@@ -78,9 +78,9 @@ Next, [page 3](03-waveforms-and-signals.md) makes the samples, and page 4 turns 
 | Pulse repetition interval | $T_{\mathrm{PRI}}$ | $T_{\mathrm{PRI}} = 1 / \mathrm{PRF}$ | `Transmitter.pulse_repetition_interval_s` | 1.000 ms |
 | Duty cycle | $d$ | $d = T_c \cdot \mathrm{PRF}$ | `Transmitter.duty_cycle_linear` | 1.00 |
 | Sweep rate | $\alpha$ | $\alpha = B / T_c$ | `Transmitter.sweep_rate_hzps` | 2.0000e9 Hz/s |
-| Unambiguous delay | $\tau_{ua}$ | $f_s / \alpha$ (FMCW), $1/\mathrm{PRF}$ (pulsed) | `Radar.unambiguous_delay_s` | 500 µs |
-| Range period | $R_{\mathrm{period}}$ | $c\,\tau_{ua}$: $c f_s / \alpha$ (FMCW), $c / \mathrm{PRF}$ (pulsed) | `Radar.unambiguous_bistatic_range_m` | 149.896 km (74.948 km slant) |
-| Rate period | $v_{\mathrm{period}}$ | $v_{\mathrm{period}} = \lambda\,\mathrm{PRF}$, shown as $\pm v_{\mathrm{period}}/2$ | `Radar.unambiguous_bistatic_range_rate_mps` | 30.5911 m/s: ±15.2955 m/s (±7.6478 m/s radial) |
+| Delay period | $\tau_{ua}$ | $f_s / \alpha$ (FMCW), $1/\mathrm{PRF}$ (pulsed) | `Radar.delay_period_s` | 500 µs |
+| Range period | $R_{\mathrm{period}}$ | $c\,\tau_{ua}$: $c f_s / \alpha$ (FMCW), $c / \mathrm{PRF}$ (pulsed) | `Radar.range_period_m` | 149.896 km (74.948 km slant) |
+| Rate period | $v_{\mathrm{period}}$ | $v_{\mathrm{period}} = \lambda\,\mathrm{PRF}$, shown as $\pm v_{\mathrm{period}}/2$ | `Radar.rate_period_mps` | 30.5911 m/s: ±15.2955 m/s (±7.6478 m/s radial) |
 | Baseline | $L_b$ | distance between the two sites | `Radar.baseline_m` | 0.0 m |
 | Bistatic angle | $\beta$ | $\cos\beta = (R_T^2 + R_R^2 - L_b^2) / (2 R_T R_R)$ | `TargetGeometry.bistatic_angle_rad` | 0 |
 
@@ -173,8 +173,8 @@ never typed in ([conventions](README.md#conventions-used-on-every-page)); $T_0$ 
 
    FMCW gets no check: its sample rate is free and, with the sweep rate, sets the range period.
 3. **The resolution and the periods** (`radar_forge.radar`). `Radar.wavelength_m`,
-   `range_resolution_m`, `unambiguous_delay_s`, `unambiguous_bistatic_range_m` (the range period)
-   and `unambiguous_bistatic_range_rate_mps` (the rate period), the same for one site or two.
+   `range_resolution_m`, `delay_period_s`, `range_period_m`
+   and `rate_period_mps`, the same for one site or two.
 4. **The target** (`radar_forge.propagation`). `PointTarget.from_dbsm(10.0)` gives a target whose
    `rcs_m2` is 10.0. `dbsm_to_m2` and `m2_to_dbsm` convert arrays either way; `m2_to_dbsm` refuses
    an area of zero or less. A scenario's `[[target]]` gives `rcs_dbsm`, and `Target.rcs_m2`
@@ -215,7 +215,7 @@ power_w = received_power_w(
     range_tx_m=truth.range_tx_m[0],
     range_rx_m=truth.range_rx_m[0],
 )
-rate_period_mps = radar.unambiguous_bistatic_range_rate_mps
+rate_period_mps = radar.rate_period_mps
 print(f"monostatic      {radar.is_monostatic}, baseline {radar.baseline_m:.1f} m")
 print(f"R_T, R_R        {truth.range_tx_m[0]:.1f} m, {truth.range_rx_m[0]:.1f} m")
 print(f"wavelength      {radar.wavelength_m * 1e3:.4f} mm")
@@ -229,7 +229,7 @@ print(f"SNR / sample    {power_to_db(power_w / rx.noise_power_per_sample_w):.2f}
 print(f"range res.      {radar.range_resolution_m:.4f} m")
 print(f"PRI, duty       {tx.pulse_repetition_interval_s * 1e3:.3f} ms, {tx.duty_cycle_linear:.2f}")
 print(f"sweep rate      {tx.sweep_rate_hzps:.4e} Hz/s")
-print(f"range period    {radar.unambiguous_bistatic_range_m / 1e3:.3f} km")
+print(f"range period    {radar.range_period_m / 1e3:.3f} km")
 print(f"rate period     {rate_period_mps:.4f} m/s, +-{rate_period_mps / 4:.4f} m/s radial")
 ```
 
@@ -269,11 +269,11 @@ for name in ("fmcw_low_prf", "pulsed_medium_prf", "fmcw_dual_prf"):
     radars = load_scenario(f"config/scenario_001_{name}.toml").radars
     for radar in radars:
         tx = radar.transmitter
-        map_delay_s = radar.unambiguous_delay_s  # where the map's range axis wraps
+        map_delay_s = radar.delay_period_s  # where the map's range axis wraps
         # A deramp receiver cannot see an echo later than its own chirp.
         reach_s = min(map_delay_s, tx.chirp_duration_s) if tx.waveform == "fmcw" else map_delay_s
         range_m = SPEED_OF_LIGHT_MPS * reach_s
-        rate_mps = radar.unambiguous_bistatic_range_rate_mps
+        rate_mps = radar.rate_period_mps
         limit = SPEED_OF_LIGHT_MPS * radar.wavelength_m  # c * lambda
         print(
             f"{name:18s} {tx.prf_hz:6.0f} Hz  reach {range_m / 1e3:7.3f} km  "
@@ -293,7 +293,7 @@ fmcw_dual_prf        6000 Hz  reach  49.965 km  period 183.546 m/s  product / (c
                    the pair unfolds a rate period of 917.732 m/s
 ```
 
-Each of S3's bursts reaches $c\lambda$ and no more, although `unambiguous_bistatic_range_m`
+Each of S3's bursts reaches $c\lambda$ and no more, although `range_period_m`
 reports 119.917 km and 99.931 km: that is where the map's range axis wraps, $c f_s/\alpha$, and
 with $f_s = 2B$ its far half lies beyond the chirp ([Limits](#limits)). The second PRF's gain
 shows only in the pair: 917.7 m/s, ±458.9 m/s, six times the first burst's period and five
@@ -320,8 +320,8 @@ wall time. The `geometry` stage is this page's link budget:
   baseline_m = 0
   bistatic_angle_min_deg = 0
   bistatic_angle_max_deg = 0
-  unambiguous_bistatic_range_m = 149896
-  unambiguous_bistatic_range_rate_mps = 30.5911
+  range_period_m = 149896
+  rate_period_mps = 30.5911
   truth_in_map_fraction = 0
   check truth_in_map_fraction = 0 in [0.0, 0.25]: pass
   check predicted_snr_db = 52.0115 in [52.0, 52.019999999999996]: pass
@@ -329,8 +329,8 @@ wall time. The `geometry` stage is this page's link budget:
 
 Now copy the TOML to `config/` under a new name, so that its `trajectory_path` still resolves, set
 `prf_hz = 800.0` (from 1.0e3) and run the copy. The chirp stays 1 ms long, so the duty cycle falls
-to 0.8 and the sweep rate does not change. `unambiguous_bistatic_range_rate_mps` falls from 30.5911
-to 24.4729 m/s, while `unambiguous_bistatic_range_m` stays at 149896 m: for FMCW, lowering the PRF
+to 0.8 and the sweep rate does not change. `rate_period_mps` falls from 30.5911
+to 24.4729 m/s, while `range_period_m` stays at 149896 m: for FMCW, lowering the PRF
 costs rate and buys no range. In `rd_00000.png`, halved for one site, the red truth cross (receding
 at 28.08 m/s) is off the figure in both runs; the dashed crosshair, where the folded truth must
 appear, moves from −2.51 to +3.61 m/s, and the axis shrinks from ±7.65 to ±6.12 m/s. `truth.csv` is

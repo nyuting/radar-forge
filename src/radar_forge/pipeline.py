@@ -204,7 +204,7 @@ def map_axes(
     FMCW range is the beat axis; a pulsed bin is one sample of delay from the range gate's
     first, :func:`~radar_forge.dsp.delay_bin_centres_m` (no gate: the whole PRI from zero); a
     noise burst's is one lag of its correlation, the same axis from zero for ``m < n_range_lags``,
-    a window that does not wrap (:attr:`~radar_forge.radar.Radar.unambiguous_delay_s`).
+    a window that does not wrap (:attr:`~radar_forge.radar.Radar.delay_period_s`).
     """
     transmitter, sample_rate_hz = radar.transmitter, radar.receiver.sample_rate_hz
     gate = RangeGate() if gate is None else gate
@@ -351,7 +351,7 @@ def range_doppler_product(
     else:
         rd_map = range_doppler_map(samples, fast_time_axis=1, slow_time_axis=0)
     windowed = gate is not None and not gate.is_whole_pri(radar)
-    circle_m = radar.unambiguous_bistatic_range_m if windowed else None
+    circle_m = radar.range_period_m if windowed else None
     axes = map_axes(radar, samples.shape[0], gate=gate)
     if rd_map.ndim == 3:
         # Broadside every steering element is 1: the boresight beam is the channels' mean.

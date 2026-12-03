@@ -360,10 +360,7 @@ class TestFmcwDerampBaseband:
         Stop-and-hop holds at this speed, and warnings are errors, so the
         generator must also stay silent.
         """
-        rate_mps = (
-            _doppler_rate_mps(S1_RADAR, N_PULSES // 2 + 50)
-            - 5.0 * S1_RADAR.unambiguous_bistatic_range_rate_mps
-        )
+        rate_mps = _doppler_rate_mps(S1_RADAR, N_PULSES // 2 + 50) - 5.0 * S1_RADAR.rate_period_mps
         geometry = TargetGeometry.monostatic(_fmcw_bistatic_range_m(133) / 2.0, rate_mps / 2.0)
         cube = fmcw_deramp_baseband(
             line_of_sight_paths(S1_RADAR, geometry, 10.0), S1_RADAR, N_PULSES, rng=None

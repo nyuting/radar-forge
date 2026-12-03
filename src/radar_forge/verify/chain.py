@@ -57,7 +57,7 @@ _MAX_CELLS = 4_000_000
 
 @stepper.stage("geometry", "truth_in_map_fraction", "expected_snr_db", "snr_tolerance_db")
 def geometry(ctx: stepper.Context) -> stepper.Context:
-    """Truth for every scan; link budget, baseline and unambiguous limits; truth.csv."""
+    """Truth for every scan; link budget, baseline and periods; truth.csv."""
     scenario, radar, verify, truths = (
         ctx.scenario,
         ctx.scenario.radar,
@@ -77,8 +77,8 @@ def geometry(ctx: stepper.Context) -> stepper.Context:
         ("baseline_m", radar.baseline_m),
         ("bistatic_angle_min_deg", beta_deg.min()),
         ("bistatic_angle_max_deg", beta_deg.max()),
-        ("unambiguous_bistatic_range_m", radar.unambiguous_bistatic_range_m),
-        ("unambiguous_bistatic_range_rate_mps", radar.unambiguous_bistatic_range_rate_mps),
+        ("range_period_m", radar.range_period_m),
+        ("rate_period_mps", radar.rate_period_mps),
     ):
         ctx.record(name, value)
     # Inside the map unfolded: one burst's periods, or the larger range period and the
@@ -287,7 +287,7 @@ def detect(ctx: stepper.Context) -> stepper.Context:
     within_m = float(verify.get("truth_within_bins", 1.0)) * range_bin_m
     errors_mps, show, rows = [], figures.display_axes(scenario.radar), []
     # A noise burst's lags are a window: a gap in range is not taken the short way round.
-    wraps = math.isfinite(scenario.radar.unambiguous_bistatic_range_m)
+    wraps = math.isfinite(scenario.radar.range_period_m)
     # A scan's plots against its targets: a handful of each.
     for index, (found, truth) in enumerate(zip(ctx.plots, truths, strict=True)):
         accepted = found.accepted

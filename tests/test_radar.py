@@ -130,34 +130,26 @@ class TestRadarLimits:
         """c/2B at 2 MHz is 74.95 m."""
         np.testing.assert_allclose(S1_RADAR.range_resolution_m, 74.948, rtol=1e-4)
 
-    def test_s1_unambiguous_bistatic_range_is_c_fs_over_alpha(self) -> None:
+    def test_s1_range_period_is_c_fs_over_alpha(self) -> None:
         """FMCW folds where the beat alpha * R_b / c reaches fs: 149.9 km of R_b.
 
         That is the map's span; half is the 74.95 km slant that covers the
         track's 18.4 km.
         """
         expected_m = SPEED_OF_LIGHT_MPS * 1.0e6 / 2.0e9
-        np.testing.assert_allclose(S1_RADAR.unambiguous_bistatic_range_m, expected_m, rtol=1e-12)
-        np.testing.assert_allclose(
-            S1_RADAR.unambiguous_bistatic_range_m / 2.0, 74_948.11, rtol=1e-6
-        )
+        np.testing.assert_allclose(S1_RADAR.range_period_m, expected_m, rtol=1e-12)
+        np.testing.assert_allclose(S1_RADAR.range_period_m / 2.0, 74_948.11, rtol=1e-6)
 
-    def test_s2_unambiguous_bistatic_range_is_c_over_prf(self) -> None:
+    def test_s2_range_period_is_c_over_prf(self) -> None:
         """One PRI of delay is c / PRF of route: 5.996 km of monostatic range, folding 16.6 km."""
-        np.testing.assert_allclose(
-            S2_RADAR.unambiguous_bistatic_range_m, SPEED_OF_LIGHT_MPS / 25.0e3, rtol=1e-12
-        )
-        assert S2_RADAR.unambiguous_bistatic_range_m / 2.0 < 16_600.0
+        np.testing.assert_allclose(S2_RADAR.range_period_m, SPEED_OF_LIGHT_MPS / 25.0e3, rtol=1e-12)
+        assert S2_RADAR.range_period_m / 2.0 < 16_600.0
 
-    def test_unambiguous_rate_span_is_a_wavelength_per_pulse(self) -> None:
+    def test_rate_period_is_a_wavelength_per_pulse(self) -> None:
         """lambda * PRF of rate; a quarter is the old +/-7.65 and +/-191.2 m/s radial limits."""
-        np.testing.assert_allclose(S1_RADAR.unambiguous_bistatic_range_rate_mps, 30.591, rtol=1e-4)
-        np.testing.assert_allclose(
-            S1_RADAR.unambiguous_bistatic_range_rate_mps / 4.0, 7.6478, rtol=1e-4
-        )
-        np.testing.assert_allclose(
-            S2_RADAR.unambiguous_bistatic_range_rate_mps / 4.0, 191.194, rtol=1e-5
-        )
+        np.testing.assert_allclose(S1_RADAR.rate_period_mps, 30.591, rtol=1e-4)
+        np.testing.assert_allclose(S1_RADAR.rate_period_mps / 4.0, 7.6478, rtol=1e-4)
+        np.testing.assert_allclose(S2_RADAR.rate_period_mps / 4.0, 191.194, rtol=1e-5)
 
     def test_matched_noise_power_matches_ktbf(self) -> None:
         """-174 dBm/Hz + 10 log10(B) + F."""
@@ -205,7 +197,7 @@ class TestMonostaticAndBistatic:
             "wavelength_m",
             "noise_power_matched_w",
             "n_samples_per_pri",
-            "unambiguous_delay_s",
+            "delay_period_s",
         ):
             assert getattr(S1_PAIR, name) == getattr(S1_RADAR, name)
 
@@ -373,8 +365,8 @@ def test_a_noise_code_fills_the_sampled_band():
 def test_a_noise_code_folds_no_delay():
     """Batched correlation reads each lag whole: no delay period, so no range folds."""
     radar = Radar(NOISE_TRANSMITTER, Receiver(8.0e6, 30.0, 3.0), DUKE)
-    assert math.isinf(radar.unambiguous_delay_s)
-    assert math.isinf(radar.unambiguous_bistatic_range_m)
+    assert math.isinf(radar.delay_period_s)
+    assert math.isinf(radar.range_period_m)
 
 
 def test_a_noise_codes_batch_must_fill_its_pri():

@@ -272,7 +272,7 @@ uv run python scripts/run_scenario.py config/scenario_002_bistatic_xband.toml --
 **The knob:** in a copy of the TOML, change `carrier_frequency_hz = 9.8e9` to `2.8e9`. That is
 exactly what `scenario_002_bistatic_sband.toml` (B2) does, so run that file the same way.
 
-**What to look at.** The `geometry` stage prints `unambiguous_bistatic_range_rate_mps` =
+**What to look at.** The `geometry` stage prints `rate_period_mps` =
 30.5911 at X-band and 107.069 at S-band: the map holds rates within ±15.30 m/s, or ±53.53 m/s.
 Then open `truth.csv` in both folders. `bistatic_range_m`, `range_tx_m`, `range_rx_m`,
 `bistatic_angle_deg` and `bistatic_range_rate_mps` are identical, row for row: geometry does

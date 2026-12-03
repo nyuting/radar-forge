@@ -51,10 +51,10 @@ radius_m = 4000.0
 drift_enu_mps = [5.6569, 5.6569]   # 8 m/s towards 045 deg
 
 [clutter_plots.discretes]
-count = 25                      # uniform in 1-15 km, each reported half the scans
+count = 25                      # uniform in 1-15 km, each detected half the scans
 range_min_m = 1000.0
 range_max_m = 15000.0
-report_probability = 0.5
+detection_probability = 0.5
 seed = 20261108
 
 [tracking]

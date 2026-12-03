@@ -112,16 +112,16 @@ Each symbol means the same thing on every page; a page defines any of its own in
 | $\dot R_b$ | bistatic range rate, positive receding | m/s | `bistatic_range_rate_mps` |
 | $\beta$ | bistatic angle, at the target between the two sites | rad | `bistatic_angle_rad` |
 | $\tau$ | delay along the route, $R_b / c$ | s | `delay_s` |
-| $R_{\mathrm{period}}$ | range period, $c/\mathrm{PRF}$ pulsed, $c f_s/\alpha$ FMCW | m | `unambiguous_bistatic_range_m`, `range_period_m` |
-| $v_{\mathrm{period}}$ | rate period, $\lambda\,\mathrm{PRF}$ | m/s | `unambiguous_bistatic_range_rate_mps`, `rate_period_mps` |
+| $R_{\mathrm{period}}$ | range period, $c/\mathrm{PRF}$ pulsed, $c f_s/\alpha$ FMCW | m | `range_period_m` |
+| $v_{\mathrm{period}}$ | rate period, $\lambda\,\mathrm{PRF}$ | m/s | `rate_period_mps` |
 | $f_d$ | Doppler shift | Hz | `doppler_hz` |
 | $f_b$ | beat frequency after the FMCW deramp | Hz | `beat_frequency_hz` |
 | $N$ | chirps in one burst, a coherent processing interval (CPI) | — | `n_pulses` |
 | $P_{fa}$ | probability of false alarm | — | `pfa` |
 | $\alpha_{\mathrm{cfar}}$ | CFAR threshold factor. The code's docstrings write it $\alpha$; the subscript keeps it apart from the sweep rate | — | `cfar_threshold_factor` |
 
-Each word below means one thing on every page and in the code's public names, `report_probability`
-excepted. "Elsewhere" is what MATLAB, Stone Soup, TI or radarsimpy call it, and where they differ.
+Each word below means one thing on every page and in the code's public names.
+"Elsewhere" is what MATLAB, Stone Soup, TI or radarsimpy call it, and where they differ.
 
 | Word | Meaning | Elsewhere |
 | :-- | :-- | :-- |

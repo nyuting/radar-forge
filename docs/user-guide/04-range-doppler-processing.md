@@ -46,13 +46,13 @@ undo that.
 | Pulse compression gain | — | $B T_c$ | `dsp.matched_filter` | — (S1 is FMCW; S2's pulse has $B T_c = 20$, 13.0 dB) |
 | Range bins | $N_s$ | $N_s = f_s / \mathrm{PRF}$ | `Radar.n_samples_per_pri` | 1000 |
 | Range bin spacing | $\Delta R_b$ | $\Delta R_b = \frac{c f_s T_c}{B N_s}$ | `dsp.range_bin_centres_m`, `RangeDopplerProduct.range_bin_m` | 149.8962 m (74.9481 m slant) |
-| Range period | $R_{\mathrm{period}}$ | $\frac{c f_s T_c}{B}$ | `RangeDopplerProduct.range_period_m`, `Radar.unambiguous_bistatic_range_m` | 149 896.2 m (74 948.1 m slant) |
+| Range period | $R_{\mathrm{period}}$ | $\frac{c f_s T_c}{B}$ | `RangeDopplerProduct.range_period_m`, `Radar.range_period_m` | 149 896.2 m (74 948.1 m slant) |
 | Doppler bins | $N$ | one per chirp | `Scenario.n_pulses_per_burst` | 256 |
 | Rate resolution | $\Delta v$ | $\Delta v = \frac{\lambda}{N T_{\mathrm{PRI}}}$ | `dsp.doppler_bin_centres_mps`, `RangeDopplerProduct.rate_bin_mps` | 0.119496 m/s (0.059748 m/s radial) |
-| Rate period | $v_{\mathrm{period}}$ | $v_{\mathrm{period}} = \lambda\,\mathrm{PRF}$; the map holds $(-v_{\mathrm{period}}/2, +v_{\mathrm{period}}/2]$ | `RangeDopplerProduct.rate_period_mps`, `Radar.unambiguous_bistatic_range_rate_mps` | 30.5911 m/s: ±15.2955 m/s (±7.6478 m/s radial) |
+| Rate period | $v_{\mathrm{period}}$ | $v_{\mathrm{period}} = \lambda\,\mathrm{PRF}$; the map holds $(-v_{\mathrm{period}}/2, +v_{\mathrm{period}}/2]$ | `RangeDopplerProduct.rate_period_mps`, `Radar.rate_period_mps` | 30.5911 m/s: ±15.2955 m/s (±7.6478 m/s radial) |
 | Folded rate | — | $\dot R_b$ wrapped into $(-v_{\mathrm{period}}/2, +v_{\mathrm{period}}/2]$ | `dsp.fold_range_rate_mps` | +160 m/s (receding at 80 m/s) reads as +7.0447 m/s |
 | Integration gain of the two FFTs | — | $N_s N$ | `dsp.range_doppler_map` | 256 000, 54.08 dB |
-| MTI blind rate | — | $\lambda\,\mathrm{PRF} = v_{\mathrm{period}}$ | `dsp.mti_filter`, `Radar.unambiguous_bistatic_range_rate_mps` | 30.5911 m/s |
+| MTI blind rate | — | $\lambda\,\mathrm{PRF} = v_{\mathrm{period}}$ | `dsp.mti_filter`, `Radar.rate_period_mps` | 30.5911 m/s |
 | Dual-PRF rate periods (S3) | $v_{\mathrm{period},a}$, $v_{\mathrm{period},b}$ | $\lambda\,\mathrm{PRF}$ per burst | as above | S3: 152.9553 / 183.5464 m/s |
 | Dual-PRF rate reach (S3) | — | $\pm q\, v_{\mathrm{period},a}/2$ for PRFs in ratio $p:q$ | `dsp.unfold_doppler_dual_prf` | S3: ±458.866 m/s; +160 m/s unfolds to +160.0000 |
 | Dual-PRF range reach (S3) | $R_{\mathrm{period},a}$, $R_{\mathrm{period},b}$ | the two periods repeat together after $p R_{\mathrm{period},a} = q R_{\mathrm{period},b}$ | `dsp.unfold_range_dual_prf` | S3: periods 119 917.0 / 99 930.8 m, repeat after ≈600 km |
@@ -179,8 +179,8 @@ for name, level in (("rectangular", None), ("hann", None), ("taylor", -60.0)):
     print(f"{name:<11} gain {gain:.3f}  loss {loss:.2f} dB")
 
 a, b = load_scenario("config/scenario_001_fmcw_dual_prf.toml").radars
-period_a = a.unambiguous_bistatic_range_rate_mps
-period_b = b.unambiguous_bistatic_range_rate_mps
+period_a = a.rate_period_mps
+period_b = b.rate_period_mps
 read_a, read_b = dsp.fold_range_rate_mps(160.0, period_a), dsp.fold_range_rate_mps(160.0, period_b)
 true_mps, _ = dsp.unfold_doppler_dual_prf(
     read_a, read_b, period_a, period_b, max_range_rate_mps=458.0, tolerance_mps=0.7
@@ -257,7 +257,7 @@ folds into the same one.
 crosshair marks where folding puts it; the red cross marks the true rate, off the figure when it
 folds.
 
-**`Radar.unambiguous_bistatic_range_rate_mps` is 30.59 m/s, twice the edge of the axis.** It is
+**`Radar.rate_period_mps` is 30.59 m/s, twice the edge of the axis.** It is
 the rate period $v_{\mathrm{period}}$, the whole width the rate axis covers before it repeats,
 $\lambda\,\mathrm{PRF}$. `fold_range_rate_mps` and the unfolding functions take the same period,
 as the example does.
