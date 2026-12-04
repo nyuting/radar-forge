@@ -101,7 +101,7 @@ def window(
     normalise: bool = False,
     sidelobe_level_db: float | None = None,
 ) -> NDArray[np.float64]:
-    r"""Return symmetric window weights, shape ``(n_samples,)``, at most 1.
+    r"""Return symmetric window weights, shape ``(n_samples,)``, at most 1 before ``normalise``.
 
     Thin over :func:`scipy.signal.get_window` with ``fftbins=False``.
 
@@ -289,6 +289,7 @@ def batched_correlation(
     :math:`a\,x[n - m]` gives :math:`a` at lag :math:`m`, and noise of :math:`\sigma^2` per
     sample :math:`\sigma^2/L` per cell. :func:`doppler_fft` across batches makes the map,
     valid while :math:`|f_D| T_B < 1/2`, at a batch loss :math:`\mathrm{sinc}^2(f_D T_B)`.
+    :math:`T_B` is one batch's duration, :math:`L` samples.
     One :func:`scipy.signal.fftconvolve` per chunk of batches, about ``max_bytes`` of FFT.
     """
     stream = np.asarray(surveillance, dtype=np.complex128)
