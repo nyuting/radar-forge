@@ -28,7 +28,8 @@ $R_b = R_T + R_R$ = 35 121.4 m, grows at +56.16 m/s, its range rate (positive re
   read as −5.02 m/s, **folded** by two **rate periods** of $\lambda\,\mathrm{PRF}$ = 30.59 m/s.
   The 256 Doppler bins are 3.906 Hz apart with zero in row 128: row 128 + 164.1/3.906 = 170.0.
 - *Strength.* Summing 256 chirps of 1000 samples is a gain of 10 log10(256 000) = 54.08 dB:
-  52.01 dB above the noise on a bin centre; this cell sits 0.3 of a column off, 1.9 dB less.
+  52.01 dB above the noise on a bin centre; this cell sits 0.3 of a column off, 0.4 by the burst's
+  end as the route grows: 1.9 dB less.
 
 ```text
                     column 0: 0 m    column 234: 35 075.7 m          column 999: 149 746.3 m
@@ -67,9 +68,9 @@ What each optional step buys, and what it costs:
   variant) 25 samples, 3.0 km. Correlation with the chirp sent lines its frequencies up at one lag,
   so the echo shrinks to about $c/B$, 150 m, and its 25 samples add in amplitude: +13.98 dB of SNR.
 - **A window.** A target off a bin centre leaks into sinc sidelobes, 13.3, 17.8 and 20.8 dB down
-  at 1.5, 2.5 and 3.5 bins, where a weaker target can hide. Tapering the burst's ends, Hann pushes
-  them to −31.5 dB, a 60 dB Taylor window to −60 dB. It costs SNR, 1.78 dB for Hann over 256
-  chirps, and widens the peak's 3 dB width from 0.89 to 1.45 bins.
+  near 1.5, 2.5 and 3.5 bins, where a weaker target can hide. Tapering a row's or a column's ends,
+  Hann pushes them to −31.5 dB, a 60 dB Taylor window to −60 dB. It costs SNR, 1.78 dB for Hann over
+  256 chirps, and widens the peak's 3 dB width from 0.89 to 1.45 bins.
 - **Folding, and two PRFs.** A folded target looks like any other at the wrong rate, and its cell
   jumps to the map's other edge when its true rate crosses a fold. A pulsed radar's range folds
   too, every $c/\mathrm{PRF}$ of route (S2: 11.99 km). Two bursts at different PRFs fold at
@@ -118,11 +119,12 @@ step's compression, `pipeline` for running a burst. [Try it](#try-it) runs them.
 1. **Choose a window (optional).** `dsp.window(name, n_samples, normalise=False,
    sidelobe_level_db=None)` returns `(n_samples,)` symmetric weights from SciPy, at most 1;
    `normalise=True` divides them by their mean, so a windowed peak keeps its height.
-   `dsp.WINDOW_NAMES` lists the seven shapes, in order of falling sidelobes. `"taylor"` and
-   `"chebyshev"` need a negative `sidelobe_level_db` such as `-60.0` (Chebyshev at most `-45.0`,
-   where shallower designs grow end spikes); the fixed shapes refuse one. `dsp.apply_window(cube,
-   name, axis=...)` multiplies along one axis, or pass the weights as `weights=` to either FFT,
-   which refuses a wrong length. `coherent_gain_linear` and `processing_loss_db` price a window.
+   `dsp.WINDOW_NAMES` lists the five fixed shapes, in order of falling sidelobes, then
+   `"taylor"` and `"chebyshev"`, which need a negative `sidelobe_level_db` such as `-60.0`
+   (Chebyshev at most `-45.0`: SciPy warns that shallower designs' noise bandwidth stops growing
+   with depth); the fixed shapes refuse one. `dsp.apply_window(cube, name, axis=...)` multiplies
+   along one axis, or pass the weights as `weights=` to either FFT, which refuses a wrong length.
+   `coherent_gain_linear` and `processing_loss_db` price a window.
 2. **FMCW: the range FFT.** `dsp.range_fft(cube, weights=None, n_fft=None, axis=-1)` turns
    fast time into range: `(n_pulses, n_samples)` in, `(n_pulses, n_range_bins)` out, not
    shifted, so column 0 is zero delay. Neither FFT normalises: a unit tone peaks at its sample
@@ -187,10 +189,10 @@ step's compression, `pipeline` for running a burst. [Try it](#try-it) runs them.
    The function refuses equal periods, and a bound no larger than half the smaller period, where
    nothing folds; it does not refuse a bound wider than the reach (S3: ±458.87 m/s), where two
    candidates fit and the wrong one can win: with ±700 m/s, +300 m/s unfolds to −617.73 m/s.
-   `unfold_range_dual_prf` follows the same three steps for range, from 0 to `max_range_m`,
-   without the small-bound refusal; both call `unfold_dual_period`. The readings broadcast: a
-   column of one burst's readings against a row of the other's tries every pair, as `scan_plots`
-   does ([page 5](05-detection.md)).
+   `unfold_range_dual_prf` follows the same three steps for range, from 0 to `max_range_m`; it never
+   refuses a small bound, and refuses equal periods only when `max_range_m` passes one period. Both
+   call `unfold_dual_period`. The readings broadcast: a column of one burst's readings against a row
+   of the other's tries every pair, as `scan_plots` does ([page 5](05-detection.md)).
 
 ## Try it
 

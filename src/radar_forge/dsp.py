@@ -1,14 +1,22 @@
-r"""Range-Doppler processing: windows, pulse compression, the two FFTs, MTI and unfolding.
+r"""Range-Doppler processing: one burst's cube made into a map, and its folds undone.
 
-Turns a baseband cube ``(n_pulses, n_samples)`` (slow time on axis 0, fast time on
-axis 1) into a range-Doppler map, and undoes the folding of its two circular axes. A
-continuous noise code is correlated batch by batch instead (:func:`batched_correlation`).
+The guide page is ``docs/user-guide/04-range-doppler-processing.md``; this file follows its
+steps in order. A cube ``(n_pulses, n_samples)``, slow time on axis 0 and fast time on axis 1,
+becomes a range-Doppler map:
 
-Both axes are **bistatic**. Range is the range sum :math:`R_T + R_R = c\tau`, twice the
-monostatic range for collocated sites; rate is its time derivative, **positive
-receding**, with :math:`f_d = -\dot{R}/\lambda` [5]_. A monostatic display halves both
-where it draws them. :func:`range_fft` leaves bin 0 at zero delay, :func:`doppler_fft`
-shifts zero Doppler to the middle, and neither normalises: a unit tone peaks at :math:`N`.
+- Choose a window (optional): :func:`window`, :func:`apply_window`; priced by
+  :func:`coherent_gain_linear` and :func:`processing_loss_db`.
+- FMCW, the range FFT: :func:`range_fft`.
+- Pulsed or noise, correlate instead: :func:`matched_filter`, which
+  :func:`radar_forge.migration.pulse_compress` calls on a pulsed burst (the pulsed step lives
+  there); :func:`batched_correlation` for a noise radar's stream.
+- MTI (optional): :func:`mti_filter`.
+- The Doppler FFT: :func:`doppler_fft`; both FFTs in one call, :func:`range_doppler_map`.
+- Label the axes: :func:`range_bin_centres_m`, :func:`delay_bin_centres_m`,
+  :func:`doppler_bin_centres_mps`.
+- Fold and unfold: :func:`fold_into_period`, :func:`fold_range_rate_mps`;
+  :func:`unfold_doppler_dual_prf` and :func:`unfold_range_dual_prf`, both by
+  :func:`unfold_dual_period`.
 
 References
 ----------
@@ -69,19 +77,21 @@ __all__ = [
     "window",
 ]
 
+# Choose a window (optional)
+
 WindowName = Literal[
     "rectangular", "hann", "hamming", "blackman", "blackmanharris", "taylor", "chebyshev"
 ]
-"""Window shapes :func:`window` accepts, in order of increasing sidelobe suppression."""
+"""Window shapes :func:`window` accepts; the five fixed ones first, by falling sidelobes."""
 
 WINDOW_NAMES: tuple[WindowName, ...] = get_args(WindowName)
 """The window names as a tuple; ``taylor`` and ``chebyshev`` take ``sidelobe_level_db``."""
 
 _SCIPY_NAME = {"rectangular": "boxcar"}
 _PARAMETRIC = ("taylor", "chebyshev")
-# Shallower Chebyshev designs grow end spikes taller than the centre; SciPy only warns.
+# SciPy warns below 45 dB that the noise bandwidth stops growing with depth. The ends
+# still spike: at -45 dB they pass the centre from 625 samples (at -60 dB, from 4145).
 _MIN_CHEBYSHEV_DEPTH_DB = 45.0
-_BYTES_PER_COMPLEX = 16
 
 
 def window(
@@ -91,10 +101,9 @@ def window(
     normalise: bool = False,
     sidelobe_level_db: float | None = None,
 ) -> NDArray[np.float64]:
-    r"""Return symmetric window weights, shape ``(n_samples,)``, raw peak 1.
+    r"""Return symmetric window weights, shape ``(n_samples,)``, at most 1.
 
-    Thin over :func:`scipy.signal.get_window` with ``fftbins=False``. Taylor's
-    :math:`\bar{n}` is the smallest that realises the level, :math:`\bar{n} \ge 2A^2 + 1/2`.
+    Thin over :func:`scipy.signal.get_window` with ``fftbins=False``.
 
     Parameters
     ----------
@@ -130,6 +139,16 @@ def window(
     weights = np.asarray(get_window(spec, n_samples, fftbins=False), dtype=np.float64)
     result: NDArray[np.float64] = weights / weights.mean() if normalise else weights
     return result
+
+
+def _taylor_nbar(depth_db: float) -> int:
+    r"""Return :math:`\bar{n} = \max(2, \lceil 2A^2 + 1/2 \rceil)` for sidelobes ``depth_db`` down.
+
+    :math:`A` is ``a_parameter``. Enough, not the smallest: at 60 dB it gives 13, where 10
+    already reaches -60 dB (64 to 1000 samples).
+    """
+    a_parameter = np.arccosh(db_to_amplitude(depth_db)) / np.pi
+    return max(2, int(np.ceil(2.0 * a_parameter**2 + 0.5)))
 
 
 def apply_window(
@@ -180,6 +199,44 @@ def processing_loss_db(weights: ArrayLike) -> float:
     return -float(power_to_db(efficiency_linear))
 
 
+# FMCW: the range FFT
+
+
+def range_fft(
+    samples: ArrayLike,
+    *,
+    n_fft: int | None = None,
+    weights: ArrayLike | None = None,
+    axis: int = -1,
+) -> NDArray[np.complex128]:
+    r"""Transform fast time into range bins; label them with :func:`range_bin_centres_m`.
+
+    Unshifted (bin 0 is zero delay) and unnormalised, so
+    :math:`\sum_k |X_k|^2 = N_{\mathrm{fft}} \sum_n |w_n x_n|^2`.
+
+    Parameters
+    ----------
+    samples : array_like
+        Complex baseband, e.g. ``(n_pulses, n_samples)``.
+    weights : array_like, optional
+        Window along ``axis``, e.g. from :func:`window`.
+
+    References
+    ----------
+    Charvat [4]_, ch. 3; Oppenheim and Schafer [6]_, ch. 8.
+    """
+    samples_arr, n_fft = _weighted_for_fft(samples, n_fft, weights, axis)
+    result: NDArray[np.complex128] = np.fft.fft(samples_arr, n=n_fft, axis=axis)
+    return result
+
+
+# Pulsed or noise: correlate instead
+
+_BYTES_PER_COMPLEX = 16
+# fftconvolve holds both transforms, their product and its inverse at once.
+_FFT_BUFFERS = 4
+
+
 def matched_filter(
     samples: ArrayLike, reference: ArrayLike, *, axis: int = -1
 ) -> NDArray[np.complex128]:
@@ -216,62 +273,6 @@ def matched_filter(
     return result
 
 
-def range_fft(
-    samples: ArrayLike,
-    *,
-    n_fft: int | None = None,
-    weights: ArrayLike | None = None,
-    axis: int = -1,
-) -> NDArray[np.complex128]:
-    r"""Transform fast time into range bins; label them with :func:`range_bin_centres_m`.
-
-    Unshifted (bin 0 is zero delay) and unnormalised, so
-    :math:`\sum_k |X_k|^2 = N_{\mathrm{fft}} \sum_n |w_n x_n|^2`. Padding to ``n_fft``
-    interpolates; it adds no resolution.
-
-    Parameters
-    ----------
-    samples : array_like
-        Complex baseband, e.g. ``(n_pulses, n_samples)``.
-    weights : array_like, optional
-        Window along ``axis``, e.g. from :func:`window`.
-
-    References
-    ----------
-    Charvat [4]_, ch. 3; Oppenheim and Schafer [6]_, ch. 8.
-    """
-    samples_arr, n_fft = _prepare_transform(samples, n_fft, weights, axis)
-    result: NDArray[np.complex128] = np.fft.fft(samples_arr, n=n_fft, axis=axis)
-    return result
-
-
-def doppler_fft(
-    profiles: ArrayLike,
-    *,
-    n_fft: int | None = None,
-    weights: ArrayLike | None = None,
-    axis: int = 0,
-) -> NDArray[np.complex128]:
-    """Transform slow time into Doppler bins; label them with :func:`doppler_bin_centres_mps`.
-
-    Shifted, zero Doppler at index ``n_fft // 2``: index rises with :math:`f_d`, so it
-    falls with range rate. Unnormalised; Parseval as :func:`range_fft`.
-
-    Parameters
-    ----------
-    profiles : array_like
-        Complex range profiles, e.g. ``(n_pulses, n_range_bins)``.
-
-    References
-    ----------
-    Richards [1]_, §5.3; Oppenheim and Schafer [6]_, ch. 8.
-    """
-    profiles_arr, n_fft = _prepare_transform(profiles, n_fft, weights, axis)
-    spectrum = np.fft.fft(profiles_arr, n=n_fft, axis=axis)
-    result: NDArray[np.complex128] = np.fft.fftshift(spectrum, axes=axis)
-    return result
-
-
 def batched_correlation(
     surveillance: ArrayLike,
     reference: ArrayLike,
@@ -283,33 +284,91 @@ def batched_correlation(
     r"""Correlate a stream with the code it carries, batch by batch: ``(n_batches, n_range_lags)``.
 
     :math:`y_b[m] = \frac{1}{L}\sum_{n=0}^{L-1} s[bL + n + m]\,x^*[bL + n]`, the batches
-    algorithm (Kulpa [7]_, ch. 3): each batch of the reference against the stream from that
-    batch on, so a lag past the batch is read whole. The stream is circular, one code period,
-    so the last batches read on from its start. Scaled by :math:`1/L`: a unit-power code under
-    a path :math:`a\,x[n - m]` gives :math:`a` at lag :math:`m`, and noise of :math:`\sigma^2`
-    per sample :math:`\sigma^2/L` per cell. :func:`doppler_fft` across batches makes the map,
+    algorithm (Kulpa [7]_, ch. 3). The stream is circular, one code period, so the last
+    batches read on from its start. Scaled by :math:`1/L`: a unit-power code under a path
+    :math:`a\,x[n - m]` gives :math:`a` at lag :math:`m`, and noise of :math:`\sigma^2` per
+    sample :math:`\sigma^2/L` per cell. :func:`doppler_fft` across batches makes the map,
     valid while :math:`|f_D| T_B < 1/2`, at a batch loss :math:`\mathrm{sinc}^2(f_D T_B)`.
     One :func:`scipy.signal.fftconvolve` per chunk of batches, about ``max_bytes`` of FFT.
     """
     stream = np.asarray(surveillance, dtype=np.complex128)
     code = np.asarray(reference, dtype=np.complex128)
-    n_samples, n_batch = stream.size, n_samples_per_batch
+    n_stream_samples, n_batch = stream.size, n_samples_per_batch
     if stream.ndim != 1 or code.shape != stream.shape:
         msg = f"surveillance and reference must be one stream each, (n,); got {stream.shape}."
         raise ValueError(msg)
-    if n_batch < 1 or n_samples % n_batch or not 1 <= n_range_lags <= n_samples:
+    if n_batch < 1 or n_stream_samples % n_batch or not 1 <= n_range_lags <= n_stream_samples:
         msg = "n_samples_per_batch must divide the stream, and 1 <= n_range_lags <= its length."
         raise ValueError(msg)
-    n_window = n_batch + n_range_lags - 1
+
+    # Batch b reads the stream from b L for L + n_range_lags - 1 samples, wrapping at its end.
+    n_slice_samples = n_batch + n_range_lags - 1
     wrapped = np.concatenate([stream, stream[: n_range_lags - 1]])
-    windows = np.lib.stride_tricks.sliding_window_view(wrapped, n_window)[::n_batch]
+    stream_slices = np.lib.stride_tricks.sliding_window_view(wrapped, n_slice_samples)[::n_batch]
     template = np.conjugate(code.reshape(-1, n_batch)[:, ::-1])
-    per_chunk = max(1, max_bytes // (_BYTES_PER_COMPLEX * 4 * (n_window + n_batch)))
-    result = np.empty((windows.shape[0], n_range_lags), dtype=np.complex128)
+    fft_bytes_per_batch = _BYTES_PER_COMPLEX * _FFT_BUFFERS * (n_slice_samples + n_batch)
+    per_chunk = max(1, max_bytes // fft_bytes_per_batch)
+    result = np.empty((stream_slices.shape[0], n_range_lags), dtype=np.complex128)
     # A loop over chunks of batches bounds the FFT buffers; the count depends on shapes.
-    for k in range(0, windows.shape[0], per_chunk):
+    for k in range(0, stream_slices.shape[0], per_chunk):
         chunk = slice(k, k + per_chunk)
-        result[chunk] = fftconvolve(windows[chunk], template[chunk], "valid", axes=-1) / n_batch
+        correlated = fftconvolve(stream_slices[chunk], template[chunk], "valid", axes=-1)
+        result[chunk] = correlated / n_batch
+    return result
+
+
+# MTI (optional)
+
+
+def mti_filter(samples: ArrayLike, *, n_taps: int = 2, axis: int) -> NDArray[np.complex128]:
+    """Cancel stationary returns with :math:`H(z) = (1 - z^{-1})^{n-1}`, ``n = n_taps``.
+
+    ``np.diff`` is this causal canceller with its transient dropped, so ``axis`` shortens
+    by ``n_taps - 1`` and the two-pulse output is :math:`x[m+1] - x[m]`.
+
+    Parameters
+    ----------
+    samples : array_like
+        Complex baseband, e.g. ``(n_pulses, n_samples)``.
+
+    References
+    ----------
+    Richards [1]_, §5.2.1.
+    """
+    samples_arr = np.asarray(samples, dtype=np.complex128)
+    if n_taps not in (2, 3) or np.moveaxis(samples_arr, axis, 0).shape[0] < n_taps:
+        msg = f"n_taps ({n_taps}) must be 2 or 3, and no more than the pulses along axis."
+        raise ValueError(msg)
+    result: NDArray[np.complex128] = np.diff(samples_arr, n=n_taps - 1, axis=axis)
+    return result
+
+
+# The Doppler FFT
+
+
+def doppler_fft(
+    profiles: ArrayLike,
+    *,
+    n_fft: int | None = None,
+    weights: ArrayLike | None = None,
+    axis: int = 0,
+) -> NDArray[np.complex128]:
+    """Transform slow time into Doppler bins; label them with :func:`doppler_bin_centres_mps`.
+
+    Shifted, zero Doppler at index ``n_fft // 2``; unnormalised, Parseval as :func:`range_fft`.
+
+    Parameters
+    ----------
+    profiles : array_like
+        Complex range profiles, e.g. ``(n_pulses, n_range_bins)``.
+
+    References
+    ----------
+    Richards [1]_, §5.3; Oppenheim and Schafer [6]_, ch. 8.
+    """
+    profiles_arr, n_fft = _weighted_for_fft(profiles, n_fft, weights, axis)
+    spectrum = np.fft.fft(profiles_arr, n=n_fft, axis=axis)
+    result: NDArray[np.complex128] = np.fft.fftshift(spectrum, axes=axis)
     return result
 
 
@@ -344,14 +403,17 @@ def range_doppler_map(
     return doppler_fft(profiles, n_fft=n_doppler_fft, weights=slow_time_weights, axis=axes[1])
 
 
+# Label the axes
+
+
 def range_bin_centres_m(
     n_bins: int, bandwidth_hz: float, chirp_duration_s: float, sample_rate_hz: float
 ) -> NDArray[np.float64]:
     r"""Return the **bistatic range** :math:`c\tau = R_T + R_R` of each range bin, in metres.
 
-    **Not halved**: twice the monostatic range for collocated sites. Bin :math:`k` holds
-    :math:`R_k = c k f_s T / (B N)`, on a circle of circumference :math:`c f_s T / B`.
-    ``sample_rate_hz`` is the ADC rate after deramp.
+    **Not halved**. Bin :math:`k` of ``n_bins`` holds
+    :math:`R_k = c k f_s T_c / (B n_\mathrm{bins})`; ``sample_rate_hz`` is the ADC rate after
+    deramp.
 
     References
     ----------
@@ -370,12 +432,13 @@ def range_bin_centres_m(
 def delay_bin_centres_m(
     n_bins: int, sample_rate_hz: float, *, range_gate_start_m: float = 0.0
 ) -> NDArray[np.float64]:
-    r"""Return the **bistatic range** :math:`c (n_0 + n)/f_s` of each compressed pulsed bin, m.
+    r"""Return the **bistatic range** :math:`c (n_0 + n)/f_s` of each correlated bin, m.
 
-    One bin is one sample of delay. :math:`n_0` is the sample the range gate opens on,
-    :func:`~radar_forge.signal.range_gate_first_sample` of ``range_gate_start_m``, so the
-    axis lands on the samples :func:`~radar_forge.signal.pulsed_baseband` recorded; with no
-    gate it is the whole PRI from zero delay (Richards [1]_, §4.6).
+    For a pulsed or a noise map, one bin is one sample of delay. For a gated pulsed map,
+    :math:`n_0`, the sample the gate opens on, is
+    :func:`~radar_forge.signal.range_gate_first_sample` of ``range_gate_start_m``, so the axis
+    lands on the samples :func:`~radar_forge.signal.pulsed_baseband` recorded (Richards [1]_,
+    §4.6).
     """
     if n_bins < 1 or not sample_rate_hz > 0.0:
         msg = f"n_bins must be >= 1 and sample_rate_hz positive; got {n_bins}, {sample_rate_hz}."
@@ -392,11 +455,9 @@ def doppler_bin_centres_mps(
 ) -> NDArray[np.float64]:
     r"""Return the **bistatic range rate, positive receding**, of each shifted Doppler bin.
 
-    :math:`\dot{R} = -\lambda f_d`, **not halved**, and so **decreasing** with index over
-    :math:`(-v_{\mathrm{period}}/2, +v_{\mathrm{period}}/2]`, the rate period
-    :math:`v_{\mathrm{period}} = \lambda / T_{\mathrm{PRI}}`; zero at ``n_bins // 2``. The
-    interval and bin 0 at exactly :math:`+v_{\mathrm{period}}/2` hold for even ``n_bins``; an odd
-    count is symmetric, :math:`\pm (N-1)/2` steps, strictly inside it.
+    :math:`\dot{R} = -\lambda f_d`, **not halved**, so it **falls** with index; zero at
+    ``n_bins // 2``. For even ``n_bins``, bin 0 sits on the closed top edge,
+    :math:`+\lambda / (2 T_{\mathrm{PRI}})`.
 
     References
     ----------
@@ -412,36 +473,14 @@ def doppler_bin_centres_mps(
         raise ValueError(msg)
 
     doppler_hz = np.fft.fftshift(np.fft.fftfreq(n_bins, d=pulse_repetition_interval_s))
-    # The sign is the one propagation.doppler_shift_hz defines; adding +0.0 turns the
-    # stationary bin's -0.0 (from negating 0 Hz) into +0.0.
+    # Adding +0.0 turns the stationary bin's -0.0 (from negating 0 Hz) into +0.0.
     result: NDArray[np.float64] = (
         bistatic_range_rate_from_doppler_mps(doppler_hz, wavelength_m) + 0.0
     )
     return result
 
 
-def mti_filter(samples: ArrayLike, *, n_taps: int = 2, axis: int) -> NDArray[np.complex128]:
-    """Cancel stationary returns with :math:`H(z) = (1 - z^{-1})^{n-1}`, ``n = n_taps``.
-
-    Exact nulls at zero Doppler and every multiple of the PRF, gain :math:`2^{n-1}` midway.
-    ``np.diff`` is this causal canceller with its transient dropped, so ``axis`` shortens
-    by ``n_taps - 1`` and the two-pulse output is :math:`x[m+1] - x[m]`.
-
-    Parameters
-    ----------
-    samples : array_like
-        Complex baseband, e.g. ``(n_pulses, n_samples)``.
-
-    References
-    ----------
-    Richards [1]_, §5.2.1.
-    """
-    samples_arr = np.asarray(samples, dtype=np.complex128)
-    if n_taps not in (2, 3) or np.moveaxis(samples_arr, axis, 0).shape[0] < n_taps:
-        msg = f"n_taps ({n_taps}) must be 2 or 3, and no more than the pulses along axis."
-        raise ValueError(msg)
-    result: NDArray[np.complex128] = np.diff(samples_arr, n=n_taps - 1, axis=axis)
-    return result
+# Fold and unfold
 
 
 def fold_into_period(
@@ -457,82 +496,25 @@ def fold_into_period(
     if np.any(period_arr <= 0.0):
         msg = "period must be strictly positive."
         raise ValueError(msg)
+    # _periodic.fold is this fold without the period check; a value on the top edge, or one
+    # that np.mod rounds onto it, lands on `lower`.
     return fold(value, period_arr, lower=lower)
-
-
-def unfold_dual_period(
-    folded_a: ArrayLike,
-    folded_b: ArrayLike,
-    period_a: float,
-    period_b: float,
-    *,
-    lower_bound: float,
-    upper_bound: float,
-    tolerance: float,
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Recover a value from two readings folded at different periods.
-
-    Tries every :math:`a + k P_a` within the inclusive bounds and keeps the one whose fold
-    at :math:`P_b` lands nearest :math:`b`. The readings broadcast, so a column against a
-    row pairs every one. A true value outside the bounds can alias onto one inside and come
-    back confident.
-
-    Returns
-    -------
-    value, residual : numpy.ndarray
-        Recovered value (``nan`` past ``tolerance``) and its miss on ``folded_b``.
-
-    References
-    ----------
-    Richards [1]_, §5.5.4.
-
-    Examples
-    --------
-    >>> bounds = {"lower_bound": 0.0, "upper_bound": 29.0}
-    >>> float(unfold_dual_period(4.0, 2.0, 6.0, 5.0, **bounds, tolerance=0.1)[0])
-    22.0
-    """
-    # Written as `not ...` so NaN fails each test instead of slipping past it.
-    positive = all(x > 0.0 for x in (period_a, period_b, tolerance))
-    if not positive or not upper_bound >= lower_bound:
-        msg = "periods and tolerance must be positive, and upper_bound >= lower_bound."
-        raise ValueError(msg)
-    if period_a == period_b and upper_bound - lower_bound > period_a:
-        msg = "equal periods cannot tell apart values more than one period apart."
-        raise ValueError(msg)
-
-    reading_a, reading_b = np.broadcast_arrays(
-        np.asarray(folded_a, dtype=np.float64), np.asarray(folded_b, dtype=np.float64)
-    )
-    # Start A at the bottom fold of the bounds, so every reading has candidates
-    # k = 0, 1, ...; the candidate axis broadcasts last, (..., n_candidates).
-    fold_index = np.arange(int(np.ceil((upper_bound - lower_bound) / period_a)) + 1)
-    candidate = fold(reading_a, period_a, lower=lower_bound)[..., None] + fold_index * period_a
-
-    # Compare on the circle: just below a fold edge and just above it are neighbours.
-    miss = np.abs(fold(candidate - reading_b[..., None], period_b, lower=-period_b / 2.0))
-    miss = np.where(candidate <= upper_bound, miss, np.inf)
-    best = np.argmin(miss, axis=-1)[..., None]
-    residual = np.take_along_axis(miss, best, axis=-1)[..., 0]
-    value = np.take_along_axis(candidate, best, axis=-1)[..., 0]
-    return np.where(residual <= tolerance, value, np.nan), residual
 
 
 def fold_range_rate_mps(range_rate_mps: ArrayLike, period_mps: ArrayLike) -> NDArray[np.float64]:
     r"""Wrap a range rate, positive receding, into ``(-period/2, +period/2]``, as a map shows it.
 
     Closed at the top, unlike :func:`fold_into_period`: rate is :math:`-\lambda f_d` and the
-    shifted Doppler axis is :math:`[-\mathrm{PRF}/2, +\mathrm{PRF}/2)`. For
-    :func:`doppler_bin_centres_mps` the period is :math:`\lambda / T_{\mathrm{PRI}}`,
-    and its map has a bin on the closed edge only for an even number of bins.
+    shifted Doppler axis is :math:`[-\mathrm{PRF}/2, +\mathrm{PRF}/2)`.
 
     References
     ----------
     Richards [1]_, §5.5.4.
     """
     period = np.asarray(period_mps, dtype=np.float64)
-    flipped = -np.asarray(range_rate_mps, dtype=np.float64)
-    return -fold_into_period(flipped, period, lower=-period / 2.0)
+    doppler_mps = -np.asarray(range_rate_mps, dtype=np.float64)
+    folded_doppler_mps = fold_into_period(doppler_mps, period, lower=-period / 2.0)
+    return -folded_doppler_mps
 
 
 def unfold_doppler_dual_prf(
@@ -547,7 +529,7 @@ def unfold_doppler_dual_prf(
     r"""Recover a range rate from two bursts by :func:`unfold_dual_period`.
 
     The periods are the two maps' rate periods, the bounds :math:`\pm`
-    ``max_range_rate_mps``; returns ``(range_rate_mps, residual_mps)``.
+    ``max_range_rate_mps``; returns ``(range_rate_mps, miss_mps)``.
 
     References
     ----------
@@ -582,8 +564,8 @@ def unfold_range_dual_prf(
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Recover a range from two maps by :func:`unfold_dual_period` over ``[0, max_range_m]``.
 
-    ``period_a_m`` and ``period_b_m`` are each map's range circumference; returns
-    ``(range_m, residual_m)``.
+    ``period_a_m`` and ``period_b_m`` are each map's range period; returns
+    ``(range_m, miss_m)``.
 
     References
     ----------
@@ -603,10 +585,91 @@ def unfold_range_dual_prf(
     )
 
 
-def _taylor_nbar(depth_db: float) -> int:
-    r"""Return the smallest :math:`\bar{n}` realising sidelobes ``depth_db`` below the peak."""
-    a_parameter = np.arccosh(db_to_amplitude(depth_db)) / np.pi
-    return max(2, int(np.ceil(2.0 * a_parameter**2 + 0.5)))
+def unfold_dual_period(
+    folded_a: ArrayLike,
+    folded_b: ArrayLike,
+    period_a: float,
+    period_b: float,
+    *,
+    lower_bound: float,
+    upper_bound: float,
+    tolerance: float,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Recover a value from two readings folded at different periods.
+
+    The bounds are inclusive. The readings broadcast, so a column against a row pairs every
+    one. A true value outside the bounds, or bounds wider than the two periods' reach, can
+    come back wrong and confident.
+
+    Returns
+    -------
+    value, miss : numpy.ndarray
+        Recovered value (``nan`` where the miss passes ``tolerance``) and its miss from
+        ``folded_b``.
+
+    References
+    ----------
+    Richards [1]_, §5.5.4.
+
+    Examples
+    --------
+    >>> bounds = {"lower_bound": 0.0, "upper_bound": 29.0}
+    >>> float(unfold_dual_period(4.0, 2.0, 6.0, 5.0, **bounds, tolerance=0.1)[0])
+    22.0
+    """
+    positive = all(x > 0.0 for x in (period_a, period_b, tolerance))
+    if not positive or not upper_bound >= lower_bound:
+        msg = "periods and tolerance must be positive, and upper_bound >= lower_bound."
+        raise ValueError(msg)
+    if period_a == period_b and upper_bound - lower_bound > period_a:
+        msg = "equal periods cannot tell apart values more than one period apart."
+        raise ValueError(msg)
+
+    reading_a, reading_b = np.broadcast_arrays(
+        np.asarray(folded_a, dtype=np.float64), np.asarray(folded_b, dtype=np.float64)
+    )
+    candidates = _candidates(reading_a, period_a, lower_bound, upper_bound)
+    miss = _miss_round_circle(candidates, reading_b, period_b)
+    miss_in_bounds = np.where(candidates <= upper_bound, miss, np.inf)
+    return _keep_nearest(candidates, miss_in_bounds, tolerance)
+
+
+def _candidates(
+    reading_a: NDArray[np.float64], period_a: float, lower_bound: float, upper_bound: float
+) -> NDArray[np.float64]:
+    """Return every :math:`a + k P_a` from ``lower_bound`` up, ``(..., n_candidates)``.
+
+    The first lies in ``[lower_bound, lower_bound + P_a)``, so
+    ``ceil((upper_bound - lower_bound) / P_a)`` steps more reach ``upper_bound`` from any start,
+    and the last may lie above it.
+    """
+    first = fold_into_period(reading_a, period_a, lower=lower_bound)
+    n_candidates = int(np.ceil((upper_bound - lower_bound) / period_a)) + 1
+    steps = np.arange(n_candidates)
+    result: NDArray[np.float64] = first[..., None] + steps * period_a
+    return result
+
+
+def _miss_round_circle(
+    candidates: NDArray[np.float64], reading_b: NDArray[np.float64], period_b: float
+) -> NDArray[np.float64]:
+    """Return each candidate's distance from ``reading_b`` the short way round ``period_b``."""
+    offset = candidates - reading_b[..., None]
+    result: NDArray[np.float64] = np.abs(fold_into_period(offset, period_b, lower=-period_b / 2.0))
+    return result
+
+
+def _keep_nearest(
+    candidates: NDArray[np.float64], miss: NDArray[np.float64], tolerance: float
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Return the candidate with the smallest miss, ``nan`` past ``tolerance``, and that miss."""
+    nearest = np.argmin(miss, axis=-1)[..., None]
+    nearest_miss = np.take_along_axis(miss, nearest, axis=-1)[..., 0]
+    nearest_value = np.take_along_axis(candidates, nearest, axis=-1)[..., 0]
+    return np.where(nearest_miss <= tolerance, nearest_value, np.nan), nearest_miss
+
+
+# Shared helpers: argument checks and the weighting, for the window's price and both FFTs
 
 
 def _validated_window(weights: ArrayLike) -> NDArray[np.float64]:
@@ -618,10 +681,10 @@ def _validated_window(weights: ArrayLike) -> NDArray[np.float64]:
     return weights_arr
 
 
-def _prepare_transform(
+def _weighted_for_fft(
     samples: ArrayLike, n_fft: int | None, weights: ArrayLike | None, axis: int
 ) -> tuple[NDArray[np.complex128], int]:
-    """Validate and apply ``weights`` along ``axis``, and resolve ``n_fft``."""
+    """Check ``n_fft`` and ``weights`` against ``axis``, apply the weights, resolve ``n_fft``."""
     moved = np.moveaxis(np.asarray(samples, dtype=np.complex128), axis, -1)
     n_samples = moved.shape[-1]
     n_fft = n_samples if n_fft is None else n_fft
