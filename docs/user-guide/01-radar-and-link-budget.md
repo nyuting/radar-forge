@@ -149,8 +149,8 @@ never typed in ([conventions](README.md#conventions-used-on-every-page)); $T_0$ 
    bandwidth_hz, transmit_power_w, gain_tx_dbi, chirp_duration_s, prf_hz, waveform)` and
    `Receiver(sample_rate_hz, gain_rx_dbi, noise_figure_db)` are frozen: they check their settings
    once, then only answer questions. Each raises a `ValueError` naming the setting it refuses:
-   - any setting that is NaN or infinite, a gain included, because no radar has one and a NaN
-     slips past every other check;
+   - any setting that is NaN (not a number) or infinite, a gain included, because no radar has
+     one and a NaN slips past every other check;
    - a frequency, bandwidth, power, chirp length, PRF or sample rate of zero or less, which has no
      physical meaning: `Transmitter(9.8e9, 2.0e6, -1.0, 30.0, 1.0e-3, 1.0e3)` raises
      `transmit_power_w must be strictly positive; got -1.0.`;

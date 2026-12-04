@@ -325,7 +325,7 @@ ellipsoids with the two sites at the foci, and half of $R_b$ is not a distance f
 **The bistatic delay (74.4653 µs) is longer than a real bistatic receiver would measure.** A real
 receiver times echoes from the direct pulse it hears from the transmitter, so it would measure
 $(R_T + R_R - L_b)/c$, here 9.0821 µs. The library keeps the absolute delay on purpose, because it
-carries the right carrier phase, and it models no direct signal (`radar`'s module docstring).
+carries the right carrier phase, and it models no direct signal ([Limits](#limits)).
 
 ## Limits
 
@@ -346,7 +346,7 @@ carries the right carrier phase, and it models no direct signal (`radar`'s modul
   without an array the generators assume one isotropic channel.
 - **Bistatic:** the sites are perfectly synchronised in time and phase, the direct signal from
   transmitter to receiver is not modelled, and the bistatic RCS is one fixed number at every
-  $\beta$ (`radar`'s module docstring, and scenario 002).
+  $\beta$ (scenario 002).
 - **The velocity is a smoothed difference.** `truth_geometry` differences a track interpolated
   between fixes, 2 s to 17 s apart in S1's window (8 s at scan 0), so the rate is the mean over
   those seconds, not the instantaneous one.
