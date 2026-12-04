@@ -20,7 +20,7 @@ References
        and Performance*, 2nd ed., Ganga-Jamuna Press, 2006.
 .. [5] M. I. Skolnik, *Introduction to Radar Systems*, 3rd ed., McGraw-Hill, 2001.
 .. [6] G. L. Charvat, *Small and Short-Range Radar Systems*, CRC Press, 2014.
-.. [7] A. V. Oppenheim and R. W. Schafer, *Discrete-Time Signal Processing*, 3rd ed., 2010.
+.. [7] A. V. Oppenheim and R. W. Schafer, *Discrete-Time Signal Processing*, 3rd ed., Pearson, 2010.
 """
 
 from __future__ import annotations
@@ -149,7 +149,7 @@ class Receiver:
 
     @property
     def noise_density_w_per_hz(self) -> float:
-        r"""Thermal noise density :math:`N_0 = k T_0 F`, W/Hz (Skolnik [5], §2.3)."""
+        r"""Thermal noise density :math:`N_0 = k T_0 F`, W/Hz (Skolnik [5], ch. 2)."""
         return BOLTZMANN_JPK * STANDARD_NOISE_TEMPERATURE_K * self.noise_figure_linear
 
     @property
@@ -186,7 +186,7 @@ class TargetGeometry:
     r"""Each target's route, transmitter to target to receiver, as ``(n_targets,)`` arrays.
 
     Rates are positive receding.
-    :math:`\beta` is the angle at the target (Willis [2] §1.2); ``aod_rad`` and ``aoa_rad`` are
+    :math:`\beta` is the angle at the target (Willis [2] ch. 3); ``aod_rad`` and ``aoa_rad`` are
     ``(n_targets, 2)`` (azimuth clockwise from north, elevation up from the horizon), rad, each
     in its own site's frame.
     ``bistatic_range_acceleration_mps2`` is :math:`\ddot R_b`, zero by default.
@@ -271,7 +271,11 @@ class Radar:
     rx_site: Site | None = None
 
     def __post_init__(self) -> None:
-        """Reject a pulsed sample rate below B; a noise code's not B, or batch not its PRI."""
+        """Reject a pulsed sample rate below B; a noise code's not B, or batch not its PRI.
+
+        The batch and the PRI are compared in whole samples (``n_samples_per_chirp``,
+        ``n_samples_per_pri``).
+        """
         waveform, sample_rate_hz = self.transmitter.waveform, self.receiver.sample_rate_hz
         if waveform == "pulsed" and sample_rate_hz < self.transmitter.bandwidth_hz:
             msg = "a pulsed receiver's sample_rate_hz is below bandwidth_hz; the pulse would alias."
@@ -324,7 +328,7 @@ class Radar:
 
     @property
     def delay_period_s(self) -> float:
-        r"""Delay period the map wraps at: one PRI; FMCW :math:`f_s/\alpha` (Oppenheim [7]_ §8.5).
+        r"""Delay period the map wraps at: one PRI; FMCW :math:`f_s/\alpha` (Oppenheim [7]_).
 
         Pulsed, the map wraps after ``round(PRI f_s)`` samples: the PRI when that is whole.
         FMCW, it can exceed the chirp, past the chirp cap (Charvat [6]_, ch. 3). A noise code
@@ -350,7 +354,7 @@ class Radar:
     def rate_period_mps(self) -> float:
         r"""Rate period :math:`\lambda\,\mathrm{PRF}` of the route's rate, m/s.
 
-        It is twice the radial-velocity span for one site (Richards [1] §3.1.3).
+        It is twice the radial-velocity span for one site (Richards [1] ch. 3).
         """
         return self.wavelength_m * self.transmitter.prf_hz
 
@@ -432,7 +436,7 @@ class Radar:
 
 
 def range_resolution_m(bandwidth_hz: ArrayLike) -> NDArray[np.float64]:
-    r"""Return the monostatic range resolution :math:`c/2B`, m (Richards [1], §4.6.1)."""
+    r"""Return the monostatic range resolution :math:`c/2B`, m (Richards [1], ch. 4)."""
     bandwidth_arr = np.asarray(bandwidth_hz, dtype=np.float64)
     result: NDArray[np.float64] = SPEED_OF_LIGHT_MPS / (2.0 * bandwidth_arr)
     return result

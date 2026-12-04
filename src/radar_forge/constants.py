@@ -28,7 +28,7 @@ References
 .. [1] CODATA 2018 recommended values,
        https://physics.nist.gov/cuu/Constants/archive2018.html
 .. [2] M. I. Skolnik, *Introduction to Radar Systems*, 3rd ed., McGraw-Hill,
-       2001, §2.3 (the reference noise temperature :math:`T_0`) and §8.4
+       2001, ch. 2 (the reference noise temperature :math:`T_0`) and ch. 8
        (atmospheric refraction: standard propagation).
 .. [3] National Imagery and Mapping Agency, *Department of Defense World
        Geodetic System 1984*, NIMA TR8350.2, 3rd ed., Amendment 1, 2000, §3.2
@@ -71,7 +71,7 @@ Thermal noise power in a bandwidth B is ``BOLTZMANN_JPK * T * B`` watts.
 # --------------------------------------------------------------------------- #
 
 STANDARD_NOISE_TEMPERATURE_K: Final[float] = 290.0
-"""Reference noise temperature :math:`T_0`, K (Skolnik [2]_, §2.3).
+"""Reference noise temperature :math:`T_0`, K (Skolnik [2]_, ch. 2).
 
 The conventional reference temperature against which noise figure is
 defined. It is a
