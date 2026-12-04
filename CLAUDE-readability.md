@@ -501,6 +501,7 @@ its own `fix(...)` commit with a test that fails first, in its unit's code round
 | 19 | `Radar.geometry` | a velocity of the wrong shape raises numpy's broadcast error, naming no argument; a scalar velocity is taken as (v, v, v) | page 1's code checker: minor; a guard accepting `(3,)`, `(1, 3)`, `(n_targets, 3)` would refuse the scalar accepted today, so **the owner decides** |
 | 20 | `dsp.window` | `window("chebyshev", n, sidelobe_level_db=nan)` returns n NaN weights with a divide warning; `"taylor"` raises a bare `ValueError: cannot convert float NaN to integer` from `_taylor_nbar`, because the check `depth_db <= 0.0` lets NaN through | page 4's code checker confirmed; fix: `if sidelobe_level_db is not None and not depth_db > 0.0:`, so both raise today's "must be negative" text; test: both names with `float("nan")`, `pytest.raises(ValueError, match="must be negative")`. Left: the owner's steps for page 4 name bugs 8 and 12 |
 | 21 | `dsp.unfold_dual_period` | an infinite bound (`max_range_m=np.inf`, `max_range_rate_mps=np.inf`) raises `OverflowError` from `int(np.ceil(...))` in `_candidates`, naming no argument (code.md §8) | page 4's code checker: minor; fix: the first guard adds `or not np.isfinite(upper_bound - lower_bound)` and its text says "finite". Left, as 20 |
+| 22 | `signal._warn_if_stop_and_hop_is_strained` | reads only `paths.doppler_hz`, the rate at the burst's start, so a route that speeds up from rest (a Doppler rate or jerk) is never warned of: an FMCW path from rest reaching 2 range bins a chirp by the burst's end raised no warning (`work/page-03/checker/code1/warn_rate.py`) | page 3's code checker found it; page 3's Limits and the helper's summary now say the warning reads the starting rate. Fix, its own `fix(signal)`: take the largest rate over the burst (`bistatic_range_at_m`'s derivative at its ends and turning point). Left, as 20: the owner's steps for page 3 name bugs 3, 4 and 9 |
 
 ## Renames and words: the judge's verdicts
 
@@ -564,6 +565,32 @@ n_0 is a gated pulsed map's; the shared section names the weighting; the sidelob
 periods only past one period. The rest are left. Bug 12 gets its own `fix(dsp)` commit, bug 8 a
 `docs(config)` commit with the drafted text unchanged. The checker's two new bugs are 20 and 21,
 left, as page 1 left 16 to 19: the owner's steps for page 4 name bugs 8 and 12.
+
+**Page 3's code round** (the unit lead, on `work/page-03/checker-code1.md`, a fresh Opus checker,
+2026-12-04 09:05). The checker read the four steps saved apart (`fixes/0-refactor`, `1-delay`,
+`2-tab`, `3-jerk`) and the page's round 3 (`last-round.diff`). Counts, false, lost, rule, taste:
+the refactor 0, 0, 1, 3; round 3 0, 0, 0, 1; the delay fix 2, 0, 0, 2; the tab fix 2, 0, 0, 0;
+the jerk fix 0, 0, 1, 0. Nothing moved at the refactor (its own copy of the comparison, and 19
+old-against-new inputs of its own); each fix's test fails on the step before; golden data
+untouched. Every FALSE and RULE line is accepted with its words:
+- `fmcw_deramp_baseband`'s docstring said "complex channel_response": the rename of a local
+  leaked into a public docstring; it says "complex response" again;
+- the delay test's comment gave 1.7e-6 for the old series at a walk of 16 samples; it is 1.5e-6
+  (1.47e-6 on the test's own set-up);
+- the loop comment's "at most 17" counted the first term, made before the loop: at most 16;
+- `tests/test_conventions.py`'s own docstring held the two tabs its new test hunts, so it is
+  raw; the test also reads `radar_forge/__init__.py`, which `MODULE_NAMES` leaves out;
+- the jerk test's tolerance gets its reason (test.md §3).
+
+Three taste lines were taken, each a clause a reader could take as false or one the earlier lead
+asked for: `_sum_over_paths` adds a channel axis; `_carrier_phase_change` returns the phasor of
+the phase; `_delayed_code`'s comment says why a series (one inverse FFT a batch, 2048 for 005,
+against one a term, at most 17). The lead added one clause from the checker's pre-existing find:
+the stop-and-hop warning reads only the rate at the burst's start, so page 3's Limits and the
+helper's summary now say so, and the code fix is bug 22, left (the owner's steps name bugs 3, 4
+and 9). Left: three taste lines (`ambiguity_function`'s reflow, `_batch_rows_shifted`
+returning a function, the page's "needs `rng`") and the `_WHOLE_SAMPLE` comment's "below
+float64's resolution of a 40 dB leakage path's phase", which the checker could not re-derive.
 
 ## Learnings
 
