@@ -177,8 +177,8 @@ does that for every scan of a scenario.
      variant passes `cubic_amplifier` with `a3=-0.07`, which compresses the code's peaks.
    - **Delays.** The stream is one period of the code, so a delay wraps round it, but only past
      $c$ times the stream's duration: 30 700 km of route for 005. A path's delay is held over each
-     correlation batch (stop-and-hop) and applied as a phase ramp on the sent code's spectrum
-     ([limits](#limits) for a fast path). Its carrier phase follows the route at every sample.
+     correlation batch (stop-and-hop) and applied as a phase ramp on the sent code's spectrum.
+     Its carrier phase follows the route at every sample.
    - **What reads it.** Correlation is `dsp.batched_correlation`; the leakage canceller, which
      subtracts the radar's own leaked code before correlation, is in `clutter.py`'s docstring.
 8. **Add noise.** Every generator calls `signal.thermal_noise(shape, noise_power_w, rng=rng)` with
@@ -323,10 +323,6 @@ $f_s < B$.
   $2\pi\alpha\tau t$ and $-\pi\alpha\tau^2$. The model keeps the first two, step 4's residual and
   beat phases, and drops the third (the field's residual video phase). A real deramp's Doppler is
   then $f_b/f_c$ larger in size: 0.0439 Hz, 1.12 % of a 3.906 Hz bin, for S1.
-- **A fast noise-radar path.** A path's change of delay through a burst is a Taylor series in the
-  sent code's derivatives, accurate to 1e-10 of the path's amplitude until the delay walks about
-  9.5 samples: an error of 1.5e-6 at 16 samples, and an `OverflowError` from 27.5. No shipped
-  scenario comes near; the largest walk is 0.3 sample.
 - **No eclipsing.** A pulsed echo that arrives while the transmitter is on is received anyway.
   At S2's 25 % duty cycle that is a quarter of all ranges.
 - **No sawtooth delay limit.** A real FMCW echo must arrive within the chirp, $\tau < T_c$; the

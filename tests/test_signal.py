@@ -10,6 +10,7 @@ NumPy and SciPy, independent of the library's processing modules.
 from __future__ import annotations
 
 import functools
+import warnings
 
 import numpy as np
 import pytest
@@ -680,22 +681,43 @@ def test_a_static_whole_lag_path_is_the_code_shifted(rng):
     np.testing.assert_allclose(stream, 2.0 * phase * np.roll(code, 5), rtol=1e-12)
 
 
-def test_a_moving_path_is_the_code_delayed_batch_by_batch(rng):
+def _receding_doppler_hz(radar: Radar, walk_samples: float, n_pulses: int) -> float:
+    """The Doppler of a path whose delay walks ``walk_samples`` from the first batch to the last."""
+    n_batch = radar.n_samples_per_chirp
+    rate_mps = walk_samples * SPEED_OF_LIGHT_MPS / ((n_pulses - 1) * n_batch)
+    return -rate_mps / radar.wavelength_m
+
+
+@pytest.mark.parametrize(
+    ("n_batch", "n_pulses", "walk_samples"),
+    # 0.0046 samples is -90 kHz over 32 batches of 16; 16 and 40 samples need the whole-sample
+    # shift (the series alone erred 1.5e-6 at 16 and overflowed past 27.5). Each moves under a
+    # sixth of a range bin in one batch, so no stop-and-hop warning fires.
+    [(16, 32, None), (64, 256, 16.0), (64, 256, 40.0)],
+    ids=["walk 0.0046 samples", "walk 16 samples", "walk 40 samples"],
+)
+def test_a_moving_path_is_the_code_delayed_batch_by_batch(rng, n_batch, n_pulses, walk_samples):
     """Each batch holds the code delayed by its own route, a phase ramp on its spectrum; the
     carrier phase follows the route sample by sample.
     """
-    radar, n_pulses = _noise_radar(), 32
-    paths, _ = _path(radar, 7.3, doppler_hz=-90_000.0)
-    code = noise_waveform(n_pulses * 16, rng=rng)
-    stream, _ = stream_baseband(paths, radar, n_pulses, rng=None, reference=code)
+    radar = _noise_radar(n_batch)
+    if walk_samples is None:
+        doppler_hz = -90_000.0
+    else:
+        doppler_hz = _receding_doppler_hz(radar, walk_samples, n_pulses)
+    paths, _ = _path(radar, 7.3, doppler_hz=doppler_hz)
+    code = noise_waveform(n_pulses * n_batch, rng=rng)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # the stop-and-hop warning must not fire
+        stream, _ = stream_baseband(paths, radar, n_pulses, rng=None, reference=code)
     frequency = np.fft.fftfreq(code.size)
     time_s = np.arange(code.size) / radar.receiver.sample_rate_hz
     route_now_m = paths.bistatic_range_at_m(time_s, radar.wavelength_m)[:, 0]
     carrier = np.exp(-2j * np.pi * route_now_m / radar.wavelength_m)
     for batch in range(n_pulses):
-        delay = route_now_m[batch * 16] * radar.receiver.sample_rate_hz / SPEED_OF_LIGHT_MPS
+        delay = route_now_m[batch * n_batch] * radar.receiver.sample_rate_hz / SPEED_OF_LIGHT_MPS
         delayed = np.fft.ifft(np.fft.fft(code) * np.exp(-2j * np.pi * frequency * delay))
-        rows = slice(batch * 16, batch * 16 + 16)
+        rows = slice(batch * n_batch, (batch + 1) * n_batch)
         # The Taylor series stops at 1e-10 of the path; one FFT round trip on top.
         np.testing.assert_allclose(stream[rows], (delayed * carrier)[rows], rtol=0, atol=1e-9)
 

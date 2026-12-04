@@ -580,29 +580,47 @@ def _delayed_code(
 ) -> NDArray[np.complex128]:
     """Return the periodic code delayed by ``delay_samples``, one delay per batch, ``(N,)``.
 
-    A phase ramp on the code's spectrum, exact for a periodic band-limited code.
+    A delay is a phase ramp on the code's spectrum, exact for a periodic band-limited code.
     """
-    n_batches = delay_samples.size
-    middle = (float(delay_samples.max()) + float(delay_samples.min())) / 2.0
-    offset = delay_samples - middle
-    whole = round(middle)
-    if not offset.any() and abs(middle - whole) < _WHOLE_SAMPLE:
-        return np.roll(sent_code, whole)
-    reach = math.pi * float(np.max(np.abs(offset)))
-    # The Taylor remainder of exp(-j 2 pi k offset), |2 pi k| <= pi, past order n_terms - 1.
+    middle_delay = (float(delay_samples.max()) + float(delay_samples.min())) / 2.0
+    offset = delay_samples - middle_delay
+    whole_middle = round(middle_delay)
+    if not offset.any() and abs(middle_delay - whole_middle) < _WHOLE_SAMPLE:
+        return np.roll(sent_code, whole_middle)
+    # Each batch's ramp differs: exactly, one inverse FFT a batch (2048 for 005); as a Taylor series
+    # about the middle delay, one a term (at most 17), shared by every batch. A batch's whole
+    # samples of offset are a circular shift, exact, so the series carries at most half a sample.
+    shift_samples = np.rint(offset)
+    fraction = offset - shift_samples
+    reach = math.pi * float(np.max(np.abs(fraction)))
+    # The Taylor remainder of exp(-j 2 pi k fraction), |2 pi k| <= pi, past order n_terms - 1.
     n_terms = 1
     while reach**n_terms / math.factorial(n_terms) * math.exp(reach) > _DELAY_TOLERANCE:
         n_terms += 1
+    shifted_rows = _batch_rows_shifted(shift_samples, spectrum.size)
     derivative = -2j * np.pi * cycles_per_sample
-    term = spectrum * np.exp(derivative * middle)
-    result = np.fft.ifft(term).reshape(n_batches, -1)
-    # A loop over Taylor terms: a handful, each one inverse FFT of the previous term's spectrum
-    # times the derivative.
+    term = spectrum * np.exp(derivative * middle_delay)
+    result = shifted_rows(np.fft.ifft(term))
+    # A loop over the Taylor terms after the first: at most 16 (17 terms at the largest reach,
+    # pi/2), each one inverse FFT of the previous term's spectrum times the derivative.
     for order in range(1, n_terms):
         term *= derivative
-        weight = offset[:, None] ** order / math.factorial(order)
-        result += weight * np.fft.ifft(term).reshape(n_batches, -1)
+        weight = fraction[:, None] ** order / math.factorial(order)
+        result += weight * shifted_rows(np.fft.ifft(term))
     return result.reshape(-1)
+
+
+def _batch_rows_shifted(
+    shift_samples: NDArray[np.float64], n_stream_samples: int
+) -> Callable[[NDArray[np.complex128]], NDArray[np.complex128]]:
+    """Return a map from a stream to its batches' rows, each delayed circularly by its shift."""
+    n_batches = shift_samples.size
+    if not shift_samples.any():
+        return lambda stream: stream.reshape(n_batches, -1)
+    # Row b's sample n is the stream's sample n - shift_b, wrapped round the period.
+    sample_index = np.arange(n_stream_samples).reshape(n_batches, -1)
+    source_index = (sample_index - shift_samples.astype(np.int64)[:, None]) % n_stream_samples
+    return lambda stream: stream[source_index]
 
 
 def _carrier_phase_change(
