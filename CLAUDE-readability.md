@@ -156,7 +156,7 @@ page 4, like page 3, still needs its checker.
 | Page 1 | nothing: **done**, merged and pushed (`c3ccb72..24e8551`) | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`), the lead's rulings and hand-back (`lead-handback-code.md`), the last round (`writer-code2.md`, `last-round-code.diff`, `writer-code2-bug1.md`, `writer-code2-bug2.md`, `fixes/` with each failing run), `nothing-moved/lead-final.diff`, `gates/`; code reads of all three modules before and after (`code-read/`) | a fresh Fable checker of `2b19ace`, `112e004`, `24e8551` (`prompt-page-01-fable-recheck.md` in the scratch folder) |
 | Page 2 | nothing: **done**, merged and pushed | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`: FALSE 1, LOST 2, RULE 3, TASTE 6; its §6 to §8 hold proposals for other units and six on the exemplar), `code-read/`, `nothing-moved/`; the last round (`writer-code2.md`, `last-round-code.diff`, `fixes/` with each failing run, `nothing-moved/compare-fixes.out`), `lead-handback-code.md` | a fresh Fable checker of `50e9ee2`, `b208a6d`, `a1dca25` (the resume prompt's first step) |
 | Page 3 | `signal.py`, the page, `tests/test_signal.py`, `tests/test_conventions.py` | writer (`writer-code-round1.md`), trim (`trim-report.md`), code reads of the original, refactored and trimmed module, `nothing-moved/`; each step saved apart in `fixes/0-refactor`, `1-delay`, `2-tab`, `3-jerk` | **a fresh code checker**, which also checks `last-round.diff` (the page's round 3 had none); the refactor commit; bugs 3, 4 and 9, each a `fix(signal)` commit |
-| Page 4 | `dsp.py`, one sentence of the page; the opening trim `895fac4` is committed on the unit branch | writer (`writer-code.md`), trim (`trim-code.md`), code reads before and after, `nothing-moved/` | **a fresh checker** of the code, `last-round.diff` and `trim.diff` (`checker-code.md` and `checker-code-pagediffs.md` are stubs); the refactor commit; bug 8 as `docs(config)`; bug 12 if the checker thinks it worth a commit. Its slow tests took 8 min 41 s |
+| Page 4 | `dsp.py`, three sentences of the page; the opening trim `895fac4` is committed on the unit branch. **Held from 07:54 by an Opus unit lead** on the owner's computer | writer (`writer-code.md`), trim (`trim-code.md`), code reads before and after, `nothing-moved/`; **checker done at 08:15** (`checker-code1.md`; `checker-code.md` and `checker-code-pagediffs.md` stay stubs), ruled ([Rulings](#rulings)); the last round's writer (`writer-code2.md`, `writer-code2b.md`) | the lead reads the last round against the fix lines (`last-round-code.diff`); the refactor commit; bug 8 as `docs(config)`; bug 12 as `fix(dsp)`, test seen failing first; gates and `pytest -m slow tests/test_dsp.py tests/test_migration.py tests/test_datachip.py tests/test_pipeline.py`, `tests/test_scenarios.py -k three_scans` (8 min 41 s for the first three) |
 
 A unit's work sits uncommitted in its worktree (`../radar-forge-<unit>`) until it meets the stop
 rule; then its lead commits it, and the pass lead rebases, merges and pushes.
@@ -423,10 +423,10 @@ its own `fix(...)` commit with a test that fails first, in its unit's code round
 | 5 | `pipeline._pair` | two bursts at one PRF load, then die with a `ValueError` at detection | unconfirmed; page 5's unit |
 | 6 | `enu_to_range_azimuth_elevation_rad` | NaN elevation at the origin, unsaid in the docstring | **fixed**, `b208a6d`: the division is masked `where=range_m != 0.0`, so a zero range gets elevation 0 (pymap3d's answer) and a NaN position stays NaN; test seen failing first |
 | 7 | `trajectory.py` `_starts`; `figures.py` opening | docstring shape `(n_legs + 1, 4)` against 5 values; "relative to the peak" against `render_cancellation` | confirmed at triage; unit 8 |
-| 8 | `config/scenario_001_fmcw_low_prf.toml` | its description's "80 m/s aircraft" is the old spec's design speed; the aircraft runs -110.6 to +78.6 m/s of bistatic rate | new wording drafted and checked; page 4's code round, its own commit |
+| 8 | `config/scenario_001_fmcw_low_prf.toml` | its description's "80 m/s aircraft" is the old spec's design speed; the aircraft runs -110.6 to +78.6 m/s of bistatic rate | new wording drafted and checked; page 4's code checker re-derived every number again and found nothing that reads the description; its own `docs(config)` commit in page 4's code round |
 | 10 | `figures.render_range_doppler` | a gated map's dashed range line is folded by the gate's span from zero: on scenario 004 it lands at 395.2 m against a truth of 5000 m, off the figure | page 4's checker confirmed through the renderer; unit 8 (`figures.py`) |
 | 11 | `migration.pulse_compress` | flattens a whole-PRI pulsed cube with a channel axis into one stream (peak 9.25 dB low, at the wrong column) | found by page 4's checker; latent, since `scenario.py` refuses a receive array off FMCW; the migration page's unit |
-| 12 | `dsp.fold_range_rate_mps` | returns -0.0 for zero | cosmetic; page 4's code round if its checker thinks it worth a commit |
+| 12 | `dsp.fold_range_rate_mps` | returns -0.0 for zero | page 4's code checker: worth a commit, since `doppler_bin_centres_mps` already adds `+ 0.0` and a test guards it; fix `return -folded_doppler_mps + 0.0`; it moves only the two probes that feed exact zeros, no scenario. Its own `fix(dsp)` commit in page 4's code round |
 | 13 | `ecef_to_enu_m` | a bad reference latitude raised an error naming `latitude_deg`, which in `geodetic_to_enu_m` is the point's own argument | **fixed**, `a1dca25`: `ecef_to_enu_m` checks and names `reference_latitude_deg`; test seen failing first |
 | 14 | `received_power_w` | at zero range returns `inf` (documented) with an unscoped `RuntimeWarning: divide by zero`; NaN when the cross-section is zero too. Since `24e8551` `TargetGeometry.monostatic` refuses a zero range, so only a direct call or a hand-built `TargetGeometry` reaches it | page 2's checker, open for the owner: scope the division with `np.errstate` as `units.py:52` does (its recommendation, since the page documents `inf`), or raise; its own `fix(propagation)` commit |
 | 15 | `plot_simulator.poisson_clutter_plots` | a clutter region centred on the radar raises `ZeroDivisionError` at `radius_m / centre_range_m` (l.254); l.404 divides by `ranges` and warns for a target on the radar | page 2's checker reproduced it; the plot simulator's unit |
@@ -434,6 +434,8 @@ its own `fix(...)` commit with a test that fails first, in its unit's code round
 | 17 | `TargetGeometry.__post_init__` | a scalar `range_tx_m` gets "must have shape (1,), as range_tx_m; got ()" (text only; the refusal is right) | page 1's code checker confirmed; optional fix: first, `if np.ndim(self.range_tx_m) != 1:` raising `range_tx_m must have shape (n_targets,); got ()`. Left, as 16 |
 | 18 | `radar.range_resolution_m`, `radar.sweep_rate_hzps` | a zero bandwidth or chirp gives inf with a divide warning; a negative bandwidth a negative resolution, silently (code.md §7) | page 1's code checker confirmed; fix: `if not np.all(bandwidth_arr > 0.0):` (both arguments for the sweep rate) raising `... must be strictly positive.`, as `dsp.py:360` does. `db_to_power(1e5)`'s overflow warning is right, not a bug. Left, as 16 |
 | 19 | `Radar.geometry` | a velocity of the wrong shape raises numpy's broadcast error, naming no argument; a scalar velocity is taken as (v, v, v) | page 1's code checker: minor; a guard accepting `(3,)`, `(1, 3)`, `(n_targets, 3)` would refuse the scalar accepted today, so **the owner decides** |
+| 20 | `dsp.window` | `window("chebyshev", n, sidelobe_level_db=nan)` returns n NaN weights with a divide warning; `"taylor"` raises a bare `ValueError: cannot convert float NaN to integer` from `_taylor_nbar`, because the check `depth_db <= 0.0` lets NaN through | page 4's code checker confirmed; fix: `if sidelobe_level_db is not None and not depth_db > 0.0:`, so both raise today's "must be negative" text; test: both names with `float("nan")`, `pytest.raises(ValueError, match="must be negative")`. Left: the owner's steps for page 4 name bugs 8 and 12 |
+| 21 | `dsp.unfold_dual_period` | an infinite bound (`max_range_m=np.inf`, `max_range_rate_mps=np.inf`) raises `OverflowError` from `int(np.ceil(...))` in `_candidates`, naming no argument (code.md §8) | page 4's code checker: minor; fix: the first guard adds `or not np.isfinite(upper_bound - lower_bound)` and its text says "finite". Left, as 20 |
 
 ## Renames and words: the judge's verdicts
 
@@ -473,6 +475,30 @@ the owner's steps ask for FALSE, LOST and RULE only. Bugs 1 and 2 are fixed as t
 (Bugs found); the writer's four more are bugs 16 to 19, left. The checker's prepared docstrings
 for bug 1 were not taken, since its `Transmitter` line made the gain a setting that must be
 positive; and a fix line too long for one summary line became a summary plus one sentence.
+
+**Page 4's code round** (the unit lead, on `work/page-04/checker-code1.md`, a fresh Opus checker,
+2026-12-04 08:15). The checker counted, false, lost, rule, taste: the code 2, 0, 5, 10; the
+page's round 2 (`last-round.diff`) 0, 0, 1, 3; the opening's trim (`895fac4`) 0, 0, 0, 1. It
+reran nothing-moved and 8545 old-against-new cases of its own: nothing moved. Every FALSE and
+RULE line is accepted:
+- `_taylor_nbar` returns max(2, ⌈2A² + ½⌉), enough and not the smallest n̄ (at 60 dB 13, where
+  10 already reaches -60 dB);
+- the -45 dB Chebyshev limit is where SciPy warns, and does not stop the end spikes (at -45 dB
+  they pass the centre from 625 samples); the page's clause says SciPy's reason;
+- `_periodic.fold`'s top edge comes back as a comment in `fold_into_period`, and `_candidates`'
+  premise (the first candidate lies in one period from the lower bound) in its docstring, with
+  `lowest` renamed `first`: the trim had cut both, and both code reads wanted them most;
+- `range_bin_centres_m` writes T_c and `n_bins`, not T and N (the lead's wording: N_s would be
+  false when the FFT pads);
+- `batched_correlation`'s stream length is `n_stream_samples`, and its bare 4 is `_FFT_BUFFERS`;
+- page l.31: the cell sits 0.3 of a column off, 0.4 by the burst's end, so 1.9 dB less.
+
+Five taste lines were taken, each a clause a reader could take as false: `delay_bin_centres_m`'s
+n_0 is a gated pulsed map's; the shared section names the weighting; the sidelobes sit near 1.5,
+2.5 and 3.5 bins; a window tapers a row's or a column's ends; the range unfold refuses equal
+periods only past one period. The rest are left. Bug 12 gets its own `fix(dsp)` commit, bug 8 a
+`docs(config)` commit with the drafted text unchanged. The checker's two new bugs are 20 and 21,
+left, as page 1 left 16 to 19: the owner's steps for page 4 name bugs 8 and 12.
 
 ## Learnings
 
