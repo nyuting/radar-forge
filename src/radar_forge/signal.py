@@ -569,8 +569,9 @@ def cubic_amplifier(samples: ArrayLike, a3: float) -> NDArray[np.complex128]:
     return result
 
 
-# A delay within this of a whole sample is applied as a shift: the remainder moves the band
-# edge by under 2 pi 1e-9 rad, below float64's resolution of a 40 dB leakage path's phase.
+# A delay within this of a whole sample is applied as a shift: the remainder dropped turns the
+# band edge by under pi 1e-9 rad, an error of 2e-9 of the path in rms (-175 dB), 135 dB under
+# the noise for a 40 dB leakage path.
 _WHOLE_SAMPLE = 1e-9
 # Relative amplitude at which a moving path's delay series stops: -200 dB of the path.
 _DELAY_TOLERANCE = 1e-10
