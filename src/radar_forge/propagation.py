@@ -208,8 +208,9 @@ def doppler_shift_hz(
 ) -> NDArray[np.float64]:
     r"""Return the Doppler shift of a route, :math:`f_d = -\dot R_b/\lambda`, Hz.
 
-    The one place the sign convention lives: the rate is positive receding, so
-    the shift is positive closing (Willis [2] §6.1).
+    The sign convention lives here and in the inverse,
+    :func:`bistatic_range_rate_from_doppler_mps`: the rate is positive receding, so the shift is
+    positive closing (Willis [2] §6.1).
 
     Examples
     --------
