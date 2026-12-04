@@ -38,18 +38,76 @@ Four: page 3's code round, merged at 09:26 by an Opus 5.5 unit lead. A fresh Opu
 before any commit, and the page's round 3; one Opus writer made its fix lines, each in its own
 step, and the lead read that last round (`work/page-03/last-round-code.diff`,
 `writer-code-round2.md`) against them, with no new checker. Its commits are in the list below.
+**Fable re-checked one to four from 11:00 to 11:31**; each report is
+`work/page-0N/checker-code2-fable.md`, and the results open the list below. Five: Fable's fix
+lines, at 11:47, by the Opus 5.5 pass lead and one Opus writer (extra-high): the lead read the
+round (`work/fable-fixes/last-round-code.diff`, `writer-step1.md` to `writer-step3.md`) against
+the four reports' fix lines, with no new checker. It is the list's last entry, and owed a
+Fable re-check.
 
 **From 06:50 on 2026-12-04 the work is split across two computers.** From 07:10 the code rounds
 of pages 1, 4 and 3 ran on the owner's computer, where the worktrees and the scratch folder are,
 on the team-premium account: an Opus 5.5 pass lead (extra-high) started one Opus unit lead a
 unit, in that order, from the [restart prompt](#restart-prompt-for-the-code-rounds). All three
-are merged (07:50, 08:40, 09:26). Fable had 9 of its window left until 11:00, so it checks
-last: after 11:00, fresh Fable checkers go through pages 1 to 4 on the same computer. Another computer may also use
-the account and push. Fable sees only the pushed branch, so each entry below carries all that it
+are merged (07:50, 08:40, 09:26). Fable had 9 of its window left until 11:00, so it checked
+last: from 11:00 to 11:31 four fresh Fable checkers went through pages 1 to 4 on the same
+computer, and their fix lines went in as `a630457` to `f2d7e0c`, pushed. Another computer may
+also use the account and push. Fable sees only the pushed branch, so each entry below carries all that it
 needs. A finding goes into the notes and, where it needs one, a fix commit on
 `refactor/readability-pass`. Every session fetches before it pushes.
 
-Opus checks owed a Fable re-check:
+Opus checks owed a Fable re-check. Pages 1 to 4 were re-checked from 11:00 to 11:31 (results
+first); the fix round after them, the last entry, is still owed one.
+
+**Fable's results, 11:31** (fresh Fable checkers, one a page, each briefed from its entry below).
+Every commit stands: nothing the code rounds wrote is false or lost, but for page 4's F1, a
+summary the refactor rewrote. Counts are FALSE, LOST, RULE, TASTE; the pass lead's ruling follows
+each finding.
+- **Page 1: 2, 0, 6, 7.**
+  - FALSE 1: page 2 pointed twice at a sentence of `radar`'s module docstring that `2b19ace` cut.
+    Accepted, `2308760`: Limits and scenario 002.
+  - FALSE 2: `Radar.__post_init__`'s "batch not its PRI" is false at an edge, since the two are
+    compared in whole samples (a 1 ms batch at 999.9999 Hz and 8 MHz passes). Accepted, `a630457`.
+  - RULE 1 to 4: no checker could see the section numbers of Skolnik (§2.3, §8.4), Richards 2nd
+    ed. (§3.1.3, §4.6.1), Willis (§1.2) or Oppenheim (§8.5). Accepted, `a630457`: each cites the
+    chapter seen. A person with the books may restore a section.
+  - RULE 5: NaN undefined at its first use on page 1. Accepted, `2308760`.
+  - RULE 6: `_check_finite` let `math.isfinite`'s own `TypeError` through, naming no field.
+    Accepted, `93d9af7` fix(radar), seen failing first.
+  - Four lines of these notes were inexact; mended here:
+    - `2b19ace` also adds a local, `bandwidth_arr`, with the same operations;
+    - of the 20 changed lines of `errors.txt`, 17 are newly refused inputs and 3 were refused
+      before, with another text;
+    - before `112e004`, infinity passed nine fields, not six;
+    - `112e004` also moved `10**400`, now an `OverflowError`, and a one-element negative array,
+      which lost its named `ValueError`.
+  - Bugs 16 to 19 are all confirmed (their rows).
+- **Page 2: 1, 0, 0, 3.**
+  - FALSE: `doppler_shift_hz` called itself "the one place the sign convention lives". The text
+    is older than the round. Accepted, `d043800`.
+  - `b208a6d`: over about 4 million points no bit moves but the elevation at a zero range. "As
+    pymap3d's is" is true: the checker read the source archive of release 3.2.0 and did not
+    install it.
+  - `a1dca25`: every edge behaves as intended. Nothing moved, byte for byte
+    `compare-fixes.out`.
+  - One clause of `b208a6d`'s message overstates: the plot simulator's callers do not all stop
+    warning (bug 15).
+- **Page 3: 2, 0, 1, 6.**
+  - FALSE 1: the `_WHOLE_SAMPLE` comment's "below float64's resolution". The text is older
+    than the round. Accepted, `45d0c13`.
+  - FALSE 2: `a5f6b27`'s message. The commit stays; recorded in bug 4's row.
+  - RULE: the stop-and-hop warning named `signal.py`'s own line for two of the three generators
+    (code.md §8). Accepted, `f2d7e0c` fix(signal), seen failing first.
+  - Bug 22 is confirmed (its row).
+- **Page 4: 2, 0, 1, 7.**
+  - F1: `window`'s "at most 1" is false with `normalise` (Hann over 256 samples peaks at 2.008).
+    Accepted, `718d522`.
+  - F2: write.md rule 12's example quoted page 4 in words the page no longer holds. Accepted,
+    `0574bb4`: the example only, the rule's own text unchanged.
+  - R1: T_B undefined in `batched_correlation`. Accepted, `718d522`.
+  - 24 758 old-against-new calls: none moved, but warnings on inputs both versions refuse.
+  - Bugs 20 and 21 are confirmed (their rows).
+- **TASTE lines** of all four were left, and so were the proposals (Proposals, item 10).
 
 - **Page 2's code round** (`coordinates.py`, `propagation.py`, `_periodic.py`). An earlier
   checker checked the writer's and the trim's work. The Opus lead then read the last round
@@ -241,6 +299,36 @@ Opus checks owed a Fable re-check:
     `signal.py`'s line for the two cubes, the caller's for the stream); the `_WHOLE_SAMPLE`
     comment's "below float64's resolution of a 40 dB leakage path's phase", which the checker
     could not re-derive; the TASTE lines left; check.md's sentences about this pair (proposal 1).
+- **Fable's fix lines** (`a630457` to `f2d7e0c`, eight commits, parent `a59f8be`). One Opus
+  writer made the FALSE and RULE fix lines in Fable's results above. The pass lead read the diff
+  against each line, redid the numbers and saw both fixes fail first; there was no new checker.
+  Check from git:
+  - The six docs commits (`a630457`, `2308760`, `d043800`, `45d0c13`, `718d522`, `0574bb4`):
+    check each changed sentence against the code and against its fix line. First:
+    - `45d0c13`'s numbers: a remainder r under 1e-9 sample turns the band edge π r; its rms
+      error is 2π r/√12 = 1.81e-9, which is -174.8 dB, 134.8 dB under a 40 dB path;
+    - `0574bb4`'s quotation, against page 4's lines 15 to 18;
+    - `d043800` keeps "(Willis [2] §6.1)" as its fix line wrote it, though no checker has seen
+      that section.
+  - `93d9af7` fix(radar) (parent `0574bb4`): `_check_finite` catches `math.isfinite`'s
+    `TypeError` and raises `{name} must be a real number; got {value!r}.` from it.
+    - `test_a_setting_of_the_wrong_type_is_named` gives 9 failed with `radar.py` at its parent
+      and 9 passed at the commit.
+    - Still unnamed: `10**400` (an `OverflowError`) and `Decimal("sNaN")`.
+    - Page 1's l.151 says each constructor raises a `ValueError` naming the setting; it does not
+      mention this `TypeError`.
+  - `f2d7e0c` fix(signal) (parent `93d9af7`): each generator calls
+    `_warn_if_stop_and_hop_is_strained` straight after `_check_burst`, and `_synthesise` no
+    longer calls it.
+    - The stream's call moved up two lines, since the fix line says "each generator".
+    - With `signal.py` at its parent, the FMCW and pulsed tests fail: 2 failed, 1 passed. At the
+      commit, 3 passed.
+    - A strained path now warns before a later input check raises.
+    - No sample moves: `scripts/run_scenario.py` must give the same outputs at `a59f8be` and at
+      `f2d7e0c`.
+  - Slow tests that passed: `tests/test_scenarios.py -k three_scans` (9 passed) after
+    `93d9af7`, and `-k scenario_005` (6 passed, 4 min 4 s) after `f2d7e0c`. The nothing-moved
+    scripts were not rerun.
 
 ## Where things stand
 
@@ -252,16 +340,19 @@ code rounds of pages 1, 4 and 3, one unit lead at a time, from the
 [restart prompt](#restart-prompt-for-the-code-rounds); each unit's row below changes when it
 merges. Page 1's merged at 07:50 (`2b19ace`, `112e004`, `24e8551`), page 4's at 08:40
 (`d7668b8`, `ca78d24`, `ac64460`, `987f7ea`), page 3's at 09:26 (`554cc4b`, `84e4eef`,
-`a5f6b27`, `ce3d104`): the code rounds of pages 1 to 4 are all merged.
+`a5f6b27`, `ce3d104`): the code rounds of pages 1 to 4 are all merged. **11:50:** Fable
+re-checked all four from 11:00 to 11:31 and every commit stands. Its FALSE and RULE fix lines
+are `a630457` to `f2d7e0c`, pushed; that round is owed a Fable re-check (top of these notes).
+Next: pages 5 and 6, from the [resume prompt](#resume-prompt).
 
 | # | Unit | State | Branch |
 | :-- | :-- | :-- | :-- |
 | 0 | Triage | done: 13 texts and 17 modules read, old files surveyed | `refactor/readability-pass` |
 | 1 | Glossary (`docs/user-guide/README.md`) | **done** in three rounds, `c445c3e` | `docs/readability-glossary` |
-| 2 | Page 1, then `radar.py`, `constants.py`, `units.py` | page **merged**, `16051ec` (384 lines); code round **merged** at 07:50: `2b19ace` refactor, `112e004` and `24e8551` fixes; a Fable re-check is owed (top of these notes) | `docs/readability-page-01` |
-| 3 | Page 2, then `coordinates.py`, `propagation.py`, `_periodic.py` | page **merged**, `0449c1b` (366 lines); code round **merged**: `50e9ee2` refactor, `b208a6d` and `a1dca25` fixes; a Fable re-check is owed (top of these notes) | `docs/readability-page-02` |
-| 4 | Page 3, then `signal.py` | page **merged**, `fe8a3ac` (350 lines); code round **merged** at 09:26: `554cc4b` refactor, `84e4eef` bug 3, `a5f6b27` bug 4, `ce3d104` bug 9; a Fable re-check is owed (top of these notes) | `docs/readability-page-03` |
-| 5 | Page 4, then `dsp.py` | page **merged**, `f84abe3` (375 lines); opening trimmed to 84 lines, `d7668b8`; code round **merged** at 08:40: `ca78d24` refactor, `ac64460` bug 8, `987f7ea` bug 12; a Fable re-check is owed (top of these notes) | `docs/readability-page-04` |
+| 2 | Page 1, then `radar.py`, `constants.py`, `units.py` | page **merged**, `16051ec` (384 lines); code round **merged** at 07:50: `2b19ace` refactor, `112e004` and `24e8551` fixes; **Fable re-checked** at 11:31, the commits stand; its fix lines are `a630457` to `f2d7e0c` | `docs/readability-page-01` |
+| 3 | Page 2, then `coordinates.py`, `propagation.py`, `_periodic.py` | page **merged**, `0449c1b` (366 lines); code round **merged**: `50e9ee2` refactor, `b208a6d` and `a1dca25` fixes; **Fable re-checked** at 11:31, the commits stand; its fix lines are `a630457` to `f2d7e0c` | `docs/readability-page-02` |
+| 4 | Page 3, then `signal.py` | page **merged**, `fe8a3ac` (350 lines); code round **merged** at 09:26: `554cc4b` refactor, `84e4eef` bug 3, `a5f6b27` bug 4, `ce3d104` bug 9; **Fable re-checked** at 11:31, the commits stand; its fix lines are `a630457` to `f2d7e0c` | `docs/readability-page-03` |
+| 5 | Page 4, then `dsp.py` | page **merged**, `f84abe3` (375 lines); opening trimmed to 84 lines, `d7668b8`; code round **merged** at 08:40: `ca78d24` refactor, `ac64460` bug 8, `987f7ea` bug 12; **Fable re-checked** at 11:31, the commits stand; its fix lines are `a630457` to `f2d7e0c` | `docs/readability-page-04` |
 | - | The renames | **merged**, `6444e2a`, one `refactor!` commit, 18 files | `refactor/readability-renames` |
 | 6-7 | Pages 5 and 6, each with its modules | waiting | |
 | 8 | Modules with no page | waiting; seven new pages ruled, 07 to 13 | |
@@ -279,10 +370,10 @@ page 4, like page 3, still needs its checker.
 
 | Unit | Uncommitted in its worktree | Done, reports in `work/<unit>/` | Next step |
 | :-- | :-- | :-- | :-- |
-| Page 1 | nothing: **done**, merged and pushed (`c3ccb72..24e8551`) | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`), the lead's rulings and hand-back (`lead-handback-code.md`), the last round (`writer-code2.md`, `last-round-code.diff`, `writer-code2-bug1.md`, `writer-code2-bug2.md`, `fixes/` with each failing run), `nothing-moved/lead-final.diff`, `gates/`; code reads of all three modules before and after (`code-read/`) | a fresh Fable checker of `2b19ace`, `112e004`, `24e8551` (`prompt-page-01-fable-recheck.md` in the scratch folder) |
-| Page 2 | nothing: **done**, merged and pushed | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`: FALSE 1, LOST 2, RULE 3, TASTE 6; its §6 to §8 hold proposals for other units and six on the exemplar), `code-read/`, `nothing-moved/`; the last round (`writer-code2.md`, `last-round-code.diff`, `fixes/` with each failing run, `nothing-moved/compare-fixes.out`), `lead-handback-code.md` | a fresh Fable checker of `50e9ee2`, `b208a6d`, `a1dca25` (the resume prompt's first step) |
-| Page 3 | nothing: **done**, merged and pushed (`c540688..ce3d104`) | writer (`writer-code-round1.md`), trim (`trim-report.md`), code reads of the original, refactored and trimmed module, `nothing-moved/`; each step saved apart in `fixes/0-refactor`, `1-delay`, `2-tab`, `3-jerk`; checker (`checker-code1.md`, scripts in `checker/code1/`), the lead's briefs, rulings and hand-back (`lead/`, `lead-handback-code.md`), the last round (`writer-code-round2.md`, `last-round-code.diff`, each step rebuilt in `fixes2/` with its failing run; the lead's own in `lead/failing/`), `lead/gates/` | a fresh Fable checker of `554cc4b`, `84e4eef`, `a5f6b27`, `ce3d104` (`prompt-page-03-fable-recheck.md` in the scratch folder) |
-| Page 4 | nothing: **done**, merged and pushed (`9c05c24..987f7ea`) | writer (`writer-code.md`), trim (`trim-code.md`), code reads before and after, checker (`checker-code1.md`, scripts in `checker/code1/`; `checker-code.md` and `checker-code-pagediffs.md` stay stubs), the lead's rulings and hand-back (`lead-handback-code.md`), the last round (`writer-code2.md`, `writer-code2b.md`, `writer-code2-bugs.md`, `last-round-code.diff`, `fixes/` with each failing run), `nothing-moved/{before,lead-final,lead-rebased}`, `gates/` | a fresh Fable checker of `d7668b8`, `ca78d24`, `ac64460`, `987f7ea` (`prompt-page-04-fable-recheck.md` in the scratch folder) |
+| Page 1 | nothing: **done**, merged and pushed (`c3ccb72..24e8551`) | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`), the lead's rulings and hand-back (`lead-handback-code.md`), the last round (`writer-code2.md`, `last-round-code.diff`, `writer-code2-bug1.md`, `writer-code2-bug2.md`, `fixes/` with each failing run), `nothing-moved/lead-final.diff`, `gates/`; code reads of all three modules before and after (`code-read/`) | none: Fable re-checked it at 11:31 (`checker-code2-fable.md`) |
+| Page 2 | nothing: **done**, merged and pushed | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`: FALSE 1, LOST 2, RULE 3, TASTE 6; its §6 to §8 hold proposals for other units and six on the exemplar), `code-read/`, `nothing-moved/`; the last round (`writer-code2.md`, `last-round-code.diff`, `fixes/` with each failing run, `nothing-moved/compare-fixes.out`), `lead-handback-code.md` | none: Fable re-checked it at 11:31 (`checker-code2-fable.md`) |
+| Page 3 | nothing: **done**, merged and pushed (`c540688..ce3d104`) | writer (`writer-code-round1.md`), trim (`trim-report.md`), code reads of the original, refactored and trimmed module, `nothing-moved/`; each step saved apart in `fixes/0-refactor`, `1-delay`, `2-tab`, `3-jerk`; checker (`checker-code1.md`, scripts in `checker/code1/`), the lead's briefs, rulings and hand-back (`lead/`, `lead-handback-code.md`), the last round (`writer-code-round2.md`, `last-round-code.diff`, each step rebuilt in `fixes2/` with its failing run; the lead's own in `lead/failing/`), `lead/gates/` | none: Fable re-checked it at 11:31 (`checker-code2-fable.md`) |
+| Page 4 | nothing: **done**, merged and pushed (`9c05c24..987f7ea`) | writer (`writer-code.md`), trim (`trim-code.md`), code reads before and after, checker (`checker-code1.md`, scripts in `checker/code1/`; `checker-code.md` and `checker-code-pagediffs.md` stay stubs), the lead's rulings and hand-back (`lead-handback-code.md`), the last round (`writer-code2.md`, `writer-code2b.md`, `writer-code2-bugs.md`, `last-round-code.diff`, `fixes/` with each failing run), `nothing-moved/{before,lead-final,lead-rebased}`, `gates/` | none: Fable re-checked it at 11:31 (`checker-code2-fable.md`) |
 
 A unit's work sits uncommitted in its worktree (`../radar-forge-<unit>`) until it meets the stop
 rule; then its lead commits it, and the pass lead rebases, merges and pushes.
@@ -529,6 +620,30 @@ Rule text is quoted word for word. None is applied yet.
    - The page's two taste lines were also left: l.6-8's "from the settings" leaves out the
      target's cross-section and range, and l.43's 56.16 m/s is the route's rate where l.334 gives
      28.08 m/s.
+10. **From Fable's re-checks (11:31), not yet judged by the owner.** The pass lead's view
+    follows each proposal.
+    - **CLAUDE.md, for the owner.** It reads: "Doppler = -rate/wavelength, written once in
+      `propagation.doppler_shift_hz`". `spec/data-001-formats.md:206` says the same. Proposed:
+      "written once each way, in `propagation.doppler_shift_hz` and its inverse
+      `bistatic_range_rate_from_doppler_mps`". The lead agrees; the docstring already says so
+      (`d043800`).
+    - **`n_bounces` is 1 for leakage**, which reflects off nothing. Nothing reads it, and
+      `tests/test_propagation.py:488` pins it. Fable recommends 0, in its own fix commit. The
+      lead agrees.
+    - **`constants.py`'s page line should name page 2 too**, since only `coordinates.py` reads
+      the WGS-84 pair. Wording in `work/page-01/checker-code2-fable.md` §5. The lead agrees;
+      this is the code read's proposal 9 again.
+    - **`PointTarget` accepts NaN and +inf.** Fix it as `112e004` reads, in a
+      `fix(propagation)`. `line_of_sight_paths` accepts an infinite cross-section too.
+    - **`scenario.py:324-326` hands `Site` and `Receiver` the TOML's values unconverted.** Since
+      `93d9af7` a quoted number is at least named.
+    - **Four citations, and Willis §6.1**, cite a chapter until a person reads the books.
+    - **Page 1's l.151** names only the `ValueError`, not the new `TypeError`.
+    - **Bugs 16, 18, 20, 21 and 22: Fable would fix them now**, each in its own commit (their
+      rows). The lead's view: they go with the next pass over their modules. A fresh writer,
+      seeing each test fail first, can do them in one sitting.
+    - **`unfold_dual_period` stays public.** The page-4 checker settled it.
+    - **The TASTE lines** of the four reports were left.
 
 ## Old files with no home
 
@@ -566,10 +681,10 @@ its own `fix(...)` commit with a test that fails first, in its unit's code round
 
 | # | Where | What happens | State |
 | :-- | :-- | :-- | :-- |
-| 1 | `radar.py`: `Transmitter`, `Receiver`, `Site`, `PointTarget` | NaN passes every input check, because `nan <= 0.0` is false; infinity passes six fields, and the gains, longitude and altitude have no check at all | **fixed** for the three `radar.py` classes, `112e004`: `_check_finite(settings, *names)`, first in each `__post_init__` over every numeric field, text `{name} must be finite; got {value!r}.`; 36 test cases seen failing first. This replaced the earlier plan (`not value > 0.0`). A one-element array or a str now gets `math.isfinite`'s `TypeError`, naming no field (proposal 9). `PointTarget` (`propagation.py`) is a proposal: `if not self.rcs_m2 >= 0.0:` with today's text, then `if np.isinf(self.rcs_m2):` with `rcs_m2 must be finite; got inf.`; test `PointTarget(rcs_m2=nan)` and `(rcs_m2=inf)` |
+| 1 | `radar.py`: `Transmitter`, `Receiver`, `Site`, `PointTarget` | NaN passes every input check, because `nan <= 0.0` is false; infinity passes six fields, and the gains, longitude and altitude have no check at all | **fixed** for the three `radar.py` classes, `112e004`: `_check_finite(settings, *names)`, first in each `__post_init__` over every numeric field, text `{name} must be finite; got {value!r}.`; 36 test cases seen failing first. This replaced the earlier plan (`not value > 0.0`). A one-element array or a str now gets `math.isfinite`'s `TypeError`, naming no field: **fixed**, `93d9af7`, which names the field (Fable's RULE). `PointTarget` (`propagation.py`) is a proposal: `if not self.rcs_m2 >= 0.0:` with today's text, then `if np.isinf(self.rcs_m2):` with `rcs_m2 must be finite; got inf.`; test `PointTarget(rcs_m2=nan)` and `(rcs_m2=inf)` |
 | 2 | `TargetGeometry.monostatic(0.0, 0.0)` | returns infinite power with warnings; a negative range passes silently | **fixed**, `24e8551`: after `np.broadcast_arrays`, `if not np.all((range_arr > 0.0) & np.isfinite(range_arr)):` raises `every target must be off the site: range_m must be finite and > 0.`; an empty array passes; five test cases seen failing first; page 2 now says the range is refused. A hand-built `TargetGeometry` with a zero range still builds |
 | 3 | `signal._delayed`, the delay series | `OverflowError` once a path moves about 27.5 samples in a burst, and accurate only up to about 9.5 (the largest in any shipped scenario is 0.3) | **fixed**, `84e4eef`: in `_delayed_code` (was `_delayed`) a batch's whole samples of offset are a circular shift and the series runs on the fraction, at most half a sample: at most 5.9e-12 of the path from a walk of 0.005 to 20 000 samples, bit for bit as before below one sample, so no scenario moves; test seen failing first (a walk of 16 erred 1.2e-6, one of 40 raised); the page's Limits entry went. check.md's sentence on it is now true, in the past tense |
-| 4 | `fmcw_deramp_baseband` docstring | a literal tab where the maths meant a multiplication sign | **fixed**, `a5f6b27`: a raw docstring and `\times`; a conventions test fails a control character but a newline in any docstring of the package, its `__init__` included; seen failing first, naming only this docstring |
+| 4 | `fmcw_deramp_baseband` docstring | a literal tab where the maths meant a multiplication sign | **fixed**, `a5f6b27`: a raw docstring and `\times`; a conventions test fails a control character but a newline in any docstring of the package, its `__init__` included; seen failing first, naming only this docstring. Fable: the source held a typed tab byte since `02319ed`, so `a5f6b27`'s message ("not raw, so the \t of \times became a tab") is wrong; the fix is right |
 | 9 | `stream_baseband` | a path with only a Doppler jerk gets no carrier phase: the jerk is left out of the `moving` mask | **fixed**, `ce3d104`: the jerk joins the test (`carrier_moves`); test seen failing first; no library code builds such a path, and no scenario output moves |
 | 5 | `pipeline._pair` | two bursts at one PRF load, then die with a `ValueError` at detection | unconfirmed; page 5's unit |
 | 6 | `enu_to_range_azimuth_elevation_rad` | NaN elevation at the origin, unsaid in the docstring | **fixed**, `b208a6d`: the division is masked `where=range_m != 0.0`, so a zero range gets elevation 0 (pymap3d's answer) and a NaN position stays NaN; test seen failing first |
@@ -579,15 +694,15 @@ its own `fix(...)` commit with a test that fails first, in its unit's code round
 | 11 | `migration.pulse_compress` | flattens a whole-PRI pulsed cube with a channel axis into one stream (peak 9.25 dB low, at the wrong column) | found by page 4's checker; latent, since `scenario.py` refuses a receive array off FMCW; the migration page's unit |
 | 12 | `dsp.fold_range_rate_mps` | returns -0.0 for zero | **fixed**, `987f7ea`: `return -folded_doppler_mps + 0.0`, as `doppler_bin_centres_mps` does; the checker judged it worth a commit; test seen failing first; it moves only the two probes that feed exact zeros, no scenario |
 | 13 | `ecef_to_enu_m` | a bad reference latitude raised an error naming `latitude_deg`, which in `geodetic_to_enu_m` is the point's own argument | **fixed**, `a1dca25`: `ecef_to_enu_m` checks and names `reference_latitude_deg`; test seen failing first |
-| 14 | `received_power_w` | at zero range returns `inf` (documented) with an unscoped `RuntimeWarning: divide by zero`; NaN when the cross-section is zero too. Since `24e8551` `TargetGeometry.monostatic` refuses a zero range, so only a direct call or a hand-built `TargetGeometry` reaches it | page 2's checker, open for the owner: scope the division with `np.errstate` as `units.py:52` does (its recommendation, since the page documents `inf`), or raise; its own `fix(propagation)` commit |
+| 14 | `received_power_w` | at zero range returns `inf` (documented) with an unscoped `RuntimeWarning: divide by zero`; NaN when the cross-section is zero too. Since `24e8551` `TargetGeometry.monostatic` refuses a zero range, so only a direct call or a hand-built `TargetGeometry` reaches it | page 2's checker, open for the owner: scope the division with `np.errstate` as `units.py:52` does (its recommendation, since the page documents `inf`), or raise; its own `fix(propagation)` commit. Fable (11:31): the lead was right to leave it; `errstate` still gives NaN when the cross-section is zero too, so it recommends raising in `line_of_sight_paths` |
 | 15 | `plot_simulator.poisson_clutter_plots` | a clutter region centred on the radar raises `ZeroDivisionError` at `radius_m / centre_range_m` (l.254); l.404 divides by `ranges` and warns for a target on the radar | page 2's checker reproduced it; the plot simulator's unit |
-| 16 | `Radar.geometry` | a NaN position is refused with the "off both sites" text; an infinite one is accepted, with three "invalid value" warnings and NaN directions | page 1's code checker confirmed; fix: before the ranges, `if not np.all(np.isfinite(position_m)):` raising `position_enu_m must be finite; got NaN or infinity.`; page 2 l.166 gains "a position that is NaN or infinite raises too". A NaN velocity still gives a NaN rate. Left: the owner's steps for page 1 name bugs 1 and 2 |
+| 16 | `Radar.geometry` | a NaN position is refused with the "off both sites" text; an infinite one is accepted, with three "invalid value" warnings and NaN directions | page 1's code checker confirmed; fix: before the ranges, `if not np.all(np.isfinite(position_m)):` raising `position_enu_m must be finite; got NaN or infinity.`; page 2 l.166 gains "a position that is NaN or infinite raises too". A NaN velocity still gives a NaN rate. Left: the owner's steps for page 1 name bugs 1 and 2. Fable: confirmed, and a TOML reaches it (`settings.Target` does not check the position); fix now, refusing a velocity and an acceleration that are not finite, by name, too |
 | 17 | `TargetGeometry.__post_init__` | a scalar `range_tx_m` gets "must have shape (1,), as range_tx_m; got ()" (text only; the refusal is right) | page 1's code checker confirmed; optional fix: first, `if np.ndim(self.range_tx_m) != 1:` raising `range_tx_m must have shape (n_targets,); got ()`. Left, as 16 |
-| 18 | `radar.range_resolution_m`, `radar.sweep_rate_hzps` | a zero bandwidth or chirp gives inf with a divide warning; a negative bandwidth a negative resolution, silently (code.md §7) | page 1's code checker confirmed; fix: `if not np.all(bandwidth_arr > 0.0):` (both arguments for the sweep rate) raising `... must be strictly positive.`, as `dsp.py:360` does. `db_to_power(1e5)`'s overflow warning is right, not a bug. Left, as 16 |
+| 18 | `radar.range_resolution_m`, `radar.sweep_rate_hzps` | a zero bandwidth or chirp gives inf with a divide warning; a negative bandwidth a negative resolution, silently (code.md §7) | page 1's code checker confirmed; fix: `if not np.all(bandwidth_arr > 0.0):` (both arguments for the sweep rate) raising `... must be strictly positive.`, as `dsp.py:360` does. `db_to_power(1e5)`'s overflow warning is right, not a bug. Left, as 16. Fable: confirmed; fix now |
 | 19 | `Radar.geometry` | a velocity of the wrong shape raises numpy's broadcast error, naming no argument; a scalar velocity is taken as (v, v, v) | page 1's code checker: minor; a guard accepting `(3,)`, `(1, 3)`, `(n_targets, 3)` would refuse the scalar accepted today, so **the owner decides** |
-| 20 | `dsp.window` | `window("chebyshev", n, sidelobe_level_db=nan)` returns n NaN weights with a divide warning; `"taylor"` raises a bare `ValueError: cannot convert float NaN to integer` from `_taylor_nbar`, because the check `depth_db <= 0.0` lets NaN through | page 4's code checker confirmed; fix: `if sidelobe_level_db is not None and not depth_db > 0.0:`, so both raise today's "must be negative" text; test: both names with `float("nan")`, `pytest.raises(ValueError, match="must be negative")`. Left: the owner's steps for page 4 name bugs 8 and 12 |
-| 21 | `dsp.unfold_dual_period` | an infinite bound (`max_range_m=np.inf`, `max_range_rate_mps=np.inf`) raises `OverflowError` from `int(np.ceil(...))` in `_candidates`, naming no argument (code.md §8) | page 4's code checker: minor; fix: the first guard adds `or not np.isfinite(upper_bound - lower_bound)` and its text says "finite". Left, as 20 |
-| 22 | `signal._warn_if_stop_and_hop_is_strained` | reads only `paths.doppler_hz`, the rate at the burst's start, so a route that speeds up from rest (a Doppler rate or jerk) is never warned of: an FMCW path from rest reaching 2 range bins a chirp by the burst's end raised no warning (`work/page-03/checker/code1/warn_rate.py`) | page 3's code checker found it; page 3's Limits and the helper's summary now say the warning reads the starting rate. Fix, its own `fix(signal)`: take the largest rate over the burst (`bistatic_range_at_m`'s derivative at its ends and turning point). Left, as 20: the owner's steps for page 3 name bugs 3, 4 and 9 |
+| 20 | `dsp.window` | `window("chebyshev", n, sidelobe_level_db=nan)` returns n NaN weights with a divide warning; `"taylor"` raises a bare `ValueError: cannot convert float NaN to integer` from `_taylor_nbar`, because the check `depth_db <= 0.0` lets NaN through | page 4's code checker confirmed; fix: `if sidelobe_level_db is not None and not depth_db > 0.0:`, so both raise today's "must be negative" text; test: both names with `float("nan")`, `pytest.raises(ValueError, match="must be negative")`. Left: the owner's steps for page 4 name bugs 8 and 12. Fable: confirmed; the guard must refuse -inf too, `not 0.0 < depth_db < np.inf`; worth its commit now |
+| 21 | `dsp.unfold_dual_period` | an infinite bound (`max_range_m=np.inf`, `max_range_rate_mps=np.inf`) raises `OverflowError` from `int(np.ceil(...))` in `_candidates`, naming no argument (code.md §8) | page 4's code checker: minor; fix: the first guard adds `or not np.isfinite(upper_bound - lower_bound)` and its text says "finite". Left, as 20. Fable: confirmed, and a TOML reaches it (`max_bistatic_range_rate_mps = inf`); guard each wrapper on its own argument, which its callers pass |
+| 22 | `signal._warn_if_stop_and_hop_is_strained` | reads only `paths.doppler_hz`, the rate at the burst's start, so a route that speeds up from rest (a Doppler rate or jerk) is never warned of: an FMCW path from rest reaching 2 range bins a chirp by the burst's end raised no warning (`work/page-03/checker/code1/warn_rate.py`) | page 3's code checker found it; page 3's Limits and the helper's summary now say the warning reads the starting rate. Fix, its own `fix(signal)`: take the largest rate over the burst (`bistatic_range_at_m`'s derivative at its ends and turning point). Left, as 20: the owner's steps for page 3 name bugs 3, 4 and 9. Fable: confirmed, worth its commit now; a draft whose test fails 6 of 6 at `ce3d104` is in `work/page-03/checker-fable/bug22/`, with no checker yet |
 
 ## Renames and words: the judge's verdicts
 
@@ -677,6 +792,17 @@ helper's summary now say so, and the code fix is bug 22, left (the owner's steps
 and 9). Left: three taste lines (`ambiguity_function`'s reflow, `_batch_rows_shifted`
 returning a function, the page's "needs `rng`") and the `_WHOLE_SAMPLE` comment's "below
 float64's resolution of a 40 dB leakage path's phase", which the checker could not re-derive.
+
+**Fable's re-checks** (the pass lead, on `work/page-0N/checker-code2-fable.md`, 2026-12-04
+11:35). Fable's FALSE and RULE fix lines are all accepted, word for word. The results that open
+these notes give each ruling. Two that need a reason:
+- the four citations now give the chapter seen, not the section, as code.md §4.1 asks ("If the
+  number cannot be seen, cite the level you can see");
+- the stream's warning call moved too, since the fix line says "each generator".
+
+Not fix commits: a commit message that overstates (page 2's and page 3's checkers), recorded in
+the notes; and the inexact lines of these notes, mended. Bugs 16 to 22 stay open, though Fable
+would fix 16, 18, 20, 21 and 22 now. The owner's steps named only bugs 1, 2, 3, 4, 8, 9 and 12.
 
 ## Learnings
 
@@ -786,6 +912,8 @@ but the cold reader: figures 0, 75, 91 (5-hour window, weekly, Fable). Fable's w
 | Page 1's code round, 07:10 to 07:55 | 2 readers | a unit lead and 1 writer (about 280 thousand tokens) | 0 |
 | Page 4's code round, 07:54 to 08:45 | 0 | a unit lead, 1 checker (about 330 thousand tokens) and 1 writer (about 190 thousand) | 0 |
 | Page 3's code round, 08:50 to 09:26 | 0 | a unit lead, 1 checker (about 300 thousand tokens, 18 min) and 1 writer (about 170 thousand, 10 min) | 0 |
+| Fable's re-checks, 11:00 to 11:31 | 0 | 0 | 4 checkers (about 260, 290, 330 and 320 thousand tokens) |
+| Fable's fix lines, 11:32 to 11:50 | 0 | 1 writer, resumed twice (about 180 thousand tokens) | 0 |
 
 ## Restart prompt for the code rounds
 
@@ -811,7 +939,10 @@ Your hand-back, 25 lines at most: the commits, each gate with its result, what w
 run, what is left, the entries added for Fable.
 ```
 
-No unit's steps are left: page 3's, the last, merged at 09:26.
+No unit's steps are left: page 3's, the last, merged at 09:26. The Fable re-checks ran from
+11:00 to 11:31, and their fix lines are `a630457` to `f2d7e0c`, so this prompt is spent; the
+[resume prompt](#resume-prompt) carries on. That round's own re-check is the last entry of the
+list at the top.
 
 ## Resume prompt
 
@@ -937,3 +1068,15 @@ only where the checker predicted (2 of 42 files, 4 of 129 cases); `pytest -m slo
 files the checker named gave 5 passed in 5 min 21 s. On the pass branch, `check_text.py`,
 `check_code.py`, `make test-fast` and the pre-push hook passed. Not run: a checker or cold read
 of the last round (a Fable re-check is owed), other slow tests, the whole suite, CI.
+
+**Added at 11:50 by the team-premium run from 07:10** (an Opus 5.5 pass lead, three Opus unit
+leads with their checkers and writers, four Fable checkers; usage 0, 75, 91 at the start).
+- **Added:** the code rounds of pages 1, 4 and 3, merged (`2b19ace` to `a59f8be`); Fable's
+  re-check of pages 1 to 4, where every commit stands; the re-checks' FALSE and RULE fix lines,
+  `a630457` to `f2d7e0c`.
+- **Gates** on `f2d7e0c`: `check_text.py` and `check_code.py` pass, at every commit's hook;
+  `make lint type` passes; `make test-fast` gives 1480 passed and 1 skipped; `pytest -m slow`
+  gives `test_scenarios.py -k three_scans` 9 passed and `-k scenario_005` 6 passed. Each unit's
+  gates are in its entry.
+- **Not run:** a checker of the fix round (owed to Fable), the nothing-moved scripts after it,
+  the other slow tests, the whole suite, CI.
