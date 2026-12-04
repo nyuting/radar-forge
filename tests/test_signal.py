@@ -385,7 +385,7 @@ class TestFmcwDerampBaseband:
         with pytest.warns(UserWarning, match="range bin during one chirp"):
             fmcw_deramp_baseband(paths, slow_sweep, 4, rng=None)
 
-    def test_rejects_a_pulsed_radar_and_an_empty_dwell(self) -> None:
+    def test_rejects_a_pulsed_radar_and_an_empty_burst(self) -> None:
         paths = line_of_sight_paths(S2_RADAR, TargetGeometry.monostatic(10_000.0, 0.0), 10.0)
         with pytest.raises(ValueError, match="needs a fmcw transmitter"):
             fmcw_deramp_baseband(paths, S2_RADAR, 4, rng=None)
@@ -435,7 +435,7 @@ class TestPulsedBaseband:
         compressed = _compress(cube, self.REFERENCE)
         assert _range_doppler_peak(compressed)[0] == doppler_bin
 
-    def test_rejects_an_fmcw_radar_and_an_empty_dwell(self) -> None:
+    def test_rejects_an_fmcw_radar_and_an_empty_burst(self) -> None:
         paths = line_of_sight_paths(S1_RADAR, TargetGeometry.monostatic(10_000.0, 0.0), 10.0)
         with pytest.raises(ValueError, match="needs a pulsed transmitter"):
             pulsed_baseband(paths, S1_RADAR, 4, rng=None)

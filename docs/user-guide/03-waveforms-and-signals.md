@@ -172,13 +172,13 @@ does that for every scan of a scenario.
    - **Why noise.** Away from its peak the code's correlation is a flat floor, as many decibels
      under the peak as 10 log10 of the stream's samples, at every delay and Doppler: 59.13 dB for
      005's 819 200 samples.
+   - **The amplifier.** `amplifier`, a function, distorts the code before it is sent, so every echo
+     carries the distorted code while the receiver holds the clean one. 005's distorted-transmitter
+     variant passes `cubic_amplifier` with `a3=-0.07`, which compresses the code's peaks.
    - **Delays.** The stream is one period of the code, so a delay wraps round it, but only past
      $c$ times the stream's duration: 30 700 km of route for 005. A path's delay is held over each
      correlation batch (stop-and-hop) and applied as a phase ramp on the sent code's spectrum
      ([limits](#limits) for a fast path). Its carrier phase follows the route at every sample.
-   - **The amplifier.** `amplifier`, a function, distorts the code before it is sent, so every echo
-     carries the distorted code while the receiver holds the clean one. 005's distorted-transmitter
-     variant passes `cubic_amplifier` with `a3=-0.07`, which compresses the code's peaks.
    - **What reads it.** Correlation is `dsp.batched_correlation`; the leakage canceller, which
      subtracts the radar's own leaked code before correlation, is in `clutter.py`'s docstring.
 8. **Add noise.** Every generator calls `signal.thermal_noise(shape, noise_power_w, rng=rng)` with
@@ -311,7 +311,8 @@ $f_s < B$.
 
 - **Stop-and-hop.** Range is held constant during each chirp and moves only between chirps. The
   peak stays unsmeared while a target moves much less than a range bin per chirp; every generator
-  warns when a route changes by more than a quarter of a bin, $\Delta R_b / 4$.
+  warns when a path's rate at the burst's start would move its route more than a quarter of a
+  bin in one chirp, $\Delta R_b / 4$; a route that speeds up later in the burst is not checked.
 - **No range-Doppler coupling.** A real FMCW route keeps moving through the chirp, which shifts the
   beat by the Doppler: by as many range bins as the route moves wavelengths per chirp. S1's route
   moves 0.0562 m, 1.84 wavelengths, so its beat would sit 1836 Hz lower: 1.84 bins, 275 m of
