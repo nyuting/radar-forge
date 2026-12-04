@@ -514,7 +514,8 @@ def fold_range_rate_mps(range_rate_mps: ArrayLike, period_mps: ArrayLike) -> NDA
     period = np.asarray(period_mps, dtype=np.float64)
     doppler_mps = -np.asarray(range_rate_mps, dtype=np.float64)
     folded_doppler_mps = fold_into_period(doppler_mps, period, lower=-period / 2.0)
-    return -folded_doppler_mps
+    # Adding +0.0 turns the -0.0 of negating a zero fold into +0.0, as the rate axis does.
+    return -folded_doppler_mps + 0.0
 
 
 def unfold_doppler_dual_prf(

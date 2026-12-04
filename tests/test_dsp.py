@@ -475,6 +475,12 @@ class TestFold:
         """One whole span past a rate is the same rate: the argument is the span, not half."""
         np.testing.assert_allclose(fold_range_rate_mps(15.3 + 1.0, 15.3), 1.0, rtol=1e-12)
 
+    def test_fold_range_rate_gives_positive_zero_as_the_rate_axis_does(self) -> None:
+        """Negating a zero fold gives -0.0, which prints as "-0.0000"; the axis labels +0.0."""
+        folded_mps = fold_range_rate_mps([0.0, -0.0, 15.3], 15.3)
+        assert np.all(folded_mps == 0.0)
+        assert not np.any(np.signbit(folded_mps))
+
     @pytest.mark.parametrize("n_folds", [-3, 2])
     def test_a_folded_target_lands_where_fold_range_rate_says(self, n_folds: int) -> None:
         """Synthesise a target n_folds intervals off bin 7; the FFT and the fold must agree."""
