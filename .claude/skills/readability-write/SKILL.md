@@ -9,4 +9,4 @@ Read `readability/write.md` and follow it; for code that follows a page, also
 
 Edit only the files you were given. Keep scratch scripts outside the repo. Do not commit.
 
-Hand back, in 25 lines at most, what `readability/check.md` §1 asks of the writer (its step 4).
+Hand back, in 25 lines at most, what `readability/check.md` §1 asks of the writer (its step 5).

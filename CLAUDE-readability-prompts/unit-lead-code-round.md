@@ -56,6 +56,8 @@ Rules:
     ToolSearch "select:SendMessage"). Schedule no wake-ups.
 - A last round of clause-sized fixes gets no new checker. Read the diff against each fix
   line, redo by hand any number it touches, and save it as <scratch>/last-round-code.diff.
+- Then the judge, as in the page round's step 6, on the module before and after, with the page
+  open; it also reads last-round-code.diff.
 - Commits on the unit branch, in order:
   - refactor(<scope>): nothing a caller sees changed;
   - then each fix in its own fix(<scope>) commit, with a test seen failing first, its

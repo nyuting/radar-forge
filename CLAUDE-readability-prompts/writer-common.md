@@ -25,7 +25,7 @@ voice of write.md's rules 12 and 13; accuracy wins over flair. This file adds on
 - **Public names** are not renamed. Propose: old name, new name, why.
 - **A bug or a wrong equation** is reported with a minimal reproduction and not fixed in the
   rewrite.
-- **Length.** A revision that adds also cuts (write.md rule 11). Say where the lines went.
+- **Length.** The revision ends shorter (write.md rule 11). Hand back the length table first.
 - **Gates before you hand back**, from the worktree: `uv run python readability/check_text.py`,
   `uv run python readability/check_code.py`, `uv run pytest tests/test_conventions.py -q` (it
   runs every page's code blocks). After a code change also `make test-fast` and

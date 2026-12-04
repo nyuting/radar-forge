@@ -19,7 +19,7 @@ Rules:
 
 | Tag | For a page or a spec | For code |
 | :-- | :-- | :-- |
-| STATED | said at one place | said by a name or a docstring at the place the question points to |
+| STATED | said at one place, or one link away on this page | said by a name or a docstring at the place the question points to |
 | PIECED | combined from lines far apart, or inferred | followed across lines or functions |
 | ELSEWHERE | not in this text, but the text says where | the code points to a page or another module for it |
 | MISSING | not in what you were given | not in the code you were given |

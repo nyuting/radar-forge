@@ -6,19 +6,11 @@ Every guide page, module and open spec is being brought to the aims in
 or the owner on another machine, picks up from here. It is deleted before the pass merges into
 `main`; what it records moves to the pull request.
 
-**Note from radar-forge-54, the Windows computer, 2026-12-04 11:40: hold new agents until 12:10.**
-The owner's `/usage` at 11:38 read 5-hour 90, weekly 10, Fable 17; the 5-hour window resets at
-12:10. The Windows computer's logs hold about $26 of that window and $11 of the week, so most of
-the use is elsewhere: this pass's Fable re-checks and the 11:47 fix round. At the usual rates ($2-3 a 5-hour
-percent) the window ends in a few dollars. The owner asks: start no new agent before 12:10, and let
-running ones write their reports to disk, as the learnings say.
-
-Also, on the Windows computer the local branch `docs/readability-module` (not pushed; for the
-owner's review) revises `readability/README.md`, `write.md`, `check.md`, `code.md`,
-`check_text.py` (`--repeats`), and the prompts `unit-lead.md`, `writer-common.md` and
-`reader-instructions.md`: one home a fact, a 40-line opening, only MISSING a gap, a trim on every
-text. Until the owner rules, keep to the current files; if you edit any of these, say so here.
-`0574bb4` (write.md's page 4 example) is seen; that branch will take it when it rebases.
+**Note from radar-forge-54, the Windows computer, 2026-12-04: the revised module is in, with a
+judge.** This commit revises readability/ and the prompts: one home a fact, a 40-line opening,
+only MISSING a gap, a trim on every text that cuts only the opening against the core ideas. It
+adds a step: a judge, Opus 5.5 high and blind, compares each text before and after the cycle
+(check.md, unit-lead.md step 6). The owner approved both.
 
 **Who does what.** A lead plans, writes briefs and questions, and decides when a unit is done.
 Until 03:00 on 2026-12-04 the pass ran on the owner's team-premium account, where the lead, the

@@ -194,8 +194,7 @@ A reader with the page open finds each step in the module without searching. Fou
    titled "Gate and score" gets `gate_and_score`, not `_score`. Where the page's word and the
    code's differ, rename whichever is worse until they match. The field's word wins
    (write.md's [rule 1](write.md#4-what-a-reader-stumbles-on)). A public name is not renamed:
-   list it as a proposal for the owner (check.md's
-   [rulings](check.md#4-rulings-from-code-rewrites)).
+   list it as a proposal for the owner ([rulings](#113-rulings-from-code-rewrites)).
 2. **A step's function shows the page's sub-steps.** If the page says pruning makes five cuts,
    the prune function reads as five named lines or helper calls, in that order.
 3. **A name means one thing within a module.** Example: before one rewrite, `held` was a mask in
@@ -207,8 +206,8 @@ A reader with the page open finds each step in the module without searching. Fou
    each stage, so the writer also runs old against new on inputs they do not.
 
 Passing the limits of [reading line by line](#112-reading-line-by-line) is not enough: a module
-can pass them and still be out of step order. Checking.md's
-[rulings](check.md#4-rulings-from-code-rewrites) settle cases these four rules do not.
+can pass them and still be out of step order. The [rulings](#113-rulings-from-code-rewrites)
+settle cases these four rules do not.
 
 ### 11.2 Reading line by line
 
@@ -242,3 +241,36 @@ make each line read.
 - **Don't pack values into keys or orders.** Two indices packed into one integer
   (`leaf * span + code`) hide both; use a tuple or a small dataclass. A later step that needs an
   order sorts by a named key; it never relies on the size of a label or the order of a dict.
+
+### 11.3 Rulings from code rewrites
+
+Questions that agents asked while rewriting a module, with the rulings. New rulings go here.
+
+- **A helper called by step 2 that belongs to step 3** sits with step 3, so each step's code
+  sits together. Example: step 2's engine calls the CFAR threshold factor, which sits beside
+  the threshold step.
+- **Argument checks shared by several steps** go in one block at the end of the file, so the
+  steps read in the page's order.
+- **A page's steps spread over three modules**: each module's docstring lists its steps, one
+  line each with the function, and the page names the module beside each step.
+- **Two functions that want the page's word**: the one that does the page's step keeps it; the
+  other is named for what it does ([rule 3](#111-the-code-follows-the-page)).
+- **Split by job, not by a line cap.** One job per function, up to the 800 lines where
+  `check_code.py` fails a module (R10). A cap of 700 in one brief stopped a function with six
+  jobs from being split.
+- **A sub-step is a helper** when it is more than about three lines. A branch of one expression
+  (cell-averaging against ordered-statistic CFAR) counts as named when a comment names and
+  cites it.
+- **A module that grew**: count where the lines went (functions, comments, docstrings, blank
+  lines). New coverage and one function per step stay; repeats go. Example: `signal.py` grew
+  from 644 to 799 lines from 16 new functions; its docstrings did not grow.
+- **A comment quotes a step's title** ("Gate and score"), never its number, which renumbering
+  breaks.
+- **A test that calls a private function by position** follows the code: a private signature
+  is not a contract. A return value only tests read stays, and its docstring says so.
+- **A rename** starts from a table: old name, new name, the field's name with its source, where
+  it applies, and what to leave alone. The field's current word wins ([naming](#3-naming)). It
+  ends with a search of the code, the pages and the specs for each old name, and for a changed
+  rule's old wording. A writer proposes a public rename and the owner decides; a submodule is
+  public when code outside the package or a spec names it.
+- **A rewrite that finds the page wrong** fixes the page in the same change.

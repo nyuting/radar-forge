@@ -32,6 +32,7 @@ not check them yourself in place of the checker.
 | :-- | :-- | :-- |
 | Writer, and the trim | `Agent`, `subagent_type: general-purpose`, `model: opus` | No: resume the same writer with `SendMessage` for each later round. A writer the pass lead started is out of your reach; start your own and point it at the earlier hand-backs |
 | Checker | the same, `model: opus` (no Fable on the owner's account since 2026-12-04); never the writer's agent, and never told the writer's reasoning | Yes |
+| Judge | the same, `model: opus`; never the writer's or the checker's agent, and told no one's results or reasoning | Yes; resumed once to confirm its FALSE and LOST are fixed |
 | Cold readers | the same, `model: sonnet` | Yes; three a round, launched in one message |
 
 If you find you cannot start an agent, stop at once and say so in your hand-back.
@@ -64,9 +65,9 @@ Touch no other worktree, and never the checkout at `/Users/yuting/repos/radar-fo
    (round 1: the triage answers in `<pad>/results/`; later: the checker's report and the
    readers' answers, with your ruling on each point they dispute); the old counterparts under
    the tag `archive/pre-rewrite` (`<pad>/results/old-files.md` maps old to current); a line
-   limit (the page ends no longer than it began unless a named gap needs the lines, and its
-   opening, all that stands before "Quantities and equations", stays under 85 lines: one
-   unit's grew to 120 without a cap). It adds
+   limit (the page ends shorter than it began, new coverage counted apart, and its opening,
+   all that stands before "Quantities and equations", stays under 40 lines: one unit's grew
+   to 120 without a cap); the 12-line core-ideas list, which goes to every reader. It adds
    only the task's facts: the method is in `write.md`. A page round changes no code.
 2. **Questions.** For round 1 write two files in `<pad>/questions/`, as check.md's cold read
    asks: `<unit>-whole.txt` (about twelve questions on the whole page, ending with "Explain
@@ -88,7 +89,8 @@ Touch no other worktree, and never the checkout at `/Users/yuting/repos/radar-fo
    reader is: an intern with an engineering degree and no radar, or a practitioner new to
    this library).
 5. **Rule and repeat.** Send the writer every FALSE, LOST and RULE finding and every MISSING
-   or PIECED answer worth closing, with your ruling where they conflict. Taste is the
+   answer, and each PIECED answer worth a move or a pointer (never a restatement), and the
+   trim's cuts, with your ruling where they conflict. Taste is the
    writer's call. Stop when check.md's stop rule holds: no false statement, no lost fact, no
    MISSING answer, only taste left. After three rounds stop anyway and report what remains.
    **A last round of clause-sized fixes gets no new checker and no new readers:** when
@@ -99,7 +101,11 @@ Touch no other worktree, and never the checkout at `/Users/yuting/repos/radar-fo
    no line cap (a cap made one writer cut things not on the list); open the file, since a
    writer's "done" has arrived before its edit; and save the diff as `<scratch>/last-round.diff`,
    because the code round's checker checks it too.
-6. **Commit the page** in the unit worktree, on the unit branch, yourself:
+6. **Judge.** Once the stop rule holds, start a fresh judge with check.md's judge prompt: before
+   is `<scratch>/before/`, after is the page now, with the code files and the aims. It also
+   reads the checker-free last round. Send its FALSE and LOST to the writer as a clause-sized
+   round, then resume the judge once to confirm. Its causes go in your hand-back's item 7.
+7. **Commit the page** in the unit worktree, on the unit branch, yourself:
    `docs(guide): <what the page now does>` (a spec: `docs(spec): ...`), with a body of two
    to five lines and the trailer `Co-Authored-By: <the model that writes the commit> <noreply@anthropic.com>`
    (Claude Opus 5.5 on the owner's present account).
@@ -161,7 +167,8 @@ most, in this order:
 1. Where the unit stands: done, or stopped at which step and why.
 2. Commits on the unit branch, hash and subject each.
 3. One row a round: the three reads as stated / pieced / elsewhere / missing, and the
-   checker's counts false, lost, rule, taste. What is still open after the last round.
+   checker's counts false, lost, rule, taste. Then the judge's verdict for each reader, and
+   each aim met, partly or not. What is still open after the last round.
 4. Each gate you ran with its result, and what you did not run. The tests the checker says
    the change needs before a push.
 5. Rulings you made that another unit should follow.

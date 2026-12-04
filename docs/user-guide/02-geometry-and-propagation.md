@@ -1,8 +1,8 @@
 # 2. Geometry and propagation
 
-To simulate an echo you need three numbers no scenario gives you: when it arrives, how far its
-frequency has shifted, and how strong it is. This stage works them out from where the sites and
-the target stand on the Earth and how the target moves. It is the *Where things are* and *How
+To simulate an echo you need to work out three numbers from the scenario: when it arrives,
+how far its frequency has shifted, and how strong it is, from where the sites and the target
+stand on the Earth and how the target moves. This stage is the *Where things are* and *How
 energy travels* boxes of [the chain](README.md#the-chain): the geodesy in
 `radar_forge.coordinates`, `Radar.geometry` and `TargetGeometry` in `radar_forge.radar`, and
 `radar_forge.propagation`.
