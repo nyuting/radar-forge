@@ -215,7 +215,7 @@ def fmcw_deramp_baseband(
     max_bytes: int = 256 * 2**20,
     rx_response_linear: ArrayLike | None = None,
 ) -> NDArray[np.complex128]:
-    """Synthesise a deramped FMCW cube, ``(n_pulses, n_samples_per_pri)``; noiseless if rng=None.
+    r"""Synthesise a deramped FMCW cube, ``(n_pulses, n_samples_per_pri)``; noiseless if rng=None.
 
     The sweep runs **down**, from f_c + B/2 (Charvat [2] ch. 3; Richards [1] §4.6.5).
 
@@ -224,7 +224,7 @@ def fmcw_deramp_baseband(
     n_rx)``, each channel's echo the path's times its response, with independent noise of
     ``noise_power_per_sample_w`` per channel. A phase-only response is narrowband, valid while
     the time a wave takes to cross the array is small against :math:`1/B`: 0.765 ns against
-    500 ns, :math:`1.53	imes10^{-3}`, for scenario 006's 16 elements at half a wavelength.
+    500 ns, :math:`1.53\times10^{-3}`, for scenario 006's 16 elements at half a wavelength.
     """
     _check_burst(radar, n_pulses, "fmcw")
     fast_time_s = _fast_time_s(radar)

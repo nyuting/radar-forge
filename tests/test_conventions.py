@@ -1,4 +1,4 @@
-"""Package-wide conventions: the import is light, the API explicit, the docs run.
+r"""Package-wide conventions: the import is light, the API explicit, the docs run.
 
 Five rules from ``CLAUDE.md`` and ``readability/code.md`` that hold for the whole
 library and no module can test of itself:
@@ -7,7 +7,8 @@ library and no module can test of itself:
   only inside the functions that draw;
 * every module declares ``__all__``, exports no private or repeated name, and every type a
   public callable returns is on its surface; array arguments are ``ArrayLike`` in, float64 out;
-* every docstring example runs and prints what it claims, and every export is documented;
+* every docstring example runs and prints what it claims, every export is documented, and no
+  docstring holds a control character but a newline (a ``\t`` in a non-raw ``\times``);
 * every ``python`` block of ``docs/user-guide/`` runs, and prints the ``text`` block after it
   (a last line ``...`` stands for any further lines);
 * no Markdown equation uses a LaTeX macro that GitHub refuses to render.
@@ -26,6 +27,7 @@ import pkgutil
 import re
 import subprocess
 import sys
+import unicodedata
 
 import numpy as np
 import pytest
@@ -196,6 +198,37 @@ def test_every_public_name_is_documented(module_name: str) -> None:
         if isinstance(obj, str | int | float | tuple | dict) or type(obj).__module__ == "typing":
             continue  # A constant or a Literal alias documents itself by name.
         assert getattr(obj, "__doc__", None), f"{module_name}.{name} has no docstring"
+
+
+def _docstrings(module_name: str) -> list[tuple[str, str]]:
+    """Every parsed docstring of a module's source: its own, and each class's and function's."""
+    module = importlib.import_module(module_name)
+    tree = ast.parse(pathlib.Path(inspect.getfile(module)).read_text(encoding="utf-8"))
+    found = []
+    kinds = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+
+    def visit(node: ast.AST, qualname: str) -> None:
+        if isinstance(node, kinds):
+            docstring = ast.get_docstring(node, clean=False)
+            if docstring is not None:
+                found.append((qualname, docstring))
+        for child in ast.iter_child_nodes(node):
+            name = getattr(child, "name", None)
+            visit(child, f"{qualname}.{name}" if name else qualname)
+
+    visit(tree, module_name)
+    return found
+
+
+def test_no_docstring_holds_a_control_character_but_a_newline() -> None:
+    """A non-raw docstring reads ``\\t`` in ``\\times`` as a tab: the maths renders wrong."""
+    offenders = [
+        qualname
+        for module_name in ["radar_forge", *MODULE_NAMES]
+        for qualname, docstring in _docstrings(module_name)
+        if any(unicodedata.category(char) == "Cc" and char != "\n" for char in docstring)
+    ]
+    assert offenders == [], f"control characters in the docstrings of {offenders}"
 
 
 _BLOCK_RE = re.compile(r"^```(\w*)\n(.*?)^```\n", re.MULTILINE | re.DOTALL)
