@@ -379,13 +379,17 @@ class TestFmcwDerampBaseband:
         assert _range_doppler_peak(cube) == (N_PULSES // 2, 40)
 
     def test_warns_when_stop_and_hop_is_strained(self) -> None:
-        """A half-second chirp lets a 100 m/s target cross a bin within one chirp."""
+        """A half-second chirp lets a 100 m/s target cross a bin within one chirp.
+
+        The warning names the line that called the generator, not one in ``signal.py``.
+        """
         slow_sweep = Radar(
             Transmitter(9.8e9, 2.0e6, 100.0, 30.0, 0.5, 2.0), Receiver(1.0e6, 30.0, 3.0), DUKE
         )
         paths = line_of_sight_paths(slow_sweep, TargetGeometry.monostatic(10_000.0, -100.0), 10.0)
-        with pytest.warns(UserWarning, match="range bin during one chirp"):
+        with pytest.warns(UserWarning, match="range bin during one chirp") as caught:
             fmcw_deramp_baseband(paths, slow_sweep, 4, rng=None)
+        assert [warning.filename for warning in caught] == [__file__]
 
     def test_rejects_a_pulsed_radar_and_an_empty_burst(self) -> None:
         paths = line_of_sight_paths(S2_RADAR, TargetGeometry.monostatic(10_000.0, 0.0), 10.0)
@@ -477,15 +481,19 @@ class TestPulsedBaseband:
         np.testing.assert_allclose(straddling, mid_pri, rtol=1e-9)
 
     def test_warns_when_stop_and_hop_is_strained(self) -> None:
-        """A 50 ms pulse lets a 500 m/s target cross a quarter of a 75 m bin within it."""
+        """A 50 ms pulse lets a 500 m/s target cross a quarter of a 75 m bin within it.
+
+        The warning names the line that called the generator, not one in ``signal.py``.
+        """
         long_pulse = Radar(
             Transmitter(9.8e9, 2.0e6, 1.0e3, 30.0, 50.0e-3, 10.0, waveform="pulsed"),
             Receiver(2.0e6, 30.0, 3.0),
             DUKE,
         )
         paths = line_of_sight_paths(long_pulse, TargetGeometry.monostatic(10_000.0, -500.0), 10.0)
-        with pytest.warns(UserWarning, match="range bin during one chirp"):
+        with pytest.warns(UserWarning, match="range bin during one chirp") as caught:
             pulsed_baseband(paths, long_pulse, 1, rng=None)
+        assert [warning.filename for warning in caught] == [__file__]
 
 
 # A 40 MHz carrier with 8 MHz of sweep: 20 % fractional bandwidth, so a Doppler
@@ -778,6 +786,18 @@ def test_stream_needs_a_noise_radar_and_a_code(rng, monostatic_radar):
         stream_baseband(paths, monostatic_radar, 4, rng=rng)
     with pytest.raises(ValueError, match="code"):
         stream_baseband(paths, radar, 4, rng=None)
+
+
+def test_stream_warns_when_stop_and_hop_is_strained(rng):
+    """An 8.192 ms correlation batch lets a 2000 m/s route cross 0.44 of a 37.5 m bin within it.
+
+    The warning names the line that called the generator, not one in ``signal.py``.
+    """
+    radar = _noise_radar(2**16)
+    paths, _ = _path(radar, 5.0, doppler_hz=-2000.0 / radar.wavelength_m)
+    with pytest.warns(UserWarning, match="range bin during one chirp") as caught:
+        stream_baseband(paths, radar, 1, rng=rng)
+    assert [warning.filename for warning in caught] == [__file__]
 
 
 class TestRangeGate:

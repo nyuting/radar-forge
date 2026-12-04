@@ -227,6 +227,7 @@ def fmcw_deramp_baseband(
     500 ns, :math:`1.53\times10^{-3}`, for scenario 006's 16 elements at half a wavelength.
     """
     _check_burst(radar, n_pulses, "fmcw")
+    _warn_if_stop_and_hop_is_strained(paths, radar)
     fast_time_s = _fast_time_s(radar)
     return _synthesise(
         paths, radar, n_pulses, _deramped_echo, rng, max_bytes, fast_time_s, rx_response_linear
@@ -256,7 +257,6 @@ def _synthesise(
 ) -> NDArray[np.complex128]:
     """Fill an FMCW or pulsed cube: each held route's echo, times ``|a_p|``, summed; noise last."""
     channel_response = _checked_rx_response(rx_response_linear, paths.n_paths)
-    _warn_if_stop_and_hop_is_strained(paths, radar)
     bistatic_range_m = _stop_and_hop_bistatic_range_m(paths, radar, n_pulses)
     path_magnitude = np.abs(paths.amplitude_linear)
 
@@ -287,8 +287,7 @@ def _warn_if_stop_and_hop_is_strained(paths: PropagationPaths, radar: Radar) -> 
             f"{_STOP_AND_HOP_BIN_FRACTION} threshold: stop-and-hop will smear its range peak. "
             "Shorten chirp_duration_s or accept the smearing."
         )
-        # stacklevel=3: the FMCW or pulsed generator, through _synthesise; stream_baseband's caller.
-        warnings.warn(msg, UserWarning, stacklevel=3)
+        warnings.warn(msg, UserWarning, stacklevel=3)  # the generator's caller
 
 
 def _stop_and_hop_bistatic_range_m(
@@ -379,6 +378,7 @@ def pulsed_baseband(
     :class:`RangeGate`; the other arguments as :func:`fmcw_deramp_baseband`.
     """
     _check_burst(radar, n_pulses, "pulsed")
+    _warn_if_stop_and_hop_is_strained(paths, radar)
     fast_time_s = _gated_fast_time_s(RangeGate(range_gate_start_m, n_gate_samples), radar)
     return _synthesise(
         paths, radar, n_pulses, _pulsed_echo, rng, max_bytes, fast_time_s, rx_response_linear
@@ -496,9 +496,9 @@ def stream_baseband(
     Richards [1] §2.6.2).
     """
     _check_burst(radar, n_pulses, "noise")
+    _warn_if_stop_and_hop_is_strained(paths, radar)
     n_stream_samples = n_pulses * radar.n_samples_per_chirp
     code = _code_drawn_or_given(reference, rng, n_stream_samples)
-    _warn_if_stop_and_hop_is_strained(paths, radar)
     # The amplifier distorts the code it sends; the receiver keeps the clean code.
     sent_code = code if amplifier is None else amplifier(code)
     # The delays: held over each correlation batch, a phase ramp on the sent code's spectrum.
