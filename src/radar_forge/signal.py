@@ -515,7 +515,11 @@ def stream_baseband(
     start_phase_rad = (
         propagation_phase_rad(paths.bistatic_range_m, wavelength_m) + paths.scattering_phase_rad
     )
-    carrier_moves = (paths.doppler_hz != 0.0) | (paths.doppler_rate_hzps != 0.0)
+    carrier_moves = (
+        (paths.doppler_hz != 0.0)
+        | (paths.doppler_rate_hzps != 0.0)
+        | (paths.doppler_jerk_hzps2 != 0.0)
+    )
     time_s = np.arange(n_stream_samples, dtype=np.float64) / sample_rate_hz
     stream = np.zeros(n_stream_samples, dtype=np.complex128)
     # One path at a time: each is a few full-length FFTs, and memory stays at a few streams.

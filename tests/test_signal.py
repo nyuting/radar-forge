@@ -9,6 +9,7 @@ NumPy and SciPy, independent of the library's processing modules.
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import warnings
 
@@ -710,16 +711,41 @@ def test_a_moving_path_is_the_code_delayed_batch_by_batch(rng, n_batch, n_pulses
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # the stop-and-hop warning must not fire
         stream, _ = stream_baseband(paths, radar, n_pulses, rng=None, reference=code)
+    # The Taylor series stops at 1e-10 of the path; one FFT round trip on top.
+    expected = _code_delayed_batch_by_batch(paths, radar, code, n_pulses)
+    np.testing.assert_allclose(stream, expected, rtol=0, atol=1e-9)
+
+
+def test_a_path_with_only_a_doppler_jerk_moves_its_carrier(rng):
+    """A jerk alone moves the route, R_b(t) = R_b(0) - lambda jerk t^3 / 6: 4.4 turns of carrier
+    phase over 32 batches of 16 at 1e14 Hz/s^2, while the delay walks under 4e-3 of a sample.
+    """
+    radar, n_pulses = _noise_radar(), 32
+    paths, _ = _path(radar, 7.3)
+    paths = dataclasses.replace(paths, doppler_jerk_hzps2=np.array([1.0e14]))
+    code = noise_waveform(n_pulses * 16, rng=rng)
+    stream, _ = stream_baseband(paths, radar, n_pulses, rng=None, reference=code)
+    expected = _code_delayed_batch_by_batch(paths, radar, code, n_pulses)
+    # The Taylor series stops at 1e-10 of the path; one FFT round trip on top.
+    np.testing.assert_allclose(stream, expected, rtol=0, atol=1e-9)
+
+
+def _code_delayed_batch_by_batch(paths, radar: Radar, code, n_pulses: int) -> np.ndarray:
+    """One unit path's stream, exactly: each batch the code delayed by the route at its start (a
+    phase ramp on the code's spectrum), times the carrier of the route at every sample.
+    """
+    n_batch = code.size // n_pulses
     frequency = np.fft.fftfreq(code.size)
     time_s = np.arange(code.size) / radar.receiver.sample_rate_hz
     route_now_m = paths.bistatic_range_at_m(time_s, radar.wavelength_m)[:, 0]
     carrier = np.exp(-2j * np.pi * route_now_m / radar.wavelength_m)
+    expected = np.empty(code.size, dtype=np.complex128)
     for batch in range(n_pulses):
         delay = route_now_m[batch * n_batch] * radar.receiver.sample_rate_hz / SPEED_OF_LIGHT_MPS
         delayed = np.fft.ifft(np.fft.fft(code) * np.exp(-2j * np.pi * frequency * delay))
         rows = slice(batch * n_batch, (batch + 1) * n_batch)
-        # The Taylor series stops at 1e-10 of the path; one FFT round trip on top.
-        np.testing.assert_allclose(stream[rows], (delayed * carrier)[rows], rtol=0, atol=1e-9)
+        expected[rows] = (delayed * carrier)[rows]
+    return expected
 
 
 def test_the_amplifier_shapes_the_paths_not_the_reference(rng):
