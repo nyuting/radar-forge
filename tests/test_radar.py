@@ -155,6 +155,21 @@ class TestSite:
         np.testing.assert_array_equal(DUKE.enu_m(DUKE), 0.0)
 
 
+@pytest.mark.parametrize("value", ["30", None, np.array([5.0])], ids=["str", "none", "array"])
+@pytest.mark.parametrize(
+    ("settings", "field"),
+    [(S1_TRANSMITTER, "gain_tx_dbi"), (S1_RECEIVER, "gain_rx_dbi"), (DUKE, "altitude_m")],
+    ids=["transmitter", "receiver", "site"],
+)
+def test_a_setting_of_the_wrong_type_is_named(
+    settings: Transmitter | Receiver | Site, field: str, value: object
+) -> None:
+    """Catches ``math.isfinite``'s TypeError naming no setting, as a quoted TOML number gets."""
+    with pytest.raises(TypeError, match=f"{field} must be a real number") as raised:
+        dataclasses.replace(settings, **{field: value})
+    assert isinstance(raised.value.__cause__, TypeError)
+
+
 class TestRadarLimits:
     """The scenario-001 waveform limits, now stated for the bistatic range and its rate."""
 

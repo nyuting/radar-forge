@@ -468,10 +468,18 @@ def _direction(
 
 
 def _check_finite(settings: Transmitter | Receiver | Site, *names: str) -> None:
-    """Raise ``ValueError`` naming the first of ``names`` whose value is NaN or infinite."""
+    """Raise ``ValueError`` naming the first of ``names`` whose value is NaN or infinite.
+
+    A value that is not a real number raises ``TypeError``, naming it too.
+    """
     for name in names:
         value = getattr(settings, name)
-        if not math.isfinite(value):
+        try:
+            is_finite = math.isfinite(value)
+        except TypeError as error:
+            msg = f"{name} must be a real number; got {value!r}."
+            raise TypeError(msg) from error
+        if not is_finite:
             msg = f"{name} must be finite; got {value!r}."
             raise ValueError(msg)
 
