@@ -201,8 +201,8 @@ comes from a place where a reader stopped.
     for what is possible, "could" only for what might have happened and did not. Example: "the gate
     keeps 99 % of true plots", not "99 % of true plots would be kept by the gate".
     - **Verbs that move, nouns that stay.** Choose the verb that shows what happens; the noun is
-      the glossary's word (rule 1). Example: "the same target's phase turns a little more from
-      chirp to chirp … one target becomes one bright cell" (page 4).
+      the glossary's word (rule 1). Example: "its phase turns one step per chirp … the target's
+      samples add in amplitude into one bright cell" (page 4).
     - **One everyday picture, and where it breaks.** A hard idea may get one analogy, followed by
       the sentence that says where it stops being true, so the picture never teaches something
       false.
