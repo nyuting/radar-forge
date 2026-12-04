@@ -33,14 +33,18 @@ Three: page 4's code round, merged at 08:40 by an Opus 5.5 unit lead. A fresh Op
 fix lines and the two bug commits, and the lead read that last round
 (`work/page-04/last-round-code.diff`, `writer-code2.md`, `writer-code2b.md`,
 `writer-code2-bugs.md`) against them, with no new checker. Its commits are in the list below.
+Four: page 3's code round, merged at 09:26 by an Opus 5.5 unit lead. A fresh Opus checker
+(`work/page-03/checker-code1.md`) checked the refactor and the three fixes, each saved apart
+before any commit, and the page's round 3; one Opus writer made its fix lines, each in its own
+step, and the lead read that last round (`work/page-03/last-round-code.diff`,
+`writer-code-round2.md`) against them, with no new checker. Its commits are in the list below.
 
-**From 06:50 on 2026-12-04 the work is split across two computers.** From 07:10 the code round
-of page 3 (page 1's was merged at 07:50, page 4's at 08:40) runs on the owner's computer, where
-the worktrees and the scratch folder are,
-on the team-premium account: an Opus 5.5 pass lead (extra-high) starts one Opus unit lead a
-unit, in that order, from the [restart prompt](#restart-prompt-for-the-code-rounds). Fable had 9
-of its window left until 11:00, so it checks last: after 11:00, once the three units are merged,
-fresh Fable checkers go through pages 1 to 4 on the same computer. Another computer may also use
+**From 06:50 on 2026-12-04 the work is split across two computers.** From 07:10 the code rounds
+of pages 1, 4 and 3 ran on the owner's computer, where the worktrees and the scratch folder are,
+on the team-premium account: an Opus 5.5 pass lead (extra-high) started one Opus unit lead a
+unit, in that order, from the [restart prompt](#restart-prompt-for-the-code-rounds). All three
+are merged (07:50, 08:40, 09:26). Fable had 9 of its window left until 11:00, so it checks
+last: after 11:00, fresh Fable checkers go through pages 1 to 4 on the same computer. Another computer may also use
 the account and push. Fable sees only the pushed branch, so each entry below carries all that it
 needs. A finding goes into the notes and, where it needs one, a fix commit on
 `refactor/readability-pass`. Every session fetches before it pushes.
@@ -180,17 +184,75 @@ Opus checks owed a Fable re-check:
     `batched_correlation`, the map's axis check, the module docstring's pipeline line, step 7's
     order); `unfold_dual_period` public or private (its writer leans to public, as the page names
     it); `pipeline._pair` calls the miss `distance_m` (page 5's unit).
+- **Page 3's code round** (`signal.py`; page 3's step 7 order and two Limits entries;
+  `tests/test_signal.py`, `tests/test_conventions.py`). A fresh Opus checker
+  (`work/page-03/checker-code1.md`) checked the refactor and the three fixes, each saved apart
+  before any commit, and the page's round 3 (`last-round.diff`, inside `fe8a3ac`, never checked
+  before). Counts, false, lost, rule, taste: refactor 0, 0, 1, 3; round 3 0, 0, 0, 1; bug 3's fix
+  2, 0, 0, 2; bug 4's 2, 0, 0, 0; bug 9's 0, 0, 1, 0. Rulings: every FALSE and RULE line, three
+  TASTE lines and one page clause of the lead's ([Rulings](#rulings)). One Opus writer made them,
+  each in its own step; the lead read the diff against each, with no new checker. Check from git
+  (parent of the first: `c540688`, whose `signal.py` is `f84abe3`'s):
+  - `554cc4b` refactor(signal): make page 3's module follow its steps.
+    - Nothing a caller sees may move, not a bit. With docstrings and comments stripped,
+      `signal.py` must compute what the parent's does, with:
+      - the order of the page's eight steps (the module docstring lists each with its
+        function), the shared argument checks last;
+      - new private helpers `_stop_and_hop_bistatic_range_m` (absorbing `_slow_time_s`),
+        `_gated_fast_time_s` (the gate's check and slice, once inline in `pulsed_baseband`),
+        `_code_drawn_or_given`, `_carrier_phase_change`, `_checked_rx_response`;
+      - private renames: `_check_dwell` to `_check_burst`, `_delayed` to `_delayed_code`,
+        `_deramp_kernel` to `_deramped_echo`, `_pulse_kernel` to `_pulsed_echo`, `_pulse_echo`
+        to `_chirp_echo`; and locals for one meaning each (`n_samples` kept only for a pulse's
+        fast-time samples; `span_hz` to `doppler_period_hz`; `radiated` to `sent_code`; the
+        nested `chunk_signal` to `scaled_echo`; `moving` to `carrier_moves`);
+      - `stream_baseband`'s noise through `_add_noise` (`stream + noise` for `stream += noise`,
+        the same draws).
+    - Every changed docstring and comment must be true; the last round's lines first: the
+      stop-and-hop warning's summary and page Limits ("a path's rate at the burst's start";
+      bug 22 is why), `fmcw_deramp_baseband`'s "complex response", `_sum_over_paths`' "adds a
+      channel axis", `_carrier_phase_change`'s phasor. Then each fact the trim cut has a home
+      (the checker's §1 lists them; `ambiguity_function`'s sentence on χ came back), and the
+      page's step 7 bullets (the amplifier now before the delays, moved whole).
+  - `84e4eef` fix(signal): bug 3. Derive the method (a batch's whole samples of offset a
+    circular shift, the Taylor series on the fraction, at most half a sample) and test
+    `_delayed_code` against an exact per-batch delay, rows of ifft(S e^{-j2πk d_b}), at walks
+    from 0.005 to 20 000 samples, a walk that turns back, a negative delay and one batch: the
+    checker found at most 5.9e-12, and bit for bit the parent's below a walk of one sample. The
+    comments: 17 terms at reach π/2 for the 1e-10 tolerance, so the loop runs at most 16 times;
+    2048 batches for 005; the test's "1.5e-6 at 16". Page: the Limits entry "A fast noise-radar
+    path" and step 7's pointer to it are gone.
+  - `a5f6b27` fix(signal): bug 4. The new test fails at the parent naming only
+    `radar_forge.signal.fmcw_deramp_baseband`; it reads `radar_forge/__init__.py` as well as
+    `MODULE_NAMES`; `tests/test_conventions.py`'s own docstring is raw.
+  - `ce3d104` fix(signal): bug 9. The jerk test: 4.4 turns of carrier over 64 µs at 1e14 Hz/s²,
+    the delay walking under 4e-3 of a sample; it fails at the parent (largest error 4.46).
+  - Scenarios: `scripts/run_scenario.py <toml> --scans 3 --save-iq --no-figures --out <dir>`
+    at `c540688` and at `ce3d104`, for `scenario_001_fmcw_low_prf`, `_fmcw_dual_prf`,
+    `_pulsed_medium_prf`, `scenario_002_bistatic_xband`, `scenario_004_keystone_k1`, `_k2`,
+    `scenario_005_static_leakage`, `_varying_clutter`, `_distorted_transmitter` and
+    `scenario_006_parallel_resolved`: the IQ bit for bit, the other outputs equal but for the
+    wall-time lines and the run path. The scratch comparison found them so; of its 34 message
+    triggers only one moved (a walk of 28 samples no longer raises `OverflowError`), and of its
+    46 old-against-new cases seven, each explained (bug 3's walk of 12 samples; five holding a
+    path with only a jerk, bug 9; one batch of that path, by 1e-15).
+  - The slow tests that passed at `ce3d104`: `-m slow` on `tests/test_conventions.py` (4 passed, 3 s), `tests/test_clutter.py` (6 passed, 2 min 43 s), `tests/test_pipeline.py -k leakage` (1 passed) and `tests/test_scenarios.py -k scenario_005` (6 passed, 4 min 8 s), after the rebase. Not run: the other scenarios' whole windows, which the comparison covers for three scans bit for bit.
+  - Settle as proposals: bug 22; the stop-and-hop warning's `stacklevel` (it names
+    `signal.py`'s line for the two cubes, the caller's for the stream); the `_WHOLE_SAMPLE`
+    comment's "below float64's resolution of a 40 dB leakage path's phase", which the checker
+    could not re-derive; the TASTE lines left; check.md's sentences about this pair (proposal 1).
 
 ## Where things stand
 
-Updated 2026-12-04, 04:20. The night's run ended at 06:00, when the owner reviews. On the
+Updated 2026-12-04, 09:30. The night's run ended at 06:00, when the owner reviews. On the
 personal-pro account the first run went no further than these notes (decisions, 12-04); a second
 run finished page 2's code round. A Fable lead takes over from the
 [resume prompt](#resume-prompt). From 07:10 an Opus pass lead on the owner's computer runs the
 code rounds of pages 1, 4 and 3, one unit lead at a time, from the
 [restart prompt](#restart-prompt-for-the-code-rounds); each unit's row below changes when it
 merges. Page 1's merged at 07:50 (`2b19ace`, `112e004`, `24e8551`), page 4's at 08:40
-(`d7668b8`, `ca78d24`, `ac64460`, `987f7ea`).
+(`d7668b8`, `ca78d24`, `ac64460`, `987f7ea`), page 3's at 09:26 (`554cc4b`, `84e4eef`,
+`a5f6b27`, `ce3d104`): the code rounds of pages 1 to 4 are all merged.
 
 | # | Unit | State | Branch |
 | :-- | :-- | :-- | :-- |
@@ -198,7 +260,7 @@ merges. Page 1's merged at 07:50 (`2b19ace`, `112e004`, `24e8551`), page 4's at 
 | 1 | Glossary (`docs/user-guide/README.md`) | **done** in three rounds, `c445c3e` | `docs/readability-glossary` |
 | 2 | Page 1, then `radar.py`, `constants.py`, `units.py` | page **merged**, `16051ec` (384 lines); code round **merged** at 07:50: `2b19ace` refactor, `112e004` and `24e8551` fixes; a Fable re-check is owed (top of these notes) | `docs/readability-page-01` |
 | 3 | Page 2, then `coordinates.py`, `propagation.py`, `_periodic.py` | page **merged**, `0449c1b` (366 lines); code round **merged**: `50e9ee2` refactor, `b208a6d` and `a1dca25` fixes; a Fable re-check is owed (top of these notes) | `docs/readability-page-02` |
-| 4 | Page 3, then `signal.py` | page **merged**, `fe8a3ac` (350 lines); code round **stopped** mid-way (below) | `docs/readability-page-03` |
+| 4 | Page 3, then `signal.py` | page **merged**, `fe8a3ac` (350 lines); code round **merged** at 09:26: `554cc4b` refactor, `84e4eef` bug 3, `a5f6b27` bug 4, `ce3d104` bug 9; a Fable re-check is owed (top of these notes) | `docs/readability-page-03` |
 | 5 | Page 4, then `dsp.py` | page **merged**, `f84abe3` (375 lines); opening trimmed to 84 lines, `d7668b8`; code round **merged** at 08:40: `ca78d24` refactor, `ac64460` bug 8, `987f7ea` bug 12; a Fable re-check is owed (top of these notes) | `docs/readability-page-04` |
 | - | The renames | **merged**, `6444e2a`, one `refactor!` commit, 18 files | `refactor/readability-renames` |
 | 6-7 | Pages 5 and 6, each with its modules | waiting | |
@@ -207,7 +269,7 @@ merges. Page 1's merged at 07:50 (`2b19ace`, `112e004`, `24e8551`), page 4's at 
 | 10 | Intern tasks and `docs/README.md` | last | |
 
 **The four code rounds stopped at the 5-hour limit, at about 02:30; page 2's was finished at
-04:15, page 1's at 07:50 and page 4's at 08:40, so page 3's is left.** All four unit leads (the
+04:15, page 1's at 07:50, page 4's at 08:40 and page 3's at 09:26.** All four unit leads (the
 code rounds of pages 1 to 4) and the agents they had started were cut off together. Their work
 is uncommitted in each worktree and their reports are in each unit's scratch folder. Those
 agents belonged to the old session and cannot be messaged; a fresh unit lead for each takes
@@ -219,7 +281,7 @@ page 4, like page 3, still needs its checker.
 | :-- | :-- | :-- | :-- |
 | Page 1 | nothing: **done**, merged and pushed (`c3ccb72..24e8551`) | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`), the lead's rulings and hand-back (`lead-handback-code.md`), the last round (`writer-code2.md`, `last-round-code.diff`, `writer-code2-bug1.md`, `writer-code2-bug2.md`, `fixes/` with each failing run), `nothing-moved/lead-final.diff`, `gates/`; code reads of all three modules before and after (`code-read/`) | a fresh Fable checker of `2b19ace`, `112e004`, `24e8551` (`prompt-page-01-fable-recheck.md` in the scratch folder) |
 | Page 2 | nothing: **done**, merged and pushed | writer (`writer-code1.md`), trim (`trim-code1.md`), checker (`checker-code1.md`: FALSE 1, LOST 2, RULE 3, TASTE 6; its §6 to §8 hold proposals for other units and six on the exemplar), `code-read/`, `nothing-moved/`; the last round (`writer-code2.md`, `last-round-code.diff`, `fixes/` with each failing run, `nothing-moved/compare-fixes.out`), `lead-handback-code.md` | a fresh Fable checker of `50e9ee2`, `b208a6d`, `a1dca25` (the resume prompt's first step) |
-| Page 3 | `signal.py`, the page, `tests/test_signal.py`, `tests/test_conventions.py` | writer (`writer-code-round1.md`), trim (`trim-report.md`), code reads of the original, refactored and trimmed module, `nothing-moved/`; each step saved apart in `fixes/0-refactor`, `1-delay`, `2-tab`, `3-jerk` | **a fresh code checker**, which also checks `last-round.diff` (the page's round 3 had none); the refactor commit; bugs 3, 4 and 9, each a `fix(signal)` commit |
+| Page 3 | nothing: **done**, merged and pushed (`c540688..ce3d104`) | writer (`writer-code-round1.md`), trim (`trim-report.md`), code reads of the original, refactored and trimmed module, `nothing-moved/`; each step saved apart in `fixes/0-refactor`, `1-delay`, `2-tab`, `3-jerk`; checker (`checker-code1.md`, scripts in `checker/code1/`), the lead's briefs, rulings and hand-back (`lead/`, `lead-handback-code.md`), the last round (`writer-code-round2.md`, `last-round-code.diff`, each step rebuilt in `fixes2/` with its failing run; the lead's own in `lead/failing/`), `lead/gates/` | a fresh Fable checker of `554cc4b`, `84e4eef`, `a5f6b27`, `ce3d104` (`prompt-page-03-fable-recheck.md` in the scratch folder) |
 | Page 4 | nothing: **done**, merged and pushed (`9c05c24..987f7ea`) | writer (`writer-code.md`), trim (`trim-code.md`), code reads before and after, checker (`checker-code1.md`, scripts in `checker/code1/`; `checker-code.md` and `checker-code-pagediffs.md` stay stubs), the lead's rulings and hand-back (`lead-handback-code.md`), the last round (`writer-code2.md`, `writer-code2b.md`, `writer-code2-bugs.md`, `last-round-code.diff`, `fixes/` with each failing run), `nothing-moved/{before,lead-final,lead-rebased}`, `gates/` | a fresh Fable checker of `d7668b8`, `ca78d24`, `ac64460`, `987f7ea` (`prompt-page-04-fable-recheck.md` in the scratch folder) |
 
 A unit's work sits uncommitted in its worktree (`../radar-forge-<unit>`) until it meets the stop
@@ -374,6 +436,30 @@ Rule text is quoted word for word. None is applied yet.
    becomes true and stays; the examples that cite work not on `main` (the MHT page cut "from
    649 lines to 246", `gate_and_score`, "`signal.py` grew from 644 to 799 lines") are checked
    against what the pass produces and corrected.
+
+   What is true of page 3 and `signal.py` now that page 3's code round is merged (its checker's
+   §7, `work/page-03/checker-code1.md`; the lead's counts by `work/page-03/scripts/module_counts.py`),
+   sentence by sentence, line numbers of `readability/check.md`:
+   - l.59-60, "(`signal.py`'s delay series overflowed at a walk of 28 samples)": true, in the past
+     tense: it overflowed from 27.53 samples until `84e4eef`, and errs at most 5.9e-12 since.
+   - l.82-83, "merging two `signal.py` helpers was undone, because each sits with its own step":
+     false; no merge was made and undone. The trim left `_fast_time_s` and `_gated_fast_time_s`
+     apart, because each sits with its own step. The checker's two wordings: "Example: the trim
+     left `signal.py`'s `_fast_time_s` and `_gated_fast_time_s` apart, because each sits with
+     its own step." or the cut that was undone, `ambiguity_function`'s sentence on χ, which came
+     back because the page did not say it.
+   - l.89-90, "Page 3 and `signal.py` went through the whole cycle: read them as a finished
+     pair.": true now, with two caveats: the last round was read by the lead with no new checker
+     (a Fable re-check is owed), and no cold read was made of the module as merged (the trimmed
+     version's two reads had no answer missing).
+   - l.111, "(page 3: why anyone opens a range gate)": true as a past gap; the page now answers it
+     in step 6.
+   - l.210-211, "`signal.py` grew from 644 to 799 lines from 16 new functions; its docstrings did
+     not grow": false. The writer's refactor took it from 644 lines, 26 functions and 131
+     docstring lines to 702, 30 and 131; the trim and the checker's lines left the refactor
+     commit (`554cc4b`) at 685, 30 and 115; the three fixes end at 707, 31 and 116 (`ce3d104`).
+     A true sentence: "Example: restructured to follow its page, `signal.py` grew from 644 to 702
+     lines from five one-step helpers and the step dividers; its docstrings did not grow."
 2. **A module's docstring names its page.** write.md's "where each explanation lives" says: "A
    module's docstring holds its summary line, the path of its page and its references." No
    module does (0 of 45). Proposal: each code commit adds the path, and a check in
@@ -474,7 +560,7 @@ a pipelines package). It joins the last unit.
 ## Bugs found
 
 Found by writers and checkers while re-deriving a page's numbers; bugs 6 and 13 are fixed (page
-2's code round), bugs 1 and 2 (page 1's), bugs 8 and 12 (page 4's), the rest not yet. Each
+2's code round), bugs 1 and 2 (page 1's), bugs 8 and 12 (page 4's), bugs 3, 4 and 9 (page 3's), the rest not yet. Each
 confirmed one gets
 its own `fix(...)` commit with a test that fails first, in its unit's code round.
 
@@ -482,9 +568,9 @@ its own `fix(...)` commit with a test that fails first, in its unit's code round
 | :-- | :-- | :-- | :-- |
 | 1 | `radar.py`: `Transmitter`, `Receiver`, `Site`, `PointTarget` | NaN passes every input check, because `nan <= 0.0` is false; infinity passes six fields, and the gains, longitude and altitude have no check at all | **fixed** for the three `radar.py` classes, `112e004`: `_check_finite(settings, *names)`, first in each `__post_init__` over every numeric field, text `{name} must be finite; got {value!r}.`; 36 test cases seen failing first. This replaced the earlier plan (`not value > 0.0`). A one-element array or a str now gets `math.isfinite`'s `TypeError`, naming no field (proposal 9). `PointTarget` (`propagation.py`) is a proposal: `if not self.rcs_m2 >= 0.0:` with today's text, then `if np.isinf(self.rcs_m2):` with `rcs_m2 must be finite; got inf.`; test `PointTarget(rcs_m2=nan)` and `(rcs_m2=inf)` |
 | 2 | `TargetGeometry.monostatic(0.0, 0.0)` | returns infinite power with warnings; a negative range passes silently | **fixed**, `24e8551`: after `np.broadcast_arrays`, `if not np.all((range_arr > 0.0) & np.isfinite(range_arr)):` raises `every target must be off the site: range_m must be finite and > 0.`; an empty array passes; five test cases seen failing first; page 2 now says the range is refused. A hand-built `TargetGeometry` with a zero range still builds |
-| 3 | `signal._delayed`, the delay series | `OverflowError` once a path moves about 27.5 samples in a burst, and accurate only up to about 9.5 (the largest in any shipped scenario is 0.3) | checker confirmed, with a fix prototyped: shift whole samples circularly, run the series on the fraction. This is the overflow check.md describes as already fixed |
-| 4 | `fmcw_deramp_baseband` docstring | a literal tab where the maths meant a multiplication sign | checker confirmed; page 3's code round |
-| 9 | `stream_baseband` | a path with only a Doppler jerk gets no carrier phase: the jerk is left out of the `moving` mask | found by page 3's checker; no library code builds such a path |
+| 3 | `signal._delayed`, the delay series | `OverflowError` once a path moves about 27.5 samples in a burst, and accurate only up to about 9.5 (the largest in any shipped scenario is 0.3) | **fixed**, `84e4eef`: in `_delayed_code` (was `_delayed`) a batch's whole samples of offset are a circular shift and the series runs on the fraction, at most half a sample: at most 5.9e-12 of the path from a walk of 0.005 to 20 000 samples, bit for bit as before below one sample, so no scenario moves; test seen failing first (a walk of 16 erred 1.2e-6, one of 40 raised); the page's Limits entry went. check.md's sentence on it is now true, in the past tense |
+| 4 | `fmcw_deramp_baseband` docstring | a literal tab where the maths meant a multiplication sign | **fixed**, `a5f6b27`: a raw docstring and `\times`; a conventions test fails a control character but a newline in any docstring of the package, its `__init__` included; seen failing first, naming only this docstring |
+| 9 | `stream_baseband` | a path with only a Doppler jerk gets no carrier phase: the jerk is left out of the `moving` mask | **fixed**, `ce3d104`: the jerk joins the test (`carrier_moves`); test seen failing first; no library code builds such a path, and no scenario output moves |
 | 5 | `pipeline._pair` | two bursts at one PRF load, then die with a `ValueError` at detection | unconfirmed; page 5's unit |
 | 6 | `enu_to_range_azimuth_elevation_rad` | NaN elevation at the origin, unsaid in the docstring | **fixed**, `b208a6d`: the division is masked `where=range_m != 0.0`, so a zero range gets elevation 0 (pymap3d's answer) and a NaN position stays NaN; test seen failing first |
 | 7 | `trajectory.py` `_starts`; `figures.py` opening | docstring shape `(n_legs + 1, 4)` against 5 values; "relative to the peak" against `render_cancellation` | confirmed at triage; unit 8 |
@@ -663,6 +749,15 @@ float64's resolution of a 40 dB leakage path's phase", which the checker could n
   20 minutes; its fix lines went to one writer in three short steps (fixes, two clauses the lead
   added from the writer's doubts, the two bugs), about 15 minutes in all, and the lead's diff-read
   found nothing to send back.
+- **Steps saved whole before any commit make a clean last round.** Page 3's refactor and three
+  fixes sat as four cumulative snapshots; the checker read each as a commit would be, the writer
+  rebuilt each with its own fix lines as new snapshots, and the lead made one commit from each,
+  with no history to rewrite. Two traps: `git apply --recount` refuses a `diff -u` hunk that
+  plain `git apply` takes, and a comparison script that hard-codes the scratch path saw every
+  saved log differ once the scratch folder moved (strip the run path by pattern).
+- **A test over `MODULE_NAMES` misses the package's own `__init__.py`.** Page 3's checker planted
+  the bug in one module of each kind and found the gap; a mutation of that kind is the cheap
+  check of a new conventions test.
 
 ## Usage
 
@@ -690,28 +785,22 @@ but the cold reader: figures 0, 75, 91 (5-hour window, weekly, Fable). Fable's w
 | Code rounds started (pages 1 to 4), stopped at the limit | about 8 | about 8 | 4 leads, 2 checkers |
 | Page 1's code round, 07:10 to 07:55 | 2 readers | a unit lead and 1 writer (about 280 thousand tokens) | 0 |
 | Page 4's code round, 07:54 to 08:45 | 0 | a unit lead, 1 checker (about 330 thousand tokens) and 1 writer (about 190 thousand) | 0 |
+| Page 3's code round, 08:50 to 09:26 | 0 | a unit lead, 1 checker (about 300 thousand tokens, 18 min) and 1 writer (about 170 thousand, 10 min) | 0 |
 
 ## Restart prompt for the code rounds
 
 For the owner's computer, if the 07:10 run stops on a connection error or a limit. Start the
 pass lead with `cd /Users/yuting/repos/radar-forge-readability-pass && claude --model opus
---add-dir /Users/yuting/repos`, at extra-high effort, and paste the block below. Each unit lead
-is briefed from
-[`CLAUDE-readability-prompts/unit-lead-code-round.md`](CLAUDE-readability-prompts/unit-lead-code-round.md);
-a unit that stopped mid-way resumes from its `work/page-0N/lead-handback-code.md`.
+--add-dir /Users/yuting/repos`, at extra-high effort, and paste the block below. The three code
+rounds it ran (pages 1, 4 and 3, from
+[`CLAUDE-readability-prompts/unit-lead-code-round.md`](CLAUDE-readability-prompts/unit-lead-code-round.md))
+are merged, so only the Fable re-checks are left.
 
 ```text
-You are the pass lead for the code round of page 3 of the readability pass
-over radar-forge, on this computer (pages 1 and 4 are merged). Read CLAUDE-readability.md's top paragraphs, "Where
-things stand" and this section, then CLAUDE-readability-prompts/unit-lead-code-round.md.
-You plan, brief, rule and commit; you write no code yourself. Run one unit at a time, in
-the order below, skipping those the notes show merged. For each, start one fresh unit
-lead (Agent, general-purpose, model: opus, effort xhigh) whose message is that file's
-path, the unit's number and the unit's steps below, word for word. Wait in the
-foreground until its scratch folder's lead-handback-code.md ends with HANDBACK-DONE.
-Then check from git, not from its account: the commits on the pass branch, the remote
-head equal to the local one, a clean unit worktree, its entry in the notes' list "Opus
-checks owed a Fable re-check". When the three are merged, and not before 11:00 on
+You are the pass lead for the Fable re-checks of the code rounds of pages 1 to 4 of the
+readability pass over radar-forge, on this computer (the code rounds of pages 1, 4 and 3
+are merged). Read CLAUDE-readability.md's top paragraphs, "Where things stand" and this
+section. You plan, brief, rule and commit; you write no code yourself. Not before 11:00 on
 2026-12-04: fresh Fable checkers (model: fable), one a page for pages 1 to 4, each given
 the block in /Users/yuting/repos/radar-forge-readability-scratch/prompt-page-0N-fable-recheck.md.
 Each FALSE, LOST and RULE fix line they give goes to one fresh Opus writer as new commits
@@ -722,14 +811,7 @@ Your hand-back, 25 lines at most: the commits, each gate with its result, what w
 run, what is left, the entries added for Fable.
 ```
 
-The units' steps, as the owner wrote them:
-
-- **Page 3** (`signal.py`, the page, `tests/test_signal.py`, `tests/test_conventions.py`).
-  - A fresh Opus checker checks the code and `last-round.diff`, and the fixes already saved
-    apart in `fixes/0-refactor`, `1-delay`, `2-tab`, `3-jerk`.
-  - Then the refactor commit, which renames the private `_check_dwell` to `_check_burst`.
-  - Then bugs 3, 4 and 9, each a `fix(signal)` commit. Its hand-back also lists what is now
-    true of page 3 and `signal.py`, for proposal 1.
+No unit's steps are left: page 3's, the last, merged at 09:26.
 
 ## Resume prompt
 
@@ -780,31 +862,10 @@ on another computer, the scratch folder and the unit worktrees are not there; th
 carry what the checker needs. A finding goes into the notes and, where it needs one, a
 fix commit on the pass branch. Fetch before each push: an Opus lead may be pushing too.
 
-Then the code round still open (page 3; pages 1 and 4 are merged), but only if the
-notes do not show an Opus lead holding it on the owner's computer (from 06:50 on
-2026-12-04 it holds it); a held unit's work is there, not in git. Its worktree
-/Users/yuting/repos/radar-forge-page-03 holds uncommitted code, and its scratch folder
-work/page-03 holds the reports. "Where things stand" in the notes says how far it got;
-page 3 has no code checker yet. Start one fresh Fable unit lead, giving it:
-- unit-lead.md;
-- its worktree and scratch folder;
-- the unit's facts from the notes: its row of "Where things stand", its rows of "Bugs
-  found", the page's path in each module docstring (proposal 2), and "batch" in prose only
-  for a block of samples processed as one. Page 3 also renames the private _check_dwell
-  to _check_burst, and its hand-back lists what is now true of page 3 and signal.py, for
-  proposal 1;
-- "The previous lead stopped mid code round. Read git diff and the newest files in your
-  scratch folder (writer-code*, trim-code*, checker-code*, code-read/, nothing-moved/)
-  and carry on from the last finished step. Keep the uncommitted work unless a checker
-  shows it wrong; discard nothing you have not read.";
-- its hand-back goes to lead-handback-code.md, since lead-handback.md holds the page
-  round's.
-It stops after its commits. You then rebase it onto the pass branch, fast-forward, run
-check_text.py, check_code.py, make test-fast and the slow tests its checker names, push,
-and update the notes. When the code rounds are merged, open one draft pull request from refactor/readability-pass into
-main; its description comes from the notes and ends with the attribution line. CI runs
-its whole suite on the pull request by itself; dispatch nothing. Then settle proposal 1
-from page 3's list.
+The code rounds of pages 1 to 4 are all merged (page 3's, the last, at 09:26). Open
+one draft pull request from refactor/readability-pass into main; its description comes from
+the notes and ends with the attribution line. CI runs its whole suite on the pull request by
+itself; dispatch nothing. Then settle proposal 1 from page 3's list (in Proposals).
 
 Then, in order, as usage allows:
 1. page 5 (05-detection.md, then detection.py and pipeline.py); bug 5 and the
