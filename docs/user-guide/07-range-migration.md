@@ -9,16 +9,17 @@ pulse compression and the Doppler FFT ([page 4](04-range-doppler-processing.md),
 **The problem.** A target that crosses many bins in a burst, **range migration** (at a steady rate,
 the **range walk**), leaves each a few dozen pulses: like a car in a long exposure, the peak smears.
 
-**The idea.** An FFT along range splits the echo into **range frequencies** $f$, and a delay
-turns each one's phase in proportion to its radio frequency $f_c + f$: range is a phase slope
-across $f$, which walks with the target. The **keystone** reads each range frequency's pulses at
-$f_c/(f_c + f)$ of their times, so every one turns as the carrier does and the slope holds: the
-echo keeps its pulse-0 bin, every target at once, as no panning camera can.
+**The idea.** An FFT along range splits the echo into **range frequencies** $f$. A delay turns each
+one's phase in proportion to its radio frequency $f_c + f$. So range is a phase slope across $f$. A
+moving target turns each phase at its own rate: the slope walks. The **keystone** reads each range
+frequency's pulses at $f_c/(f_c + f)$ of their times, so each turns as the carrier does and the
+slope holds: the echo keeps its pulse-0 bin, every target at once, as no panning camera can.
 
 **An example**, scenario 004's K1: a rocket 2500 m from a 9.8 GHz radar sending 500 MHz pulses,
-closing at 340 m/s. Its route, 5000 m there and back, shrinks 13.93 m in a 20.48 ms burst of
-1024 pulses: 27.87 range bins of 0.49965 m. Added in phase, the pulses would lift its SNR from
-−1.22 dB a compressed pulse to 28.89 dB; uncorrected it keeps 3.10 dB, and CFAR misses it.
+closing at 340 m/s. Its route, 5000 m there and back, shrinks 13.93 m in a 20.48 ms burst of 1024
+pulses: the echo walks 27.87 range bins of 0.49965 m, or 23.2 resolution cells of 0.6 m. Added in
+phase, the pulses would lift its SNR from −1.22 dB a compressed pulse to 28.89 dB; uncorrected it
+keeps 3.10 dB, and CFAR misses it.
 
 ```text
  range bin    372      386      400
@@ -27,21 +28,22 @@ closing at 340 m/s. Its route, 5000 m there and back, shrinks 13.93 m in a 20.48
  pulse 1023    *        .        .    keystoned: every pulse in bin 399.94, 0.08 dB short
 ```
 
-Walk needs many pulses and a band that is a fair fraction of the carrier: with the Doppler
-unfolded, scenario 004 can walk 26.1 resolution cells a burst, scenario 001 (pages 1 to 4) 0.026.
+Walk needs many pulses and a band a fair fraction of the carrier: with its Doppler within ±PRF/2,
+an echo walks at most 26.1 resolution cells a burst in scenario 004, 0.026 in scenario 001.
 
 **The whole method**, on `data_rfst`, page 4's compressed pulses as range by slow time: an FFT
 along range, then the keystone. A Doppler folded past ±PRF/2 needs its **fold factor**, the whole
-PRFs it lost, put back (K3). An accelerating target needs a **Doppler-rate filter** to take out
-its Doppler's change through the burst (K2). Each is found by trying values and keeping the
-brightest map peak. Then back to range for the Doppler FFT. Page 8, *Finer than a bin: the data
-chip*, estimates range, rate and acceleration from the result.
+PRFs it lost, put back (K3). The keystone leaves an accelerating target's Doppler changing, which a
+**Doppler-rate filter** takes out (K2). The fold factor and the filter's acceleration are found by
+trying values and keeping the brightest map peak. Then back to range for the Doppler FFT. Page 8,
+*Finer than a bin: the data chip*, estimates range, rate and acceleration from the result.
 
 ## Quantities and equations
 
 K1, K2 and K3 are scenario 004's three variants, `config/scenario_004_keystone_k1.toml`, `_k2`
-and `_k3`. One radar watches a rocket: in K1 coasting; in K2 accelerating at 15 g radial,
-−294.20 m/s² of route length; in K3 closing at 1100 m/s, −2200 m/s of range rate, Doppler folded.
+and `_k3`. One radar watches a rocket: in K1 coasting, −680 m/s of range rate; in K2 accelerating
+at 15 g radial, −294.20 m/s² of route length; in K3 closing at 1100 m/s, −2200 m/s of range rate,
+Doppler folded.
 
 Symbols used only on this page, beside [the notation](README.md#notation): $\ddot R_b$ the
 route's acceleration and $a$ a trial value of it; $m$ the pulse, from 0; slow time
@@ -83,7 +85,8 @@ Each step names its function, in `migration` unless it says otherwise. The input
 (page 4, step 3), pulses first though its name puts range first. Receive channels ride along. The
 correcting functions (steps 2 and 4 to 6, and `compensate_migration`) each return a frozen
 result, a new `data_rfst` of the same shape beside its intermediates. The range spectrum stays
-inside them, so a corrected `data_rfst` goes into `dsp.doppler_fft` as an uncorrected one does.
+inside them, so a corrected `data_rfst` goes into `dsp.doppler_fft` as an uncorrected one does,
+and step 1 sets its signed frequencies and padding for all of them.
 
 1. **Into the range spectrum.** `range_spectrum(data_rfst, sample_rate_hz=, n_range_fft=None)`
    returns a `RangeSpectrum`: `spectrum`, `(n_pulses, M[, n_rx])`, unshifted, and its signed
@@ -101,12 +104,13 @@ inside them, so a corrected `data_rfst` goes into `dsp.doppler_fft` as an uncorr
    0, the scan's truth time, so the echo keeps pulse 0's range and all of that reading falls on
    the closing pulses ([they ring](#things-that-look-like-bugs-and-arent)). A carrier at or
    below $f_s/2$ raises `ValueError`, since $f_c + f$ must stay positive.
-3. **Interpolate slow time.** `method="czt"`, the default, is band-limited DFT interpolation,
-   as the memo asks: the $N$ pulses' DFT evaluated at the rescaled times, a **chirp-z
-   transform** along each range frequency, by Bluestein's FFT convolution, in one call
-   (Bluestein, *unverified*). At K1's size `scipy.signal.czt` gives the same rows, to 5×10⁻¹¹ of
-   a row's peak, one call a range frequency, since it takes one spacing `w` a call. Zhu, Li and
-   Zhu keystone by such a scaled transform, with no interpolation kernel (*unverified*).
+3. **Interpolate slow time.** `method="czt"`, the default, is DFT interpolation, the band-limited
+   interpolant the memo's windowed sinc approximates. It evaluates the $N$ pulses' DFT at the
+   rescaled times, a **chirp-z transform** along each range frequency, by Bluestein's FFT
+   convolution in one call (Bluestein, *unverified*). At K1's size `scipy.signal.czt` gives the
+   same rows, to 6×10⁻¹¹ of a row's peak, one call a range frequency, since it takes one spacing
+   `w` a call. Zhu, Li and Zhu keystone by such a scaled transform, with no interpolation kernel
+   (*unverified*).
    `method="sinc"` is the baseline, a Hann-tapered sinc eight pulses each side, zero past the
    burst; the memo's is Hamming-tapered and longer. It loses more ([Try it](#try-it)).
 4. **Fold factor (Doppler folded, K3).** Slow time sampled at the PRF sees only $\nu$'s alias, and
@@ -126,13 +130,14 @@ inside them, so a corrected `data_rfst` goes into `dsp.doppler_fft` as an uncorr
    burst, its **Doppler rate**: a chirp in slow time that spreads K2's peak over 4.03 Doppler bins,
    while its range bends 0.12 of a bin by the last pulse. So after the keystone the filter takes
    that phase out: `doppler_rate_compensation(data_rfst, carrier_frequency_hz=, sample_rate_hz=,
-   prf_hz=, accelerations_mps2=, jerks_mps3=None)` multiplies by $H$ for each trial $a$ and keeps
-   the brightest. It returns a `DopplerRateCompensation`: the curve `integrated_peak_linear`,
-   `(n_accelerations, n_jerks)`, and the best `acceleration_mps2`, applied in `data_rfst`. An empty
-   `accelerations_mps2` raises `ValueError`. Huang et al. derive $H$ by substituting the keystone
-   into the echo (*unverified*). Each trial is scored on the five range bins about the input's
-   brightest cell, with $H$ at $f = 0$: the rest of $H$ only straightens that range curvature. The
-   stage calls this filter the **dechirp**: it removes a chirp in slow time, not
+   prf_hz=, accelerations_mps2=, jerks_mps3=None)` multiplies by $H$ for each trial $a$, a bistatic
+   acceleration in m/s², positive receding, and keeps the brightest. It returns a
+   `DopplerRateCompensation`: the curve `integrated_peak_linear`, `(n_accelerations, n_jerks)`,
+   and the best `acceleration_mps2`, applied in `data_rfst`. An empty `accelerations_mps2` raises
+   `ValueError`. Huang et al. derive $H$ by substituting the keystone into the echo
+   (*unverified*). Each trial is scored on the five range bins about the input's brightest cell,
+   with $H$ at $f = 0$: the rest of $H$ only straightens that range curvature. The stage calls
+   this filter the **dechirp**: it removes a chirp in slow time, not
    [page 3](03-waveforms-and-signals.md)'s FMCW deramp. On a cube not keystoned it only dechirps,
    and the walk stays.
 6. **Second-order keystone (curvature).** `second_order_keystone(data_rfst,
@@ -161,7 +166,7 @@ inside them, so a corrected `data_rfst` goes into `dsp.doppler_fft` as an uncorr
 
    `pipeline.range_doppler_product(..., migration=)` calls it with the TOML's `[migration]`,
    `settings.MigrationSettings`: `method`, `keystone` (`"czt"` or `"sinc"`), `fold_factor_max`,
-   and `acceleration_search_mps2 = [start, stop, step]`, bistatic and inclusive, which becomes
+   and `acceleration_search_mps2 = [low, high, step]`, bistatic and inclusive, which becomes
    `accelerations_mps2`. It refuses a search its method does not run.
 
 ## Try it
@@ -181,19 +186,20 @@ k1 = load_scenario("config/scenario_004_keystone_k1.toml")
 radar, n_pulses, gate = k1.radar, k1.n_pulses_per_burst[0], k1.gates[0]
 cube = synthesise(radar, truth_geometry(k1)[0], k1.rcs_m2, n_pulses, rng=None, gate=gate)
 data_rfst = migration.pulse_compress(cube, radar, gate=gate)  # (n_pulses, n_range), no noise
+pulse_w = migration.integrated_peak(data_rfst[:1]).power_linear  # pulse 0's peak, off the grid
 carrier_hz = radar.transmitter.carrier_frequency_hz
 hz = {"carrier_frequency_hz": carrier_hz, "sample_rate_hz": radar.receiver.sample_rate_hz}
 keystoned = migration.keystone(data_rfst, **hz)
 for label, data in (("compressed", data_rfst), ("keystoned", keystoned.data_rfst)):
     track = np.abs(data).argmax(axis=1)  # each pulse's brightest range bin
     rd_map = dsp.doppler_fft(data, axis=0)  # page 4's step 5, unchanged
-    peak_db = power_to_db(np.abs(rd_map).max() ** 2 / np.abs(data_rfst[0]).max() ** 2)
+    peak_db = power_to_db(np.abs(rd_map).max() ** 2 / pulse_w)
     print(f"{label:<10} bins {track[0]} to {track[-1]}; map peak {peak_db:.2f} dB over one pulse's")
 ```
 
 ```text
-compressed bins 400 to 372; map peak 34.48 dB over one pulse's
-keystoned  bins 400 to 400; map peak 59.26 dB over one pulse's
+compressed bins 400 to 372; map peak 34.42 dB over one pulse's
+keystoned  bins 400 to 400; map peak 59.21 dB over one pulse's
 ```
 
 1024 pulses in phase would give 60.21 dB. This prices each interpolation against them, off the
@@ -294,10 +300,11 @@ the acceleration search too; `_k3` prints the fold-factor search and `fold_facto
 
 **The residual walk reads 0.053 bins, not 0.** DFT interpolation treats the burst as one period
 of a repeating signal. Below the carrier, $s > 1$ reads up to about 26 pulses past the last, and
-there the interpolant wraps round to the first pulses. So the closing pulses ring, up to 0.037 of
-a bin at pulse 1022, while pulses 100 to 899 span 0.003. The stage leaves out one pulse at each
-end, which does not remove it; the check allows 0.5. The same reading costs
-about 0.054 dB of K1's 0.08: without its closing 26 pulses the keystoned burst loses 0.025 dB.
+there the interpolant wraps round to the first pulses. Both ends ring, from the jump where the
+burst wraps round: the closing pulses, read past the burst, to 0.037 of a bin at pulse 1022, and
+pulses 1 to 49 to 0.017; pulses 100 to 899 span 0.003. The stage leaves out one pulse at each end,
+which does not remove it; the check allows 0.5. Reading past the burst costs about 0.054 dB of
+K1's 0.08: without its closing 26 pulses the keystoned burst loses 0.025 dB.
 
 **The fold-factor search prints −29.57 dB at $\kappa$ = 1, not a loss near 0.** It scores a
 thinned map ([step 4](#how-it-works-step-by-step)), so its values compare only with each other.
@@ -310,9 +317,11 @@ the whole −400 to −200 grid, and −290 costs under 0.001 dB against the tru
 
 - **One fold factor across the band.** `fold_factor_search` refuses a target whose band edges round
   to different $\kappa$ ([the table](#quantities-and-equations) gives K3's). `keystone`, and
-  `[migration]` without a search, make no such check and lose in silence: on K1's radar 1.3 dB at
-  −750 m/s and 4.4 dB at −760 m/s, inside K1's own 760 m/s bound. Richards' memo sets the case
-  aside, in its footnote 7. The treatment in the literature, a half-PRF shift before the keystone
+  `[migration]` without a fold-factor search (`fold_factor_max = 0`, as in K1 and K2), make no
+  such check and lose in silence. On K1's radar the loss starts past 745.75 m/s of range rate,
+  closing or receding: 1.3 dB at −750 m/s, and 4.4 dB at −760 m/s, the fastest rate K1's
+  `[detection] max_bistatic_range_rate_mps` allows. Richards' memo sets the case aside, in its
+  footnote 7. The treatment in the literature, a half-PRF shift before the keystone
   (Lei et al., *unverified*), is not built.
 - **One $\kappa$ and one acceleration for the whole map.** The keystone holds every target at
   once, but both searches keep the brightest peak, so a second target at another fold or
