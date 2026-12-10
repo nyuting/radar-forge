@@ -29,8 +29,8 @@ R11 Library modules do no I/O, logging or timing: no ``print``, ``open``,
     ``Path.write_*``, ``logging`` or ``time`` clocks. ``scenario``, ``pipeline``,
     ``figures`` and the ``verify`` package run a scenario or draw it, and may.
 R12 ``np.errstate``/``np.seterr`` in ``src/`` carry ``# errstate-exempt: <reason>``.
-R13 A public module under ``src/radar_forge/`` names its guide page
-    (``docs/user-guide/NN-….md``) in its docstring, or is listed in ``NO_PAGE``
+R13 A public module under ``src/radar_forge/`` names its guide page, a
+    ``docs/user-guide/NN-….md`` that exists, in its docstring, or is listed in ``NO_PAGE``
     with the page planned for it. A listed module that names its page, or no longer
     exists, fails too, so the table only shrinks (``readability/code.md``, "The page
     finds the code", rule 3).
@@ -674,29 +674,19 @@ def check_page_named(tree: ast.Module, rel: Path) -> list[Problem]:
     """R13: a public library module points at its guide page, or waits on the table."""
     if rel.name.startswith("_"):
         return []
-    names_page = bool(PAGE_PATH.search(ast.get_docstring(tree) or ""))
-    if rel in NO_PAGE and names_page:
-        return [
-            Problem(
-                rel,
-                1,
-                "R13 page",
-                f"names its guide page, yet NO_PAGE still lists it (planned: {NO_PAGE[rel]}).",
-                "remove it from NO_PAGE_BY_PAGE in readability/check_code.py.",
-            )
-        ]
-    if rel not in NO_PAGE and not names_page:
-        return [
-            Problem(
-                rel,
-                1,
-                "R13 page",
-                "its docstring names no guide page (docs/user-guide/NN-….md).",
-                "add the page's path after the summary line (code.md, 'The page finds the "
-                "code'), or list the module in NO_PAGE_BY_PAGE with the page planned for it.",
-            )
-        ]
-    return []
+    named = PAGE_PATH.findall(ast.get_docstring(tree) or "")
+    missing = [page for page in named if not (REPO / page).is_file()]
+    if missing:
+        message, fix = f"names {missing[0]}, which does not exist.", "name the page's real path."
+    elif rel in NO_PAGE and named:
+        message = f"names its guide page, yet NO_PAGE still lists it (planned: {NO_PAGE[rel]})."
+        fix = "remove it from NO_PAGE_BY_PAGE in readability/check_code.py."
+    elif rel not in NO_PAGE and not named:
+        message = "its docstring names no guide page (docs/user-guide/NN-….md)."
+        fix = "add the page's path after the summary line, or list it in NO_PAGE_BY_PAGE."
+    else:
+        return []
+    return [Problem(rel, 1, "R13 page", message, fix)]
 
 
 def check_no_page_listed(paths: list[Path]) -> list[Problem]:

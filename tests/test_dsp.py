@@ -266,11 +266,19 @@ class TestStraddleLoss:
         assert got_db[0, 1] == pytest.approx(got_db[1, 0], abs=1e-12)
         assert got_db[1, 1] > got_db[0, 1] > 0.0
 
-    @pytest.mark.parametrize("offset_bins", [math.nan, math.inf, 0.51, -0.6])
+    @pytest.mark.parametrize("offset_bins", [math.nan, 0.51, -0.6])
     def test_refuses_an_offset_past_half_a_bin_by_name(self, offset_bins: float) -> None:
         """Past half a bin the target sits nearer the next bin, whose loss this is not."""
-        with pytest.raises(ValueError, match="offset_bins"):
+        with pytest.raises(ValueError, match=r"offset_bins.*\[-0\.5, 0\.5\]"):
             straddle_loss_db(offset_bins, "hann", N_SAMPLES)
+
+    def test_refuses_an_infinite_offset_by_name(self) -> None:
+        with pytest.raises(ValueError, match="offset_bins"):
+            straddle_loss_db(math.inf, "hann", N_SAMPLES)
+
+    def test_half_a_bin_either_side_is_accepted(self) -> None:
+        got_db = straddle_loss_db([-0.5, 0.5], "rectangular", N_SAMPLES)
+        assert got_db[0] == pytest.approx(got_db[1], abs=1e-12)
 
 
 class TestMatchedFilter:

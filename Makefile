@@ -35,7 +35,7 @@ test-fast:  ## Run everything except tests marked slow
 cov:  ## Run tests with a coverage report
 	uv run pytest --cov --cov-report=term-missing
 
-conventions:  ## Check repo conventions (rules R1-R12)
+conventions:  ## Check repo conventions (the R-rules)
 	uv run python readability/check_text.py
 	uv run python readability/check_code.py
 

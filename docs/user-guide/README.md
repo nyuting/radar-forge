@@ -152,7 +152,7 @@ Each symbol means the same thing on every page; a page defines any of its own in
 | $\mathrm{PRF}$ | pulse repetition frequency: chirps, pulses or noise batches a second | Hz | `prf_hz` |
 | $T_{\mathrm{PRI}}$ | pulse repetition interval, $1/\mathrm{PRF}$ | s | `pulse_repetition_interval_s` |
 | $f_s$ | receiver sample rate | Hz | `sample_rate_hz` |
-| $N_s$ | fast-time samples per row: $f_s/\mathrm{PRF}$ in a cube; the chirp's $T_c f_s$ in an FMCW map, as a receiver samples only during the sweep | — | `n_samples_per_pri`, `n_samples_per_chirp` |
+| $N_s$ | fast-time samples in a row of the array at hand: $f_s/\mathrm{PRF}$, rounded, in a cube; the chirp's $T_c f_s$ in an FMCW map, which drops the samples past the sweep | — | `n_samples_per_pri`, `n_samples_per_chirp` |
 | $P_t$ | transmitted power | W | `transmit_power_w` |
 | $G_t$, $G_r$ | transmit and receive antenna gain | linear | `gain_tx_linear`, `gain_rx_linear` |
 | $\sigma$ | radar cross-section (RCS) | m² | `rcs_m2` |
@@ -184,7 +184,7 @@ Each word below means one thing on every page and in the code's public names.
 | detection | A CFAR cluster, in map cells (`detection.Detection`) | Not MATLAB's or Stone Soup's detection, which is our plot |
 | plot | What reaches the tracker, in physical units, after dual-PRF pairing and unfolding (`pipeline.Plots`, `plot_simulator.PlotScan`) | MATLAB `objectDetection`, Stone Soup `Detection`; surveillance radars and ASTERIX: plot |
 | measurement | A plot's vector and covariance inside the filter (`tracking.Scan`) | MATLAB `Measurement`, `MeasurementNoise`; our spherical model puts range first, Stone Soup's `CartesianToElevationBearingRange` last |
-| figure | A picture (`figures.py`, `--no-figures`); "plot" is kept for the tracker's input | |
+| figure | A picture, such as the PNGs a run draws (`figures.py`, `--no-figures`); "plot" is kept for the tracker's input | |
 | route | The path from transmitter to target to receiver. Its length is the bistatic range $R_b$, twice the slant range monostatic; "route" alone never means the length | Most sources: bistatic range, for the length |
 | range rate | The time derivative of the route's length, positive receding (`bistatic_range_rate_mps`) | MATLAB: same sign, but its "speed" is positive approaching; TI, radarsimpy: radial velocity, here only on a monostatic figure, whose CSVs name it `range_rate_mps` (`figures.display_axes`), and in `TargetGeometry.monostatic`'s inputs; Stone Soup `CartesianToBearingRangeRate` |
 | period (span in prose) | The whole width of a map's axis before a value folds, in route length or its rate ([the fold rule](#conventions-used-on-every-page)). The code names it `*_period_*` | Most sources: the monostatic limits c / 2 PRF and ±λ PRF / 4 |

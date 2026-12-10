@@ -75,10 +75,13 @@ def beat_frequency_hz(
 def bistatic_range_from_beat_frequency_m(
     beat_hz: ArrayLike, bandwidth_hz: ArrayLike, chirp_duration_s: ArrayLike
 ) -> NDArray[np.float64]:
-    r"""Return the bistatic range :math:`c f_b/\alpha` behind a beat, m; halve for monostatic."""
+    r"""Return the bistatic range :math:`c f_b/\alpha` behind a beat, m; halve for monostatic.
+
+    A beat is a reading: NaN, an absent one, gives NaN.
+    """
     result: NDArray[np.float64] = (
         SPEED_OF_LIGHT_MPS
-        * reals("beat_hz", beat_hz)
+        * reals("beat_hz", beat_hz, nan_allowed=True)
         / sweep_rate_hzps(bandwidth_hz, chirp_duration_s)
     )
     return result

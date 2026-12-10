@@ -166,12 +166,15 @@ inside the function and raises `ImportError` naming the extra to install.
   top; the maths follows uninterrupted, so code that mixes the two is harder to read.
 - **Which layer guards.** A function that takes a setting (a bandwidth, a period, a count)
   refuses a bad one by the caller's argument name; shared checks are in
-  `radar_forge._validation`. A bare relation (`received_power_w`, `doppler_shift_hz`) checks
-  nothing; its module docstring says so, and its callers guard.
-- **A reading may be absent.** A measured value (a folded range, a detection's rate) may be
-  NaN, which means absent and stays NaN; an infinite reading is refused. A setting is never NaN.
+  `radar_forge._validation`. The one exception is `propagation`'s relations
+  (`received_power_w`, `doppler_shift_hz`): they check nothing, as its module docstring says,
+  and their callers guard.
+- **A reading may be absent.** A measured value (a beat, a folded range, a detection's rate)
+  may be NaN, which means absent and stays NaN; an infinite reading is refused. A setting is
+  never NaN.
 - **A count is an integer** (`2.5`, NaN or a bool is a `TypeError`), and **an `rng` is a
-  `numpy.random.Generator`** (a seed or `None` is a `TypeError`).
+  `numpy.random.Generator`** (a seed is a `TypeError`). A generator may take `rng=None` for
+  no noise, and says so.
 - The message says what is wrong and what is expected.
 - **A guard states the accepted range**, `if not (abs(x) <= 90.0)`, so NaN fails it
   (`abs(nan) > 90` is false). Guards run before any warning.

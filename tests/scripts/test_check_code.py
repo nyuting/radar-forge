@@ -1,4 +1,4 @@
-"""Tests for readability/check_code.py: one or more per live rule, R1, R2, R4-R6, R8, R10-R12."""
+"""Tests for readability/check_code.py: one or more per live rule, R1, R2, R4-R6, R8, R10-R13."""
 
 from __future__ import annotations
 
@@ -315,3 +315,43 @@ def test_measure_counts_each_line_once_by_kind_and_finds_helpers_called_once() -
         "helpers": 2,
         "helpers_called_once": 1,
     }
+
+
+PAGE_DOCSTRING = (
+    '"""Module.\n\nThe guide page is ``docs/user-guide/04-range-doppler-processing.md``.\n"""\n'
+)
+
+
+def _r13(source: str, rel: Path = LIBRARY_FILE) -> list[str]:
+    return _rules(checker.check_page_named(ast.parse(source), rel))
+
+
+def test_a_public_module_naming_its_page_passes_r13() -> None:
+    assert _r13(PAGE_DOCSTRING) == []
+
+
+@pytest.mark.parametrize(
+    "docstring",
+    [
+        '"""Module, no page."""\n',
+        '"""Module.\n\nThe page is ``docs/user-guide/99-nothing.md``.\n"""\n',
+    ],
+    ids=["no page", "a page that does not exist"],
+)
+def test_a_public_module_without_a_real_page_is_flagged_by_r13(docstring: str) -> None:
+    assert _r13(docstring) == ["R13 page"]
+
+
+def test_r13_spares_a_private_module() -> None:
+    assert _r13('"""Private."""\n', Path("src/radar_forge/_x.py")) == []
+
+
+def test_a_listed_module_waits_without_a_page_and_is_flagged_once_it_names_one() -> None:
+    listed = next(iter(checker.NO_PAGE))
+    assert _r13('"""Module, no page yet."""\n', listed) == []
+    assert _r13(PAGE_DOCSTRING, listed) == ["R13 page"]
+
+
+def test_r13_flags_a_listed_module_that_is_not_tracked() -> None:
+    assert checker.check_no_page_listed(list(checker.NO_PAGE)) == []
+    assert len(checker.check_no_page_listed([])) == len(checker.NO_PAGE)

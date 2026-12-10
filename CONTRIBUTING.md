@@ -39,7 +39,7 @@ Plain shell scripts in [`.githooks/`](.githooks/), activated by `setup-dev.sh` (
 - **pre-commit** (staged files, under a second): ruff format and lint; blocks files over 1 MiB,
   binary arrays outside `tests/data/golden/`, breakpoints, conflict markers and notebooks with
   outputs; runs `readability/check_text.py` on every tracked file and `check_code.py --staged`
-  (rules R1–R12).
+  (the R-rules).
 - **commit-msg**: the subject is a Conventional Commit
   ([commit.md](readability/commit.md)).
 - **pre-push**: ruff, mypy, conventions, then `pytest -m "not slow"`. It blocks pushing to

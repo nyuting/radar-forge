@@ -127,6 +127,13 @@ class TestFmcwRelations:
             atol=1e-12,
         )
 
+    def test_a_nan_beat_is_an_absent_reading_and_stays_nan(self) -> None:
+        """A beat is a reading, so NaN passes as absent (code.md, Errors); infinity is refused."""
+        got_m = bistatic_range_from_beat_frequency_m([np.nan, 234.3e3], 2.0e6, 1.0e-3)
+        assert np.isnan(got_m[0]) and np.isfinite(got_m[1])
+        with pytest.raises(ValueError, match="beat_hz"):
+            bistatic_range_from_beat_frequency_m(np.inf, 2.0e6, 1.0e-3)
+
 
 class TestLfmChirp:
     def test_sample_count_is_half_open(self) -> None:
@@ -1160,7 +1167,7 @@ _SCALAR_GUARDS = [
     (
         lambda v: bistatic_range_from_beat_frequency_m(v, 2e6, 1e-3),
         "beat_hz",
-        _NOT_FINITE,
+        (math.inf, -math.inf),  # a reading: NaN is an absent one, and passes
         ValueError,
     ),
     (lambda v: lfm_chirp(v, 1e-3, 4e6), "bandwidth_hz", (*_NOT_FINITE, 0.0), ValueError),
