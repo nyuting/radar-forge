@@ -194,14 +194,16 @@ comes from a place where a reader stopped.
       work out three numbers from the scenario", not "three numbers no scenario gives you".
     - **Verbs that move, nouns that stay.** Choose the verb that shows what happens; the noun is
       the glossary's word (rule 1). Example: "its phase turns by a step per chirp" (page 4).
-    - **One everyday picture for a hard idea, and the sentence where it breaks.**
+    - **One everyday picture for a hard idea, and the sentence where it breaks**, so the
+      picture never teaches something false.
     - **No hedges or filler** ("basically", "quite", "it should be noted that", "in order to"). A
-      hedge stays once, where the writer is unsure.
-13. **Make the text scannable.** A section's first sentence is its point; its last may ask the
-    question the next section answers, with no bridge sentence besides. Steps in order are a
-    numbered list. An index (page, module, scenario, output) is a table; any other table holds
-    only rows that compare the same columns. A pointer names what it points at. Example:
-    "detection (page 5) finds the cell", not "page 5 finds the cell";
+      hedge stays once, where the writer is unsure. "That" defines and takes no comma; ", which"
+      adds. "Compared with" weighs like against like.
+13. **Make the text scannable.** A section's first sentence is its point; its last says what it
+    bought the reader, or asks the question the next section answers, with no bridge sentence
+    besides. Steps in order are a numbered list. An index (page, module, scenario, output) is a
+    table; any other table holds only rows that compare the same columns. A pointer names what
+    it points at. Example: "detection (page 5) finds the cell", not "page 5 finds the cell";
     "[the first read](#3-the-first-read)", not "§3". A range or a table cell keeps its numbers.
 14. **A code block shows what it prints, and prints only what the text uses.** On a page, a
     `python` block that prints is followed by a `text` block with its output, which
