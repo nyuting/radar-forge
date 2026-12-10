@@ -10,7 +10,8 @@ scripts and every report live on the owner's Mac in
 
 ## Where things stand
 
-Wave 1 (pages 05, 07 and 09) runs; waves 2 to 4 wait. The owner chose, on 2026-12-11, to
+Wave 1 (pages 05, 07 and 09) runs: three unit leads restarted on 2026-12-11 from
+`unit-lead-wave1-resume.md` in the scratch folder. Waves 2 to 4 wait. The owner chose, on 2026-12-11, to
 finish wave 1 as page-and-code pairs and stop there for this week's usage.
 
 - **The pass branch** restarted at `main` (`cc19d25`, pull request 17, which holds everything
@@ -102,17 +103,17 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
   feeds a reader's answer; for the owner to judge.
 - Unit 07: the chirp-z is DFT interpolation, the band-limited interpolant the memo's windowed
   sinc approximates, not "as the memo asks".
+- **The rename goes ahead** (the pass lead, 2026-12-11, agreeing with a second fresh agent's
+  view in `work/page-05/rename-view.md`). `RangeDopplerProduct.unambiguous_range_m` holds the
+  bistatic range period c/PRF, twice the textbooks' monostatic "unambiguous range" c/2PRF,
+  and the product already names the same value `range_period_m`. So `range_period_m` becomes a
+  required field holding the period of every map, and the field `unambiguous_range_m` and the
+  property go. It is its own `refactor(pipeline)!:` commit in unit 05's code round.
 - The vivid-voice commit went in on 2026-12-11. Main already held most of it; three clauses
   were added. The wave-1 pages were written before it, so their judges judge against it.
 
 ## Proposals
 
-- **Rename `RangeDopplerProduct.unambiguous_range_m`.** A second fresh agent
-  (`work/page-05/rename-view.md`): misnamed, since textbooks' "unambiguous range" is c/2PRF
-  monostatic, half what it holds, and "period" is the glossary's word. It recommends making
-  `range_period_m` a required field and deleting the property; fallback `gated_range_period_m`.
-  Reach: `pipeline.py`, `tests/test_pipeline.py`, `tests/test_clutter.py`. The pass lead rules
-  at unit 05's code round.
 - **Richards' section numbers** (CFAR, the √12 floor, the dual-PRF tolerance): only the 1st
   edition's contents could be opened; the 2nd edition's numbers need a reader with the book.
 - **Eight edits to `write.md`** from page 05's judge, not applied:
