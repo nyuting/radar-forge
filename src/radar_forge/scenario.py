@@ -381,7 +381,7 @@ def _clutter_plots(table: Mapping[str, Any]) -> ClutterPlotSettings:
         components.append(ClutterComponent(**values))
     discretes = None
     if "discretes" in table:
-        keys = {"count", "range_min_m", "range_max_m", "report_probability", "seed"}
+        keys = {"count", "range_min_m", "range_max_m", "detection_probability", "seed"}
         discretes = FixedDiscretes.uniform(**_keys(table["discretes"], keys, "discretes"))
     return ClutterPlotSettings(tuple(components), discretes)
 

@@ -271,11 +271,11 @@ def poisson_clutter_plots(
 
 @dataclass(frozen=True, eq=False)
 class FixedDiscretes:
-    """Point clutter at fixed (range, azimuth), each reported with ``report_probability``."""
+    """Point clutter at fixed (range, azimuth), each detected with ``detection_probability``."""
 
     range_m: NDArray[np.float64]
     azimuth_rad: NDArray[np.float64]
-    report_probability: float
+    detection_probability: float
 
     @classmethod
     def uniform(
@@ -283,19 +283,19 @@ class FixedDiscretes:
         count: int,
         range_min_m: float,
         range_max_m: float,
-        report_probability: float,
+        detection_probability: float,
         seed: int,
     ) -> FixedDiscretes:
         """Return ``count`` discretes uniform in range and azimuth, drawn once from ``seed``."""
         draw = np.random.default_rng(seed).random((2, count))
         ranges = range_min_m + draw[0] * (range_max_m - range_min_m)
-        return cls(ranges, 2 * np.pi * draw[1], report_probability)
+        return cls(ranges, 2 * np.pi * draw[1], detection_probability)
 
     def plots(
         self, sigma_range_m: float, sigma_azimuth_rad: float, rng: np.random.Generator
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-        """Return this scan's reports: each discrete with ``report_probability``, plus noise."""
-        reported = rng.random(self.range_m.size) < self.report_probability
+        """Return this scan's plots: each discrete with ``detection_probability``, plus noise."""
+        reported = rng.random(self.range_m.size) < self.detection_probability
         noise = rng.standard_normal((2, int(reported.sum())))
         range_m = self.range_m[reported] + sigma_range_m * noise[0]
         # Unguarded: a tiny negative angle rounds up to exactly 2 pi, where _periodic.fold gives 0.

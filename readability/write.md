@@ -1,59 +1,31 @@
 # Writing: guides and specs
 
 When a guide page, its spec and its code each explain a method in their own way, a newcomer
-guesses and a reviewer digs for context. A rewrite then breaks an assumption nobody wrote down.
+guesses, a reviewer digs for context, and a rewrite breaks an assumption nobody wrote down. The
+fix: write each fact once, for one reader, in the fewest lines that carry it, and make the code
+follow it. [Check.md](check.md#1-the-order-of-work-and-the-checks) tests what you write; the
+owner, who maintains the repo, reads last.
 
-The fix: write each explanation once, for one reader, in one place, and make the code follow
-it. You write first; a checker and a cold reader test what you wrote, and you fix what they find
-until only taste is left; the owner, who maintains the repo, reads last. A bug you find on the
-way is reported and fixed.
-[Checking.md's order of work](check.md#1-the-order-of-work-and-the-checks) gives each step.
-
-This page holds the writing, [code.md](code.md) the code, and [check.md](check.md) the
-checks and the reference. Read this opening and [the reader](#1-the-reader), then the part for
-your job:
-
-1. **Writing.** [The reader](#1-the-reader),
-   [one place per explanation](#2-where-each-explanation-lives),
-   [a first read before the symbols](#3-the-first-read),
-   [fourteen rules for every paragraph](#4-what-a-reader-stumbles-on). *A page uses all four; a
-   spec, the last two.*
-2. **Code.** One function per step, named with the page's words, and lines that read on their
-   own (code.md's [reading the code](code.md#11-reading-the-code)).
-3. **Checks.** *Checking work: [the fourteen rules](#4-what-a-reader-stumbles-on), then
-   check.md's [order of work](check.md#1-the-order-of-work-and-the-checks). A cold read:
-   [the reader](#1-the-reader), then [check.md](check.md) up to its rulings.*
-4. **Reference.** [Example questions](check.md#2-example-questions),
-   [the cold-read prompt](check.md#3-the-cold-read-prompt),
-   [rulings on past cases](check.md#4-rulings-from-code-rewrites), in check.md.
-
-A brief for this work says "follow `readability/write.md` and `check.md`" and adds the
-task's own facts.
+Read [the reader](#1-the-reader) first. A page follows every section below; a spec,
+[the first read](#3-the-first-read) and [the rules](#4-what-a-reader-stumbles-on); code follows
+code.md's [reading the code](code.md#11-reading-the-code). A brief says "follow
+`readability/write.md` and `check.md`" and adds only the task's facts.
 
 ## 1. The reader
 
 Writers, checkers and cold readers all work for the same reader:
 
-- They know Python, NumPy and what the earlier pages of the guide teach (for a tracking page,
-  the Kalman filter of [page 6](../docs/user-guide/06-tracking.md)). They have not met this
-  subfield.
-- They have the text and nothing else: not the code, another page, or the talk that produced it.
-- They read the first screen, then decide whether to go on.
+- They know Python, NumPy, the glossary and what the earlier pages of the guide teach (for a
+  tracking page, the Kalman filter of [page 6](../docs/user-guide/06-tracking.md)). They have
+  not met this subfield.
+- They have the text and nothing else: not the code, a later page, or the talk that produced it.
+- They read the first screen, then decide whether to go on. Every line costs them time.
 
 A spec has a second reader: whoever builds it later. They need every number, contract, decision
 and acceptance criterion. Making a spec readable changes how these are told and drops none.
 
-A [cold reader](check.md#1-the-order-of-work-and-the-checks) tests a text on this reader and
-tags each answer by how far it had to go for it. The last column is for a cold read of code:
-
-| Tag | The answer was | For code |
-| :-- | :-- | :-- |
-| STATED | said at one place | said by a name or a docstring at the place the question points to |
-| PIECED | combined from lines far apart, or inferred | followed across lines or functions |
-| ELSEWHERE | not in this text, but the text says where | only on the page, not in the code |
-| MISSING | not in what the reader was given | not in the page or the code |
-
-A PIECED, ELSEWHERE or MISSING answer is a *gap*.
+A cold reader tests a text on this reader and tags each answer (check.md's
+[tags](check.md#3-the-cold-read-prompt)).
 
 ## 2. Where each explanation lives
 
@@ -66,41 +38,51 @@ A PIECED, ELSEWHERE or MISSING answer is a *gap*.
 | Spec | What will be built, in what order, and how will we know it works? | `spec/`, until the PR that builds it deletes it |
 
 A docstring does not teach the concept, and a page does not list every parameter. A module's
-docstring holds its summary line, the path of its page and its references.
-
-Each rule has one home: write.md and check.md (explaining), code.md (names, lines),
-review.md (review). CLAUDE.md and the skills only point. What happened (counts, "so far")
-goes in the PR; a past case stays only as a rule's example.
+docstring is as code.md's [the page finds the code](code.md#111-the-page-finds-the-code) says.
+What happened (counts, "so far") goes in the PR; a past case stays only as a
+rule's example.
 
 ## 3. The first read
 
-A page and a spec open the same way:
+**Start from the core ideas.** Before you write, list the text's core ideas in order, in at
+most 12 lines, each true of the code: what a reader of any section needs, the first always
+what the text is about (item 1 below); the trim never cuts it, nor item 6. The opening
+carries these ideas and no others, and the list is what the checker, the readers and the trim
+share
+([check.md's order of work](check.md#1-the-order-of-work-and-the-checks)).
 
-1. **What it is about**, in one sentence, in the reader's terms.
+A page and a spec open the same way, a page's opening in at most 40 lines:
+
+1. **What it is about**, in one sentence, in the reader's terms: what they want, or what goes
+   wrong. The module path comes after. Example: "`radar_forge.tracking` turns plots, scan after
+   scan, into tracks" names the code before the reader knows what a track is for.
 2. **The problem**, in two sentences: what goes wrong without the method.
 3. **The idea**, in two sentences.
 4. **One small example with real numbers.** Where terms depend on each other, draw it and name
    the parts on the drawing. Example: tree, branch, leaf and node, each defined in a line, still
    lost the reader; one drawn tree with its parts named did not.
-5. **The whole method in a few plain lines**, as a block diagram where parts hand work to each
-   other.
+5. **The whole method in a few plain lines**, a block diagram where parts hand work on,
+   unless the step headings below give the chain.
 6. **Where to go next.**
 
 Symbols, tables of quantities and code names come after it. One relation, said in words first,
 may close the method's lines; a second waits. A reader who stops after any section has a whole
 picture at that depth. The headings alone tell the story, in the order of the work or the method.
 
-**A page** then has its reference layer, for a reader with the code open:
+**A page** then has its reference layer, for a reader with the code open, in the sections
+[the guide's README](../docs/user-guide/README.md) lists; each fact has one home on the page
+([rule 11](#4-what-a-reader-stumbles-on)), and [page 6](../docs/user-guide/06-tracking.md)
+shows the voice:
 
-- the quantities and equations;
-- each step, with the function that does it;
+- the quantities and equations, each symbol defined or linked to the notation table;
+- each step, its first line naming the function, field and symbol that do it;
+- why this method: in a clause, the standard text or library that establishes it, one source a
+  step; a library is named where the code differs from it, with what differs; a claim about a
+  library not opened is marked *unverified*; "exact" names the constant that bounds it (rule 10);
 - why each data structure has its shape: in a clause, the simpler choice it was picked over;
-- the knobs: "raise it and …; lower it and …".
-
-Each fact appears at most once in each layer ([rule 11](#4-what-a-reader-stumbles-on)). A long
-reference layer may be a page of its own, read with the module open.
-[The guide's README](../docs/user-guide/README.md) lists the sections and their order;
-[page 6](../docs/user-guide/06-tracking.md) shows the voice.
+- the knobs: "raise it and …; lower it and …";
+- approximations, edges and caveats in "Limits" or "Things that look like bugs"; a step points
+  there in a clause.
 
 **A spec** opens with "Read this first", above status and dependencies: about 18 lines (25 for
 a spec built in two PRs or with five runs), moved up from the sections below, not written
@@ -110,8 +92,7 @@ sections serves as "where next". After items 1 to 3, the opening states, not poi
 - the runs, each introduced by what it shows, then its label and number;
 - *baseline* and *current* in plain words: each run compares, on one data set, a textbook
   shortcut expected to miss by an amount the spec gives with the method this spec builds;
-- two or three headline acceptance numbers, each with what it means and what it is measured
-  against;
+- two or three headline acceptance numbers, each with its meaning and what it is measured against;
 - what gets built, in build order;
 - its edges (an empty scan, a broken file) in one line headed "Edges:", each with the section
   that decides it, or marked open for the owner. Readers tag an edge the opening omits MISSING.
@@ -124,10 +105,8 @@ Below the opening:
 
 - **Decisions.** A decision states the choice, what it beat and why. Its number is a label,
   never the reason. A bound is a decision: readers tagged a bound without its reason MISSING.
-  A reason the writer has not checked (worked out, or handed over and not run) is marked
-  *unverified*.
-- **Labels.** Section numbers and decision and criterion labels stay as they are, because other
-  specs point at them.
+  A reason the writer has not worked out or run is marked *unverified*.
+- **Labels.** Section numbers and decision and criterion labels stay, as other specs point at them.
 
 ## 4. What a reader stumbles on
 
@@ -139,21 +118,26 @@ comes from a place where a reader stopped.
 1. **One word per concept: the code's word and the field's, never a coined one.** Example: an
    association *cost* is lower when better and MHT's track *score* is higher when better, so a
    pair is never "scored by its NIS". A column label or a configuration key also names one
-   thing, across specs too. The words are in [the glossary](../docs/user-guide/README.md#notation).
-2. **Define a term where it is first used**, in a line that uses only words already defined.
-   This includes acronyms (CFAR, CPI, SINR) and, in a spec, the repo's words (scan, stage, bin).
-   A link adds to the line; it does not replace it. After a cut, search again for each term's
-   first use and for renamed words left in headings or labels.
-3. **One idea per paragraph, one point per sentence.** A list of exceptions or refusals is a
-   bulleted list, each with its reason. A rule with several parts is bullets with bold lead-ins;
-   its example follows it, in its own sentence starting "Example:".
+   thing, across specs too. A glossary word is not lent to another thing: an amplifier that
+   "folds back" sits badly beside a range that folds. The words are in
+   [the glossary](../docs/user-guide/README.md#notation).
+2. **Define a term where it is first used**, in a line that uses only words already defined, or
+   link its row in the glossary or the notation table. Acronyms, symbols, an array's axes and, in
+   a spec, the repo's words (scan, bin) count. After a cut, search again for each term's first
+   use and for renamed words left in headings or labels.
+3. **One idea per paragraph, one point per sentence.** A sentence holds at most one aside in
+   parentheses; one over 40 words is split. A cut leaves each sentence its verb and each "it" one
+   noun to mean. Example: page 4's "page 5 finds it" left the map, the cell and the aircraft. A
+   list of exceptions or refusals is bullets, each with its reason; a rule with several parts,
+   bullets with bold lead-ins and then a sentence starting "Example:".
 
 **Numbers**
 
 4. **Every number has a source and a meaning.**
    - *Source:* a tested block, a scenario's run or a script, in the setting quoted: a count
      from today's code, a planned name from its spec as it reads now.
-   - *Meaning:* a sentence says what it means. Example: a gate of 8.81 is a ±2.97σ window on
+   - *Meaning:* a sentence says what it means; after the number changes, reread each word
+     that interprets it (near, past, closest). Example: a gate of 8.81 is a ±2.97σ window on
      one coordinate.
    - *Counting:* a count says once whether it starts at 0. Example: a reader took a 0-indexed
      "scan 9" for the ninth of ten scans; it was the tenth.
@@ -163,10 +147,8 @@ comes from a place where a reader stopped.
    plain case once, with its condition in words (ΔR_b = c f_s T_c / (B N_s) is c / B when the
    whole chirp is sampled, N_s = f_s T_c).
 6. **Say when a step matters, with this scenario's numbers.** Example: the spherical seed's
-   conversion moves it 7 cm from the naive point in scenario 011, and 100 m at σ_az = 0.1 rad;
-   say both.
-7. **No dead values in an example.** Remove a value the code overwrites or never reads, or say
-   so.
+   conversion moves it 7 cm in scenario 011, and 100 m at σ_az = 0.1 rad; say both.
+7. **No dead values in an example.** Remove a value the code overwrites or never reads, or say so.
 
 **Claims**
 
@@ -181,30 +163,53 @@ comes from a place where a reader stopped.
 
 **Length**
 
-11. **Say a thing once, where the reader needs it; at other places a pointer or nothing.**
-    Example: one page said "no factor of 2 in the beat frequency" in three places and explained the
-    monostatic 2R in five.
-    - A revision that adds something also cuts something, and a rewritten spec ends no longer
-      than it began. Each repeat a cold read returns is cut (check.md's
-      [example questions](check.md#2-example-questions) ask for them).
-    - **To shorten a text, list its core ideas first**, in order, each true of the code, and cut
-      each line none of them needs. Two cheap cold readers, one per version, list the ideas back:
-      an idea only the original's reader found brings back its lines; one both missed is a gap
-      to fill. A brief names these cuts with its line target: a bare 400-line target got 451.
+11. **Say a thing once, where the reader needs it; elsewhere a pointer or nothing.** Example:
+    one page gave 35.12 km on eight lines; another explained the monostatic 2R in five.
+    - **Shorter, not longer.** A revision ends shorter than it began, but for new coverage and facts
+      a cut lost, both counted apart; the owner decides whether new coverage stays. A gap is closed
+      with the fewest words that close it: a pointer first, then a clause, then a sentence. A cut
+      keeps each qualifier that makes a claim true, and each option a decision beat: cutting "An
+      FMCW cube with" from "a receive channel axis gives one map per channel" made page 4 say it of
+      every waveform.
+    - **One home a fact**: a worked number in the opening's example if the opening uses it,
+      else in the quantities table; an equation in the quantities table; an edge in "Limits"
+      (a spec's in its "Edges:" line). A tested block's output is its source, not a repeat.
+      The quantities table gives each value at full precision; the example may round it.
+    - **Cut the opening against the core ideas**: each line none of them needs goes; two cheap
+      cold readers, one per version, list the ideas back, and an idea only the original's reader
+      found brings back its lines. Example: page 3's opening cut "a noise radar returns a
+      stream" and then said every generator fills a cube. The reference layer loses only what
+      it says twice: a fact the reader with the code open needs stays, such as an argument a
+      call fails, or goes wrong in silence, without, or a behaviour that looks like a bug.
+    - **Measure it**: `check_text.py --repeats <file>` lists each worked number said twice, each
+      sentence over 40 words and each with two asides; run it before and after. It lists, it
+      does not score: a number twice in one sum, or two quantities with one value, is no repeat.
 
 **Voice and layout**
 
-12. **Write in a direct voice**: active voice, "you" for the reader, the present tense; "can" for
-    what is possible, "could" only for what might have happened and did not. Example: "the gate
+12. **Write in a direct, vivid voice**: active voice, "you" for the reader, the present tense; "can"
+    for what is possible, "could" only for what might have happened and did not. Example: "the gate
     keeps 99 % of true plots", not "99 % of true plots would be kept by the gate".
-13. **Make the text scannable.** A section's first sentence is its point. Steps in order are a
-    numbered list; a table holds only rows that compare the same columns. A pointer to another
-    section is a link named for it. Example: "[the first read](#3-the-first-read)", not "§3";
-    a range or a table cell keeps its numbers (§2-§4).
-14. **A code block shows what it prints.** On a page, a `python` block that prints is followed by
-    a `text` block holding its output; `tests/test_conventions.py` runs the block and compares
-    (a last line `...` checks only the lines above it). A block with no `text` block is run but
-    its output is not checked. Example: a block printing a gate threshold is followed by `8.81`,
-    so a change to the gate fails the test instead of leaving the page wrong.
+    - **Say what is, not what is not.** Example: page 2 opens "To simulate an echo you need to
+      work out three numbers from the scenario", not "three numbers no scenario gives you".
+    - **Verbs that move, nouns that stay.** Choose the verb that shows what happens; the noun is
+      the glossary's word (rule 1). Example: "its phase turns by a step per chirp" (page 4).
+    - **One everyday picture for a hard idea, and the sentence where it breaks.**
+    - **No hedges or filler** ("basically", "quite", "it should be noted that", "in order to"). A
+      hedge stays once, where the writer is unsure.
+13. **Make the text scannable.** A section's first sentence is its point; its last may ask the
+    question the next section answers, with no bridge sentence besides. Steps in order are a
+    numbered list. An index (page, module, scenario, output) is a table; any other table holds
+    only rows that compare the same columns. A pointer names what it points at. Example:
+    "detection (page 5) finds the cell", not "page 5 finds the cell";
+    "[the first read](#3-the-first-read)", not "§3". A range or a table cell keeps its numbers.
+14. **A code block shows what it prints, and prints only what the text uses.** On a page, a
+    `python` block that prints is followed by a `text` block with its output, which
+    `tests/test_conventions.py` compares (a last line `...` checks only the lines above it); a
+    block with no `text` block is only run. A block over about 20 lines is split by idea. A
+    printed line and the sentence that gives its meaning are cut together, and only when the
+    text says the fact elsewhere.
+    Example: a block printing a gate threshold is followed by `8.81`, so a change to the gate
+    fails the test instead of leaving the page wrong.
 
 Names have their own rules, in code.md's [naming](code.md#3-naming).

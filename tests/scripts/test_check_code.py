@@ -289,3 +289,29 @@ def test_an_errstate_exempt_comment_satisfies_r12(on_line_above: bool) -> None:
 
 def test_an_empty_exempt_comment_does_not_satisfy_r12() -> None:
     assert _r12_lines('with np.errstate(all="ignore"):  # errstate-exempt:\n    y = 1\n') == [1]
+
+
+def test_measure_counts_each_line_once_by_kind_and_finds_helpers_called_once() -> None:
+    source = (
+        '"""Module."""\n'
+        "\n"
+        "# why\n"
+        "def f(x):\n"
+        '    """Twice\n'
+        '    lines."""\n'
+        "    return _once(x) + _twice(x) + _twice(x)\n"
+        "def _once(x):\n"
+        "    return x\n"
+        "def _twice(x):\n"
+        "    return x\n"
+    )
+    counts = checker.measure(source)
+    assert counts == {
+        "lines": 11,
+        "docstring": 3,
+        "comment": 1,
+        "blank": 1,
+        "code": 6,
+        "helpers": 2,
+        "helpers_called_once": 1,
+    }

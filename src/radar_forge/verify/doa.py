@@ -402,9 +402,7 @@ def _truth_rows(
     snr_db = power_to_db(power_w / radar.receiver.noise_power_per_sample_w * gain)
     in_array = enu_to_array_frame(array, directions_unit(truth.aoa_rad[:, 0], truth.aoa_rad[:, 1]))
     # Folded as the map reads it, beside the estimates' folded rates.
-    folded_mps = fold_range_rate_mps(
-        truth.bistatic_range_rate_mps, radar.unambiguous_bistatic_range_rate_mps
-    )
+    folded_mps = fold_range_rate_mps(truth.bistatic_range_rate_mps, radar.rate_period_mps)
     # The cone angle asin(u), as the estimates' rows: a linear array sees no elevation.
     off_boresight_deg = np.degrees(np.arcsin(np.clip(in_array[:, 0], -1.0, 1.0)))
     rows = []
@@ -446,9 +444,7 @@ def _estimate_rows(
     radar, show = scenario.radar, figures.display_axes(scenario.radar)
     rate_bin, range_bin = (int(i) for i in chip.parent_index(*cell))
     noise_w = _cell_noise_w(radar, scenario.n_pulses_per_burst[0])
-    rate_mps = float(
-        fold_range_rate_mps(fine.bistatic_range_rate_mps, radar.unambiguous_bistatic_range_rate_mps)
-    )
+    rate_mps = float(fold_range_rate_mps(fine.bistatic_range_rate_mps, radar.rate_period_mps))
     rows = []
     # A row per method and source: a few dozen a detection.
     for label, estimate in estimates.items():

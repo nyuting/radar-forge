@@ -37,7 +37,7 @@ to find out what happens when the radar starts missing.
   the pieces fit together.
 - Useful entry points:
   - `radar_forge.propagation.received_power_w`
-  - `radar_forge.radar.Radar.noise_power_matched_w` and
+  - `radar_forge.radar.Radar.noise_power_in_band_w` and
     `radar_forge.radar.Receiver.noise_power_per_sample_w`
   - `radar_forge.detection`
   - `radar_forge.scenario.load_scenario`, and `radar_forge.pipeline`: `scan_iq`,

@@ -29,6 +29,11 @@ R11 Library modules do no I/O, logging or timing: no ``print``, ``open``,
     ``Path.write_*``, ``logging`` or ``time`` clocks. ``scenario``, ``pipeline``,
     ``figures`` and the ``verify`` package run a scenario or draw it, and may.
 R12 ``np.errstate``/``np.seterr`` in ``src/`` carry ``# errstate-exempt: <reason>``.
+R13 A public module under ``src/radar_forge/`` names its guide page
+    (``docs/user-guide/NN-….md``) in its docstring, or is listed in ``NO_PAGE``
+    with the page planned for it. A listed module that names its page, or no longer
+    exists, fails too, so the table only shrinks (``readability/code.md``, "The page
+    finds the code", rule 3).
 
 Each failure prints the rule, the fix, and this docstring as where the rule is
 documented; ``readability/code.md`` holds the judgement calls around them. A
@@ -38,6 +43,7 @@ Usage
 -----
     uv run python readability/check_code.py            # every tracked file
     uv run python readability/check_code.py --staged   # staged files only (hook)
+    uv run python readability/check_code.py --measure FILE ...  # where the lines go
 """
 
 from __future__ import annotations
@@ -582,6 +588,130 @@ def check_errstate(nodes: list[ast.AST], rel: Path, lines: list[str]) -> list[Pr
     return problems
 
 
+# --- Measuring a module (lists, never fails) ---
+
+
+def measure(source: str) -> dict[str, int]:
+    """Count a module's lines by kind, and its private helpers called once.
+
+    A line is docstring, comment (a comment alone on it), blank or code. A private
+    helper is a ``def _name`` that is not a dunder; it is called once when its name
+    is referenced once anywhere in the module.
+    """
+    tree = ast.parse(source)
+    lines = source.splitlines()
+    docstring_lines: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            first = node.body[0] if node.body else None
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
+                docstring_lines.update(range(first.lineno, (first.end_lineno or 0) + 1))
+    counts = {"lines": len(lines), "docstring": 0, "comment": 0, "blank": 0, "code": 0}
+    for number, line in enumerate(lines, start=1):
+        kind = (
+            "docstring"
+            if number in docstring_lines
+            else "blank"
+            if not line.strip()
+            else "comment"
+            if line.lstrip().startswith("#")
+            else "code"
+        )
+        counts[kind] += 1
+    helpers = {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name.startswith("_")
+        and not node.name.endswith("__")
+    }
+    references = [
+        node.id if isinstance(node, ast.Name) else node.attr
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Name, ast.Attribute))
+    ]
+    counts["helpers"] = len(helpers)
+    counts["helpers_called_once"] = sum(references.count(name) == 1 for name in helpers)
+    return counts
+
+
+def render_measure(path: Path, source: str) -> str:
+    """Format ``measure`` for one file on one line."""
+    counts = measure(source)
+    return f"{path}: " + ", ".join(f"{key.replace('_', ' ')} {n}" for key, n in counts.items())
+
+
+# --- R13 — a public module names its guide page ---
+
+PAGE_PATH = re.compile(r"docs/user-guide/\d\d-[\w-]+\.md")
+# The modules whose page is still to write or to point at, by the page planned for each
+# ("none": the module follows from its name and says what it models instead).
+_TRACKING_PAGE_06 = (
+    "association clutter_map filters initiation lifecycle measurement metrics motion tracker"
+)
+NO_PAGE_BY_PAGE = {
+    "05-detection": ("detection", "pipeline"),
+    "06-tracking": ("scan_tracker", *(f"tracking/{m}" for m in _TRACKING_PAGE_06.split())),
+    "07 range migration": ("migration", "verify/keystone"),
+    "08 the data chip": ("datachip",),
+    "09 leakage cancellation": ("clutter", "verify/leakage"),
+    "10 the receive array": ("array",),
+    "11 direction of arrival": ("doa", "verify/doa"),
+    "12 the plot-level scene": ("plot_simulator", "trajectory"),
+    "13 many targets": (
+        "verify/multitarget",
+        *(f"tracking/{m}" for m in ("imm", "hypotheses", "pmbm")),
+    ),
+    "none": ("clustering", "figures", "scenario", "settings", "verify/chain", "verify/stepper"),
+}
+NO_PAGE = {
+    PKG / f"{module}.py": page for page, modules in NO_PAGE_BY_PAGE.items() for module in modules
+}
+
+
+def check_page_named(tree: ast.Module, rel: Path) -> list[Problem]:
+    """R13: a public library module points at its guide page, or waits on the table."""
+    if rel.name.startswith("_"):
+        return []
+    names_page = bool(PAGE_PATH.search(ast.get_docstring(tree) or ""))
+    if rel in NO_PAGE and names_page:
+        return [
+            Problem(
+                rel,
+                1,
+                "R13 page",
+                f"names its guide page, yet NO_PAGE still lists it (planned: {NO_PAGE[rel]}).",
+                "remove it from NO_PAGE_BY_PAGE in readability/check_code.py.",
+            )
+        ]
+    if rel not in NO_PAGE and not names_page:
+        return [
+            Problem(
+                rel,
+                1,
+                "R13 page",
+                "its docstring names no guide page (docs/user-guide/NN-….md).",
+                "add the page's path after the summary line (code.md, 'The page finds the "
+                "code'), or list the module in NO_PAGE_BY_PAGE with the page planned for it.",
+            )
+        ]
+    return []
+
+
+def check_no_page_listed(paths: list[Path]) -> list[Problem]:
+    """R13: every module on the table still exists, so a deletion shrinks the table."""
+    tracked = set(paths)
+    return [
+        Problem(rel, 0, "R13 page", "is listed in NO_PAGE but is not tracked.", "remove it.")
+        for rel in sorted(NO_PAGE)
+        if rel not in tracked
+    ]
+
+
 # --- Running the rules ---
 
 
@@ -611,6 +741,7 @@ def check_file(rel: Path, canonical: set[str]) -> list[Problem]:
     problems += check_broadcast(nodes, rel, lines)
     problems += check_hot_path(nodes, rel)
     problems += check_errstate(nodes, rel, lines)
+    problems += check_page_named(tree, rel)
     return problems
 
 
@@ -627,9 +758,15 @@ def git_paths(staged: bool) -> list[Path]:
 
 def main() -> int:
     """Check every relevant file and report violations."""
+    if "--measure" in sys.argv[1:]:
+        for name in sys.argv[sys.argv.index("--measure") + 1 :]:
+            print(render_measure(Path(name), Path(name).read_text(encoding="utf-8")))
+        return 0
     canonical = canonical_constant_names()
-    problems: list[Problem] = []
-    for rel in git_paths(staged="--staged" in sys.argv[1:]):
+    staged = "--staged" in sys.argv[1:]
+    paths = git_paths(staged=staged)
+    problems: list[Problem] = [] if staged else check_no_page_listed(paths)
+    for rel in paths:
         problems += check_file(rel, canonical)
 
     for problem in problems:

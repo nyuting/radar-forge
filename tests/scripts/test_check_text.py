@@ -1,4 +1,4 @@
-"""Tests for readability/check_text.py: at least one per live rule, R7 and R9."""
+"""Tests for readability/check_text.py: at least one per live rule, R7 and R9, and the report."""
 
 from __future__ import annotations
 
@@ -98,3 +98,44 @@ def test_a_heading_slugs_the_way_github_does(heading: str, slug: str) -> None:
 def test_a_repeated_heading_is_reached_with_a_numbered_suffix() -> None:
     """Catches R7 rejecting ``#notes-1``, GitHub's anchor for a file's second ``Notes``."""
     assert checker.heading_slugs(["Notes", "Notes", "Notes"]) == {"notes", "notes-1", "notes-2"}
+
+
+# --- The repeats report ---
+
+
+def test_a_worked_number_said_twice_is_listed_and_its_output_block_is_not() -> None:
+    """Catches the report counting a tested output as a repeat, or missing a restated result."""
+    text = (
+        "The gate is 8.81 wide.\n\n| Gate | 8.81 |\n\n"
+        "```text\n8.81\n```\n\n"
+        "A setting of 256 chirps recurs: 256 chirps. Once only: 3.5 dB.\n"
+    )
+    assert checker.repeated_numbers(text) == {"8.81": [1, 3]}
+
+
+def test_a_sentence_over_forty_words_is_listed_with_its_first_line() -> None:
+    """Catches a long sentence that wraps over lines being missed, or reported at its last line."""
+    first_half = " ".join(["Word"] + ["word"] * 19)
+    second_half = " ".join(["word"] * 21) + "."
+    text = f"# Title\n\nShort one. {first_half}\n{second_half}\n\n- A list item.\n"
+    found = [
+        (line, checker.word_count(sentence))
+        for line, sentence in checker.sentences(text)
+        if checker.word_count(sentence) > checker.LONG_SENTENCE_WORDS
+    ]
+    assert found == [(3, 41)]
+
+
+def test_two_asides_are_counted_but_a_link_code_or_formula_is_not() -> None:
+    """Catches the report taking a link target, a call in code or a formula for an aside."""
+    text = "One (a) and two (b). See [it](x.md#y), `f(x)` and $g(t)$ (once).\n"
+    counts = [checker.aside_count(sentence) for _, sentence in checker.sentences(text)]
+    assert counts == [2, 1]
+
+
+def test_the_report_never_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Catches the report blocking a commit: it lists what to cut and always exits 0."""
+    page = tmp_path / "page.md"
+    page.write_text("It is 1.5 m. Again 1.5 m.\n\nAnd 1.5 m.\n", encoding="utf-8")
+    assert checker.main(["--repeats", str(page)]) == 0
+    assert "1.5: lines 1, 3" in capsys.readouterr().out

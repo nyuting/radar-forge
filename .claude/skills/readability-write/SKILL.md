@@ -4,9 +4,9 @@ description: Write or revise a user-guide page, a spec, or code that follows a p
 ---
 
 Read `readability/write.md` and follow it; for code that follows a page, also
-`readability/code.md` §11.1. A page's sections and their order are in
+code.md's "The page finds the code". A page's sections and their order are in
 `docs/user-guide/README.md`.
 
 Edit only the files you were given. Keep scratch scripts outside the repo. Do not commit.
 
-Hand back, in 25 lines at most, what `readability/check.md` §1 asks of the writer (its step 4).
+Hand back, in 25 lines at most, what `readability/check.md`'s order of work asks of the writer.

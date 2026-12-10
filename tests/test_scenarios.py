@@ -11,6 +11,7 @@ short run's numbers did not move, not that they are right.
 from __future__ import annotations
 
 import csv
+import dataclasses
 import importlib.util
 import math
 import sys
@@ -21,11 +22,14 @@ import numpy as np
 import pytest
 
 from radar_forge import verify
-from radar_forge.scenario import load_scenario
+from radar_forge.dsp import fold_range_rate_mps
+from radar_forge.scenario import Scenario, load_scenario, truth_geometry
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIGS = sorted((REPO / "config").glob("*.toml"))
 GOLDEN = REPO / "tests" / "data" / "golden" / "fingerprints.csv"
+GUIDE = REPO / "docs" / "user-guide"
+S1 = REPO / "config" / "scenario_001_fmcw_low_prf.toml"
 
 
 def _load_golden_script() -> ModuleType:
@@ -132,3 +136,99 @@ def test_the_whole_window_passes_every_check(path, tmp_path):
     report = verify.run(load_scenario(path), out_dir=tmp_path, render=False)
     assert report.checks
     assert not report.failures
+
+
+# The guide's knobs: each page's "Try it in a scenario" changes one setting of S1 in a copy of
+# its TOML and quotes what the run prints. Each test builds that radar in memory, runs scan 0,
+# and checks the page still quotes the run's numbers, so a change that moves one fails here.
+
+
+def _scan_0(scenario: Scenario, out_dir: Path) -> verify.Report:
+    """Run scan 0 through the scenario's stages; a failed check returns the report."""
+    try:
+        return verify.run(scenario, n_scans=1, out_dir=out_dir, render=False)
+    except verify.VerificationError as error:
+        return error.report
+
+
+def _assert_page_quotes(page: str, numbers: list[str]) -> None:
+    """Assert a guide page quotes each number, its minus sign the page's U+2212."""
+    text = (GUIDE / page).read_text(encoding="utf-8")
+    missing = [n for n in numbers if n.replace("-", "\N{MINUS SIGN}") not in text]
+    assert not missing, f"{page} no longer quotes {missing}: rerun its knob and update the page"
+
+
+def test_page_1_lower_prf_shrinks_the_rate_period_and_keeps_the_range_period(tmp_path):
+    """Page 1's knob, prf_hz = 800: the rate period and the folded rate move; the range stays."""
+    s1 = load_scenario(S1)
+    tx = s1.radar.transmitter
+    slow = dataclasses.replace(s1.radar, transmitter=dataclasses.replace(tx, prf_hz=800.0))
+    report = _scan_0(dataclasses.replace(s1, radars=(slow,)), tmp_path)
+    assert not report.failures
+    rate_mps = truth_geometry(s1)[0].bistatic_range_rate_mps[0]
+    # The figure halves one site's rate: its crosshair, and the axis's half-width.
+    shown_mps = [0.5 * fold_range_rate_mps(rate_mps, r.rate_period_mps) for r in (s1.radar, slow)]
+    _assert_page_quotes(
+        "01-radar-and-link-budget.md",
+        [
+            f"{report.values['rate_period_mps']:.4f}",
+            f"{report.values['range_period_m']:.0f}",
+            f"from {shown_mps[0]:.2f} to {shown_mps[1]:+.2f} m/s",
+            f"from ±{s1.radar.rate_period_mps / 4:.2f} to ±{slow.rate_period_mps / 4:.2f} m/s",
+        ],
+    )
+
+
+def test_page_3_lower_sample_rate_shrinks_the_range_period_and_wraps_the_beat(tmp_path):
+    """Page 3's knob, sample_rate_hz = 2e5: the range period shrinks and the target wraps."""
+    s1 = load_scenario(S1)
+    rx = dataclasses.replace(s1.radar.receiver, sample_rate_hz=2.0e5)
+    report = _scan_0(
+        dataclasses.replace(s1, radars=(dataclasses.replace(s1.radar, receiver=rx),)), tmp_path
+    )
+    assert not report.failures
+    values = report.values
+    _assert_page_quotes(
+        "03-waveforms-and-signals.md",
+        [
+            f"range_period_m = {values['range_period_m']:.1f}",
+            f"rd_peak_range_index = {values['rd_peak_range_index']:.0f}",
+            f"to {values['noise_power_per_sample_dbw']:.3f} dBW",
+            f"stays {values['predicted_snr_db']:.4f}",
+        ],
+    )
+
+
+def test_page_4_fewer_chirps_lower_the_peak_and_fail_the_snr_check(tmp_path):
+    """Page 4's knob, n_pulses = 64: the peak, the noise floor and the predicted SNR fall."""
+    s1 = load_scenario(S1)
+    before = _scan_0(s1, tmp_path / "s1").values
+    report = _scan_0(dataclasses.replace(s1, n_pulses_per_burst=(64,)), tmp_path / "s1_64")
+    after = report.values
+    assert [check.name for check in report.failures] == ["predicted_snr_db"]
+    peak_drop_db = before["rd_peak_power_dbw"] - after["rd_peak_power_dbw"]
+    floor_drop_db = before["rd_noise_floor_dbw"] - after["rd_noise_floor_dbw"]
+    # The drop's parts: a quarter of the chirps, and the folded rate's offset from a 64-chirp bin.
+    bin_mps = s1.radar.rate_period_mps / 64
+    rate_mps = truth_geometry(s1)[0].bistatic_range_rate_mps[0]
+    offset_bins = abs(fold_range_rate_mps(rate_mps, s1.radar.rate_period_mps)) / bin_mps
+    fraction = offset_bins - np.round(offset_bins)
+    straddle = np.abs(np.exp(2j * np.pi * fraction * np.arange(64) / 64).sum()) / 64
+    straddle_loss_db = -20.0 * np.log10(straddle)
+    parts_db = 20.0 * np.log10(4.0) + straddle_loss_db
+    _assert_page_quotes(
+        "04-range-doppler-processing.md",
+        [
+            f"{s1.radar.rate_period_mps / 64:.4f} m/s",
+            f"peak {peak_drop_db:.2f} dB lower",
+            f"{before['rd_peak_power_dbw']:.2f} → {after['rd_peak_power_dbw']:.2f} dBW",
+            f"falls {floor_drop_db:.2f} dB",
+            f"{before['rd_noise_floor_dbw']:.2f} → {after['rd_noise_floor_dbw']:.2f} dBW",
+            f"predicts {after['predicted_snr_db']:.2f} dB",
+            f"{bin_mps / 2.0 / np.sqrt(12.0):.4f} m/s",
+            f"lies {offset_bins:.2f} of the wider",
+            f"costs {straddle_loss_db:.2f} dB",
+            f"add to {parts_db:.2f} dB",
+            f"{parts_db - peak_drop_db:.1f} dB less",
+        ],
+    )
