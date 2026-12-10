@@ -32,6 +32,8 @@ flowchart LR
 5. **Detections** ([page 5](05-detection.md)). A constant-false-alarm-rate (CFAR) test in
    `detection` keeps the cells that stand out from their noise; `pipeline.scan_plots` makes plots.
 6. **Tracks** ([page 6](06-tracking.md)). `tracking` links plots, scan after scan, into tracks.
+7. **Range migration** ([page 7](07-range-migration.md)). For a pulsed burst whose target crosses
+   range bins, `migration` holds it in one, between step 4's pulse compression and Doppler FFT.
 
 **Leakage cancellation** ([page 9](09-leakage-cancellation.md)) joins the chain on a noise radar's
 stream, between pages 3 and 4: `clutter` subtracts the radar's own leaked code and near clutter

@@ -95,7 +95,8 @@ Each step names its function, in `dsp` unless it says otherwise; [Try it](#try-i
    A range-gated cube's rows are compressed one by one. Either way the first `n_reference - 1`
    samples, negative lags, are dropped, so column 0 is the gate's first sample, zero delay without
    a gate. A TOML's `[migration]` table then corrects **range migration**, the target's range
-   crossing bins during a burst; its straight-line part is **range walk** (`migration.py`).
+   crossing bins during a burst; its straight-line part is **range walk** (`migration.py`,
+   [page 7](07-range-migration.md)).
 
    `matched_filter` correlates linearly with the conjugate, time-reversed chirp,
    [unweighted](#limits), as MATLAB's `phased.MatchedFilter` does. It uses
