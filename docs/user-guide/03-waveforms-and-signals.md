@@ -162,7 +162,8 @@ does that for every scan of a scenario.
      `scipy.ndimage.fourier_shift` shifts an array: exact to −175 dB of the path for a periodic
      band-limited code. Its carrier phase follows the route at every sample.
    - **What reads it.** Correlation is `dsp.batched_correlation`; the leakage canceller, which
-     subtracts the radar's own leaked code before correlation, is in `clutter.py`'s docstring.
+     subtracts the radar's own leaked code and near clutter before correlation, is
+     [page 9](09-leakage-cancellation.md).
 8. **Add noise.** Every generator calls `signal.thermal_noise(shape, noise_power_w, rng=rng)` with
    `radar.receiver.noise_power_per_sample_w`, $P_n = N_0 f_s$: the noise fills the band the
    sampler sees, $f_s$ wide, not the swept band $B$. It draws circular complex Gaussian noise with

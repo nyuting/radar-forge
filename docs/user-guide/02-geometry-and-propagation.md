@@ -345,7 +345,8 @@ carries the right carrier phase, and it models no direct signal ([Limits](#limit
 - **Free space only** (`propagation`'s module docstring): no absorption, rain, multipath,
   obstruction or clutter drawn from the scene; one direct path per target. Scenario 005's
   leakage (the transmitter leaking straight into its own receiver) and near clutter are paths
-  whose power is set over the noise in one sample (`disturbance_paths`), on no page yet.
+  whose power is set over the noise in one sample (`disturbance_paths`), on
+  [page 9](09-leakage-cancellation.md).
 - **No refraction** (Skolnik, ch. 8). Elevations are geometric, a little below what a real radar
   sees at low elevation and long range; nothing applies `constants.FOUR_THIRDS_EARTH_RADIUS_M`,
   the fix, yet.
