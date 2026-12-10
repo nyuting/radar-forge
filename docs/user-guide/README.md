@@ -205,6 +205,7 @@ Set up once with `uv sync --extra dev --extra visualisation`. A run writes `runs
 | [001, X-band](../../config/scenario_001_fmcw_low_prf.toml): one site; this file is S1, one of three waveforms | 1, 2, 3, 4 | `uv run python scripts/run_scenario.py config/scenario_001_fmcw_low_prf.toml --scans 3` |
 | [002, bistatic](../../config/scenario_002_bistatic_xband.toml): two sites | 1, 2, 3 | `uv run python scripts/run_scenario.py config/scenario_002_bistatic_xband.toml --scans 3` |
 | [003, tracking](../../config/scenario_003_tracking.toml): detection and tracking | 5, 6 | `uv run python scripts/run_scenario.py config/scenario_003_tracking.toml --scans 3` |
+| [004, keystone](../../config/scenario_004_keystone_k1.toml): a rocket that walks across range bins; this file is K1, one of three variants | 7 | `uv run python scripts/run_scenario.py config/scenario_004_keystone_k1.toml --scans 3` |
 | [005, leakage](../../config/scenario_005_static_leakage.toml): a noise radar that hears its own transmitter; this file is P1, one of three variants | 3, 4, 9 | `uv run python scripts/run_scenario.py config/scenario_005_static_leakage.toml --scans 3` |
 | [011, terminal area](../../config/scenario_011_manoeuvre.toml): five manoeuvring aircraft, as a rotating radar's plots, tracked by an IMM | 6 | `uv run python scripts/run_scenario.py config/scenario_011_manoeuvre.toml --scans 3` |
 
