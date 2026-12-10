@@ -2,27 +2,28 @@
 
 A noise radar sends and listens at once, so its own transmitter and nearby buildings drown the
 aircraft it looks for. `radar_forge.clutter` subtracts them from the stream between
-[page 3](03-waveforms-and-signals.md#how-it-works-step-by-step)'s step 7 and page 4's correlation.
+[page 3](03-waveforms-and-signals.md#how-it-works-step-by-step)'s step 7 and
+[page 4](04-range-doppler-processing.md)'s correlation.
 
 ## What this stage does
 
 **The problem.** In scenario 005, **leakage** is the transmitter coupling straight into the
 receiver, and **near clutter** the echo of buildings and terrain 300 m to 3 km away. Each is the
 radar's **code**, the noise it sent and kept, scaled and delayed by 0 to 160 samples, or
-**lags** (a lag is 37.474 m of route): together, the **disturbance**, 72 dB over the aircraft.
-Correlation gathers an echo into a peak at its delay, and the code's sidelobes into a flat floor
-in every cell (pages 3 and 4). That floor buries the aircraft everywhere, not only in the
-leakage's cells, so the disturbance must leave the stream before correlation.
+**lags**; a lag is $c/f_s$ = 37.474 m of route at 005's 8 MHz. Together they are the
+**disturbance**, 72 dB over the aircraft. Correlation gathers an echo into a peak at its delay and
+leaves a flat floor in every cell (page 3, step 7). Blanking the leakage's own cells leaves that
+floor in every other cell, the aircraft's too, so the disturbance must leave the stream before
+correlation.
 
 **The idea.** The radar knows its code. Before correlation, fit $K$ delayed copies of it, the
 **taps**, to the stream by least squares and subtract the fit. The leakage and near clutter go;
 the noise and the aircraft stay, because the aircraft's delay lies far past the last tap.
 
-**An example.** Scenario 005 runs three variants: P1, still clutter; P2, a swaying mast added; P3,
+**An example.** Scenario 005 runs three variants: P1, static clutter; P2, a swaying mast added; P3,
 a distorting amplifier added. Take P1 at scan 0, on two scales. In the stream, a path's **INR**
 (interference-to-noise ratio; CNR for clutter) is its power over the noise in one sample. On the
-map, correlation over 819 200 samples lifts its peak 59.13 dB over a cell's noise, and leaves its
-floor at its INR:
+map, correlation over 819 200 samples lifts its peak by 59.13 dB and leaves its floor at its INR:
 
 ```text
  in the stream, dB over the noise a sample   on the map, dB over a cell's noise
@@ -33,27 +34,29 @@ floor at its INR:
  -31.1          the aircraft
 ```
 
-The aircraft reads 26.8, not −31.1 + 59.13 = 28.0 dB: its delay lies 0.22 to 0.37 of a lag off
-its cell's centre, a straddle loss of 1.3 dB ([page 4](04-range-doppler-processing.md#limits)).
 The fit uses $K$ = 192 taps, past the farthest clutter at lag 160 with a margin ([Limits](#limits)),
 over the whole CPI. The stream's power falls by its **cancellation depth** (CA), 40.934 dB, to the
 noise. The aircraft then stands 26.76 dB over the floor, as on a **clean** map, made without the
-disturbance (26.75 dB), and detection finds it.
+disturbance (26.75 dB), and detection finds it. Both sit 1.3 dB under −31.1 + 59.13 = 28.0 dB, a
+straddle loss ([page 4's Limits](04-range-doppler-processing.md#limits)): over the CPI the
+aircraft's delay walks from 0.22 to 0.37 of a lag off its cell's centre.
 
 **The whole method**, for each burst's stream $s$ and code $x$:
 
 1. Build the basis $X$: $K$ delayed copies of the code, and of $|x|^2 x$ for a distorting amplifier.
 2. Fit their weights $w$ by least squares, over the whole CPI or one block of it at a time.
-3. Subtract the fit, $y = s - Xw$. What sits at a lag below $K$ and holds still goes: a **notch**,
-   the zero-Doppler cells at those lags, a Doppler bin wide over the CPI, wider per block.
+3. Subtract the fit, $y = s - Xw$. What sits at a lag below $K$ and holds still goes. The map's
+   cells at those lags empty near zero Doppler: a **notch** one Doppler bin wide when the fit spans
+   the CPI, and wider when it fits each block.
 4. Correlate $y$ with the code, as page 4 does.
-5. Set the notch's cells, emptied to round-off, to the noise level for [page 5](05-detection.md).
+5. Set the notch's cells, emptied to round-off, to the noise level, so detection
+   ([page 5](05-detection.md)) does not weigh round-off against round-off.
 
 On average the fit takes, with the disturbance, $K/N_c$ of the noise ($N_c$ the samples it fits
-over) and nothing outside its taps. So CA's **ceiling** is an average, not a hard limit: on
-average CA is $(1 + \mathrm{INR})/(1 - K/N_c)$, the noise itself, 40.946 dB here, and a scan's CA
-scatters about it. Next: each step's function,
-then the `leakage` stage that measures CA ([Try it in a scenario](#try-it-in-a-scenario)).
+over) and nothing outside its taps. So CA's **ceiling** is its expected value,
+$(1 + \mathrm{INR})/(1 - K/N_c)$ = 40.946 dB here, the depth that leaves only the noise the
+fit did not take; a scan's CA scatters about it. Next: each step's function, then the `leakage`
+stage that measures CA ([Try it in a scenario](#try-it-in-a-scenario)).
 
 ## Quantities and equations
 
@@ -127,10 +130,8 @@ path (`signal.cubic_amplifier`). The canceller knows only the code.
      widens to $\pm 1/T_B$, at the price of lines at multiples of $1/T_B$.
    - **sliding** (`n_samples_extension`, whole blocks a side, `ls_cancel_sliding`): each block
      filtered with $w$ fitted on it widened each side, clipped at the CPI's ends (pyAPRiL's `ECAS`
-     pads zeros). It keeps the wide notch and moves the lines to the block's rate. On P2, 50 µs
-     blocks in 6.45 ms windows (`n_samples_per_batch = 400`, `n_samples_extension = 25600`) take
-     CA to 41.70 dB (41.72 expected) and the floor to the clean one. The batched fit's lines at
-     ±156.25 Hz drop 20 dB or more (two slow tests in `tests/test_clutter.py`).
+     pads zeros). It keeps the wide notch and moves the lines to the block's rate: P2's run is in
+     [Try it in a scenario](#try-it-in-a-scenario).
 
    Batched and sliding are Colone et al. 2016's ECA-B and ECA-S; neither Colone paper was opened
    (*unverified*).
@@ -151,9 +152,9 @@ path (`signal.cubic_amplifier`). The canceller knows only the code.
    # P2 adds n_samples_per_batch = 51200; P3 adds odd_orders = [1, 3]
    ```
 7. **Fill the notch.** `fill_notch(rd_map, n_taps)` returns a copy of the map with the zero-Doppler
-   row, lags 0 to $K-1$, set to the map's median power over ln 2, a noise cell's mean. At
-   round-off, detection there would change with the platform. `scan_products` fills after every
-   canceller ([Limits](#limits)).
+   row, lags 0 to $K-1$, set to the map's median power over ln 2, a noise cell's mean. An
+   unloaded whole-CPI or batched fit leaves those cells at round-off, and detection on round-off
+   changes with the platform. `scan_products` fills after every canceller ([Limits](#limits)).
 8. **Measure it.** `cancellation_depth_db(surveillance, residual)` is CA.
    `expected_cancellation_depth_db(inr_linear, n_basis, n_samples, inr_uncancelled_linear=0.0)` is
    its ceiling. $\mathrm{INR_{unc}}$ counts an echo past the last tap, whole; a Doppler-$f$ echo,
@@ -222,9 +223,9 @@ for doppler_hz in (2.0, 9.765625, 78.125, 156.25):
 ```
 
 A swaying echo at 2 Hz is 0.205 of a Doppler bin from zero: the whole-CPI fit leaves 13.1 % of its
-power, $1 - |D|^2$, and the batched fit 0.054 %. One Doppler bin off, 9.766 Hz, the whole-CPI fit
-removes nothing, and a block still removes most. At 78.125 Hz, halfway to the block's notch edge
-at $1/T_B$ = 156.25 Hz, it keeps −4.51 dB; at the edge it keeps everything.
+power, $1 - |D|^2$, and the batched fit 0.054 %. The batched fit keeps −4.51 dB at 78.125 Hz,
+halfway to its notch's edge at $1/T_B$ = 156.25 Hz, and everything at the edge. One Doppler bin
+off, 9.766 Hz, the whole-CPI fit removes nothing, and a block still removes most.
 
 ## Try it in a scenario
 
@@ -267,7 +268,11 @@ with the line named deleted loses it:
 
 - [P2](../../config/scenario_005_varying_clutter.toml) adds a 2 Hz copy of the lag-16 clutter, a
   mast in wind, and fits per 6.4 ms block (`n_samples_per_batch = 51200`): CA 39.88 dB, the floor
-  1.96 dB up. Delete that line: the whole-CPI fit reaches 20.54 dB, the floor 21.39 dB up.
+  1.96 dB up. Delete that line: the whole-CPI fit reaches 20.54 dB, the floor 21.39 dB up. A
+  sliding fit does better: 50 µs blocks in 6.45 ms windows (`n_samples_per_batch = 400`,
+  `n_samples_extension = 25600`) take CA to 41.70 dB, 41.72 expected, and the floor to the clean
+  one. It drops the batched fit's lines at ±156.25 Hz by 20 dB or more (two slow tests in
+  `tests/test_clutter.py`).
 - [P3](../../config/scenario_005_distorted_transmitter.toml) sends the code through
   `cubic_amplifier` ($a_3 = -0.07$) and fits `odd_orders = [1, 3]`: CA 40.936 dB.
   Delete that line: the distortion a linear basis cannot reach caps CA at 18.79 dB, the floor
@@ -293,10 +298,11 @@ scatters as a noise cell's does; the aircraft adds 4 % to its mean.
   its neighbours: moved to lag 160.5, the far clutter leaves CA at 31.43 dB with 161 taps and
   40.68 dB with 192, which is why $K$ keeps a margin.
 - **`fill_notch` is a heuristic of this library.** Its docstring says a projection empties the
-  notch exactly; that holds, to $4 \times 10^{-11}$ of a noise cell's amplitude on P1, for an
-  unloaded whole-CPI or batched fit only. On P1's scan 0 only loading leaves a residual over the
-  noise there: at $10^{-3}$, 89.8 (39 dB), which the fill hides. A sliding fit (3.2 ms blocks, one
-  a side) leaves up to 0.16 and Wiener-SMI 0.83, under a median noise cell, which the fill raises.
+  notch exactly; on P1's scan 0 that holds, to $4 \times 10^{-11}$ of the fill's amplitude, for an
+  unloaded whole-CPI or batched fit only. Loading at $10^{-3}$ leaves up to 89.8 times the fill's
+  amplitude (39.07 dB over it), which the fill hides. A sliding fit (3.2 ms blocks, one a side)
+  leaves up to 0.16 of it and Wiener-SMI 0.83, both under the fill, which raises them. The usual
+  practice keeps the notch out of detection's test and training cells (*unverified*).
 - **A target off the map's 1024 lags**, or within half a lag of its end, has no cell in the
   `leakage` stage: its floor and SINR are `nan`, and their checks fail. The stage reads the first
   target only.
