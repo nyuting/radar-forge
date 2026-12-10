@@ -252,7 +252,7 @@ def _expected_false_plots(scenario: Scenario, time_s: float) -> float:
     regions = sum(c.density_per_m_rad * c.volume_m_rad(time_s) for c in clutter.components)
     discretes = clutter.discretes
     return regions + (
-        0.0 if discretes is None else discretes.report_probability * discretes.range_m.size
+        0.0 if discretes is None else discretes.detection_probability * discretes.range_m.size
     )
 
 

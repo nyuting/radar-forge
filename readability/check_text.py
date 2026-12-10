@@ -6,15 +6,21 @@ Rules (R-numbers are shared with check_code.py and never reused):
 - R7: relative Markdown links resolve, to a file and to a heading in it.
 - R9: Python and Markdown files hold no control character but tab, LF and CR.
 
+``--repeats`` is a report, never a failure: it lists what write.md's length rules ask a
+writer to cut (a worked number on two or more lines, a sentence over 40 words, a sentence with
+two asides in parentheses). Run it on the saved copy and on the revision for the length table.
+
 Standard library only, so it runs under any Python with no environment.
 
 Usage
 -----
-    uv run python readability/check_text.py   # every tracked file
+    uv run python readability/check_text.py                     # every tracked file
+    uv run python readability/check_text.py --repeats <file>... # what to cut, per file
 """
 
 from __future__ import annotations
 
+import argparse
 import functools
 import re
 import subprocess
@@ -174,6 +180,101 @@ def check_control_characters(rel: Path, text: str) -> list[Problem]:
     return problems
 
 
+# --- The repeats report: what to cut, never a failure ---
+
+# A worked number (one with a decimal point; a setting such as 256 chirps may recur) has one
+# home in the prose. The `text` block under its example is fenced and not counted, so a second
+# prose line is a repeat (write.md rule 11).
+REPEATED_ON_LINES = 2
+LONG_SENTENCE_WORDS = 40  # write.md rule 3
+NUMBER_RE = re.compile(r"(?<![\w.])\d+\.\d+(?![\w.])")
+LINK_TARGET_RE = re.compile(r"\]\([^)]*\)")
+MATH_RE = re.compile(r"\$[^$]+\$")
+LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
+SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"“(*`$\[])")
+
+
+def counted_lines(text: str) -> Iterator[tuple[int, str]]:
+    """Prose lines outside code fences and display maths, with link targets dropped."""
+    in_maths = False
+    for number, line in prose_lines(text):
+        stripped = line.strip()
+        if stripped.startswith("$$"):
+            # A one-line display ($$ … $$) opens and closes on the same line.
+            if not (len(stripped) > 2 and stripped.endswith("$$")):
+                in_maths = not in_maths
+            continue
+        if not in_maths:
+            yield number, LINK_TARGET_RE.sub("]", line)
+
+
+def repeated_numbers(text: str) -> dict[str, list[int]]:
+    """Each worked number that sits on more than one prose or table line."""
+    lines_of: dict[str, list[int]] = {}
+    for number, line in counted_lines(text):
+        for value in dict.fromkeys(NUMBER_RE.findall(line)):
+            lines_of.setdefault(value, []).append(number)
+    return {value: lines for value, lines in lines_of.items() if len(lines) >= REPEATED_ON_LINES}
+
+
+def sentences(text: str) -> Iterator[tuple[int, str]]:
+    """Each prose sentence with the line it starts on; headings and tables hold none.
+
+    A paragraph ends at a blank line, a heading, a table row or a new list item.
+    """
+    paragraph: list[tuple[int, str]] = []
+    for number, line in counted_lines(text):
+        stripped = line.strip()
+        is_prose = bool(stripped) and not stripped.startswith(("#", "|"))
+        if paragraph and (not is_prose or LIST_ITEM_RE.match(line)):
+            yield from split_sentences(paragraph)
+            paragraph = []
+        if is_prose:
+            paragraph.append((number, LIST_ITEM_RE.sub("", stripped)))
+    if paragraph:
+        yield from split_sentences(paragraph)
+
+
+def split_sentences(paragraph: list[tuple[int, str]]) -> Iterator[tuple[int, str]]:
+    """One paragraph's sentences, each with the line it starts on."""
+    joined = ""
+    starts: list[tuple[int, int]] = []  # (offset in joined, line number)
+    for number, line in paragraph:
+        starts.append((len(joined), number))
+        joined += line + " "
+    offset = 0
+    for sentence in SENTENCE_END_RE.split(joined.strip()):
+        start = joined.find(sentence, offset)
+        offset = start + len(sentence)
+        yield max(number for at, number in starts if at <= start), sentence
+
+
+def word_count(sentence: str) -> int:
+    """Words in a sentence, an inline formula counting as one."""
+    return len(MATH_RE.sub("x", sentence).split())
+
+
+def aside_count(sentence: str) -> int:
+    """Asides in parentheses, outside code and formulas."""
+    return MATH_RE.sub("", INLINE_CODE_RE.sub("", sentence)).count("(")
+
+
+def render_repeats(path: Path, text: str) -> str:
+    """The report for one file: its length, then each list with the lines to look at."""
+    numbers = repeated_numbers(text)
+    found = list(sentences(text))
+    long = [(n, s) for n, s in found if word_count(s) > LONG_SENTENCE_WORDS]
+    asides = [(n, s) for n, s in found if aside_count(s) >= 2]
+    out = [f"{path}: {len(text.splitlines())} lines"]
+    out.append(f"  numbers on {REPEATED_ON_LINES} or more lines: {len(numbers)}")
+    out += [f"    {value}: lines {', '.join(map(str, lines))}" for value, lines in numbers.items()]
+    out.append(f"  sentences over {LONG_SENTENCE_WORDS} words: {len(long)}")
+    out += [f"    l.{n} ({word_count(s)} words): {s[:70]}…" for n, s in long]
+    out.append(f"  sentences with two or more asides: {len(asides)}")
+    out += [f"    l.{n}: {s[:70]}…" for n, s in asides]
+    return "\n".join(out)
+
+
 def check_file(rel: Path) -> list[Problem]:
     """Run every rule against one repository-relative path."""
     path = REPO / rel
@@ -194,8 +295,17 @@ def git_paths() -> list[Path]:
     return [Path(name) for name in out.split("\0") if name]
 
 
-def main() -> int:
-    """Check every tracked file and report violations."""
+def main(argv: list[str] | None = None) -> int:
+    """Check every tracked file and report violations, or report what to cut."""
+    parser = argparse.ArgumentParser(description="Check the text conventions R7 and R9.")
+    parser.add_argument(
+        "--repeats", nargs="+", type=Path, metavar="FILE", help="report what to cut; never fails"
+    )
+    args = parser.parse_args(argv)
+    if args.repeats:
+        for path in args.repeats:
+            print(render_repeats(path, path.read_text(encoding="utf-8")))
+        return 0
     problems = [problem for rel in git_paths() for problem in check_file(rel)]
     if problems:
         print("\n\033[0;31m\033[1m✗ blocked:\033[0m text convention violations\n")

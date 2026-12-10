@@ -5,7 +5,7 @@
 
 [scenario]
 name = "scenario-001-fmcw-low-prf"
-description = "S1: FMCW at 1 kHz PRF. Bistatic range is unambiguous to 149.9 km (74.9 km slant), so range never folds; the bistatic rate folds at +-15.3 m/s (+-7.65 m/s radial), so an 80 m/s aircraft aliases about five times."
+description = "S1: FMCW at 1 kHz PRF. Bistatic range is unambiguous to 149.9 km (74.9 km slant), so range never folds; the bistatic rate folds at +-15.3 m/s (+-7.65 m/s radial), and the aircraft's, -110.6 to +78.6 m/s over the 120 scans, lands up to four rate periods (30.6 m/s each) from its true value; in 20 scans it does not fold."
 seed = 20260911
 
 [[target]]

@@ -212,10 +212,9 @@ class RangeAzimuthElevationRangeRate:
         offset_m = self._geometry.vector(state, "_m") - self.sensor_enu_m
         east_m, north_m, up_m = np.moveaxis(offset_m, -1, 0)
         range_m = np.linalg.norm(offset_m, axis=-1)
-        # Inline, not coordinates.enu_to_range_azimuth_elevation_rad: elevation here is
-        # atan2(up, ground), where that function takes asin(up / r). About half of all
-        # directions differ, by up to a few hundred ulp (1e-13 rad), and near the zenith
-        # asin(up / r) is off by up to 2e-8 rad where atan2 is not.
+        # Inline, not coordinates.enu_to_range_azimuth_elevation_rad: the same range and
+        # elevation, but that function wraps the azimuth with _periodic.fold, which gives 0
+        # where np.mod gives exactly 2 pi (below).
         values = {
             "range_m": range_m,
             # Unguarded: a tiny negative angle rounds up to exactly 2 pi, where _periodic.fold

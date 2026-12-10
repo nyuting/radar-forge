@@ -5,9 +5,10 @@ skill points here. The same lists serve an
 [audit of existing code](#5-auditing-existing-code) and a [refactor](#6-refactors).
 
 Readers are interns and students, so a review teaches as well as gates. It holds a PR to both
-halves of the bar in [`CLAUDE.md`](../CLAUDE.md) (its opening paragraph): a current method with
-correct, cited maths, in code a newcomer can follow. **Every claim is run, not argued**: a root
-cause, a bug, a passing test, a number. Anything unrun goes under "discuss", marked unverified.
+halves of the bar in [`CLAUDE.md`](../CLAUDE.md) (its opening paragraph): the established best
+method with correct, cited maths, in code a newcomer can follow. **Every claim is run, not
+argued**: a root cause, a bug, a passing test, a number. Anything unrun goes under "discuss",
+marked unverified.
 
 ## 1. Procedure
 
@@ -21,8 +22,9 @@ cause, a bug, a passing test, a number. Anything unrun goes under "discuss", mar
 3. **List the PR's own claims** (description, docstrings, commit bodies). Each is a check.
 4. **Read the spec it touches before the code**: `spec/data-001-formats.md`,
    `spec/tracker-001.md`, the scenario's spec or its TOML `[verify]` table.
-5. **Domain pass**: is the maths right and the method current? Check each equation against its
-   cited source; name any specific gap from current practice. Rerun any results the PR states.
+5. **Domain pass**: is the maths right and the method the established best one (check.md's
+   [order of work](check.md#1-the-order-of-work-and-the-checks))? Check each equation against
+   its cited source; name any specific gap from it. Rerun any results the PR states.
 6. **Engineering pass**, reported apart: can a student follow it? Count files per call,
    protocol hops, registries; grep for duplication against `main`.
 7. **Tests**: a test for each behaviour the domain pass cares about; flag tests that cannot fail
@@ -61,13 +63,9 @@ Then:
   write.
 - **Docs**: a docstring that says something the code does not do costs students the most; read
   ten lines either side before calling it wrong. Every unavoidable loop has a "why" comment.
-- **The guide page** ([write.md](write.md)): a module a newcomer cannot follow from its name
-  has one, and its docstring is as write.md's
-  [where each explanation lives](write.md#2-where-each-explanation-lives) says. The module has
-  one function per page step, in the page's order (code.md's
-  [code follows the page](code.md#111-the-code-follows-the-page)). Page and docstrings pass
-  write.md's [fourteen rules](write.md#4-what-a-reader-stumbles-on), and the page's
-  [cold read](check.md#1-the-order-of-work-and-the-checks) found it clear.
+- **The guide page**: a module a newcomer cannot follow from its name has one, written by
+  [write.md](write.md) and checked by [check.md](check.md#1-the-order-of-work-and-the-checks);
+  the module follows code.md's [the page finds the code](code.md#111-the-page-finds-the-code).
 - **Tests**: analytic ground truth, NEES/NIS for a filter, clutter and missed detections for a
   tracker, and none of the ways a test passes for the wrong reason (test.md's
   [judging a test](test.md#5-judging-a-test)).
@@ -111,9 +109,10 @@ verdict on ten dimensions, in the audit's order: what it computes, what a caller
 reader sees, then speed and house style.
 
 - **Q1** Accuracy and radar-physics fidelity: the right thing, to the claimed accuracy.
-- **Q2** Agreement with the field: a numeric cross-check against an independent implementation
-  where a permissively licensed one exists. Record each one's licence
-  ([what to check](#2-what-to-check)).
+- **Q2** Agreement with the field: the method is the established best one, or the page's
+  "Limits" says why not (check.md's [order of work](check.md#1-the-order-of-work-and-the-checks));
+  and a numeric cross-check against an independent implementation where a permissively licensed one
+  exists. Record each one's licence ([what to check](#2-what-to-check)).
 - **Q3** Naming: what it does, with its unit, in the field's word from
   [the glossary](../docs/user-guide/README.md#notation) (code.md's [naming](code.md#3-naming)):
   the name and signature a practitioner would search for. Where the field's signature breaks a house
@@ -127,7 +126,7 @@ reader sees, then speed and house style.
 - **Q8** Conciseness: nothing that earns nothing.
 - **Q9** Speed and vectorisation, measured before claimed
   (code.md's [NumPy practice](code.md#7-numpy-practice)).
-- **Q10** House style: the rest of [code.md](code.md), in the shape of `propagation.py`.
+- **Q10** House style: the rest of [code.md](code.md), in the shape of `dsp.py`.
 
 A behaviour change comes with a test that fails on the old code; no tolerance is weakened; where
 the spec is wrong, the spec is fixed in a `docs(spec)` commit.
@@ -137,13 +136,11 @@ the spec is wrong, the spec is fixed in a `docs(spec)` commit.
 A refactor changes how code is put together, not what it computes. In the order of the work:
 
 - **Prove nothing moved**: a pinning test, a count, unchanged scenario outputs; or say what moved.
-  Rule 4 of code.md's [code follows the page](code.md#111-the-code-follows-the-page) says how.
+  Rule 5 of code.md's [the page finds the code](code.md#111-the-page-finds-the-code) says how.
 - **Delete** code a library or local helper already does, and code nothing calls.
-- **Define once** each relation, file format and lookup table; every other form calls it.
-- **One function per step** that matters: named, public, testable; split deciding from acting.
-- **Arguments that always travel together** become one frozen dataclass.
+- **Follow code.md's [reading the code](code.md#11-reading-the-code)**: each relation, file format
+  and lookup table defined once; one public, testable function per step; arguments that travel
+  together in one frozen dataclass; the field's names.
 - **Split modules** along the spec's decisions, not only because a file grew.
-- **Rename** until the name says what the thing does, and nothing else: the field's word, from
-  [the glossary](../docs/user-guide/README.md#notation).
 - **Comments** describe the code as it is now, not the commit that changed it.
 - **Break deliberately**: no compatibility shims; `!` and a `BREAKING CHANGE:` footer.

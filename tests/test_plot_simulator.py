@@ -156,7 +156,7 @@ def test_the_oracle_density_sums_the_layers_a_point_lies_in() -> None:
     np.testing.assert_allclose(got, [0.0021683 + 0.65048, 0.0021683 + 0.065048], rtol=1e-12)
 
 
-def test_fixed_discretes_are_the_same_points_every_run_and_report_half_the_time() -> None:
+def test_fixed_discretes_are_the_same_points_every_run_and_detected_half_the_time() -> None:
     first = FixedDiscretes.uniform(25, 1e3, 15e3, 0.5, seed=7)
     second = FixedDiscretes.uniform(25, 1e3, 15e3, 0.5, seed=7)
     np.testing.assert_array_equal(first.range_m, second.range_m)

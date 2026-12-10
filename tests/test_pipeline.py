@@ -169,6 +169,27 @@ def test_a_target_on_an_exact_bin_lands_in_that_bin(monostatic_radar):
     assert np.sort(power_w.ravel())[-2] < 1e-3 * power_w.max()
 
 
+def test_an_fmcw_chirp_shorter_than_its_pri_is_transformed_over_the_chirp_alone(monostatic_radar):
+    """A receiver samples only while the sweep runs: at duty 0.8 the range FFT takes the chirp's
+    N_c samples, so its bins are c/B apart and a target on one keeps the gain N_c N_p."""
+    tx = monostatic_radar.transmitter
+    radar = dataclasses.replace(
+        monostatic_radar, transmitter=dataclasses.replace(tx, prf_hz=0.8 / tx.chirp_duration_s)
+    )
+    n_chirp, n_pulses = radar.n_samples_per_chirp, 16
+    assert radar.n_samples_per_pri > n_chirp
+    range_axis_m, _ = map_axes(radar, n_pulses)
+    assert range_axis_m.size == n_chirp
+    np.testing.assert_allclose(np.diff(range_axis_m), SPEED_OF_LIGHT_MPS / tx.bandwidth_hz)
+    geometry = TargetGeometry.monostatic(range_axis_m[20] / 2.0, 0.0)
+    cube = synthesise(radar, geometry, [1.0], n_pulses, rng=None)
+    product = range_doppler_product(cube, radar)
+    assert product.rd_map.shape == (n_pulses, n_chirp)
+    amplitude = np.abs(cube[0, 0])
+    peak = np.abs(product.rd_map).max()
+    np.testing.assert_allclose(peak, amplitude * n_chirp * n_pulses, rtol=1e-6)
+
+
 def test_a_pulsed_map_holds_the_same_noise_in_every_range_cell(rng):
     """Regression: compressed row by row, a map's last cells held 4 % of the noise, and CFAR
     there false-alarmed six times its design rate; compressed as one stream they hold all of it."""
@@ -199,8 +220,8 @@ def test_a_dual_prf_pair_unfolds_a_rate_neither_burst_resolves(rng):
 
 
 @pytest.mark.parametrize("path", sorted((REPO / "config").glob("*.toml")), ids=lambda p: p.stem)
-def test_the_radars_unambiguous_limits_are_the_maps_periods(path: Path) -> None:
-    """Each burst's unambiguous range and rate are the spans its map wraps at, every waveform.
+def test_the_radars_periods_are_the_maps_periods(path: Path) -> None:
+    """Each burst's range and rate periods are the spans its map wraps at, every waveform.
 
     A noise burst's lags are a window that folds nothing: its delay period is infinite.
     """
@@ -212,12 +233,12 @@ def test_the_radars_unambiguous_limits_are_the_maps_periods(path: Path) -> None:
         if radar.transmitter.waveform != "noise":
             np.testing.assert_allclose(
                 range_m.size * (range_m[1] - range_m[0]),
-                radar.unambiguous_bistatic_range_m,
+                radar.range_period_m,
                 rtol=1e-12,
             )
         np.testing.assert_allclose(
             rate_mps.size * abs(rate_mps[1] - rate_mps[0]),
-            radar.unambiguous_bistatic_range_rate_mps,
+            radar.rate_period_mps,
             rtol=1e-12,
         )
 
@@ -565,7 +586,7 @@ def test_a_gated_map_labels_its_window_of_the_range_circle():
     product = range_doppler_product(cube, radar, gate=gate)
     assert product.rd_map.shape == (1024, 1024)
     np.testing.assert_allclose(product.range_axis_m[0], 9607 * SPEED_OF_LIGHT_MPS / 600e6)
-    assert product.range_period_m == radar.unambiguous_bistatic_range_m
+    assert product.range_period_m == radar.range_period_m
     range_index, _ = product.index_of(truth.bistatic_range_m, truth.bistatic_range_rate_mps)
     peak = np.unravel_index(int(np.argmax(np.abs(product.rd_map))), product.rd_map.shape)
     # Uncompensated, the walk smears the peak over 28 bins below the pulse-0 range.

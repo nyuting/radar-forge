@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-`radar-forge` is a radar workbench for research and education: current methods with correct,
-cited maths, in plain code that shows its intermediate quantities, read by practitioners, interns
-and students. Neither half is traded for the other.
+`radar-forge` is a radar workbench for research and education: the field's established best
+methods with correct, cited maths, in plain code that shows its intermediate quantities, read by
+practitioners, interns and students. Neither half is traded for the other.
 
 ## Non-negotiables (and what enforces each)
 
@@ -20,7 +20,7 @@ Each failure prints its fix; the R-rules are listed once, in the docstrings of
   logging or timing — R11. Modules warn past 500 lines, fail past 800 — R10.
 - No generated arrays committed; golden data only in `tests/data/golden/` — pre-commit hook.
 - Docstrings, annotations, `__all__` and errors:
-  [`readability/code.md` §4-§8](readability/code.md#4-docstrings) — ruff, `mypy --strict`,
+  [`readability/code.md`](readability/code.md#4-docstrings) — ruff, `mypy --strict`,
   `tests/test_conventions.py`.
 
 **Before you say done**
@@ -37,7 +37,7 @@ Each failure prints its fix; the R-rules are listed once, in the docstrings of
 - A module a newcomer cannot follow from its name gets its guide page first. Writing or
   checking a page, a spec, or code that follows a page: follow `readability/write.md`
   and `check.md` (`/readability-write`, `/readability-check`); a brief adds only the task's
-  facts.
+  facts. A readability lesson goes only in `readability/` (its README says where).
 
 ## Presenting your plan
 
@@ -64,7 +64,7 @@ plus `spec/data-001-formats.md` (file formats) and `spec/tracker-001.md` (tracki
 ## Facts no check catches
 
 - Range rate is the time derivative of range, positive receding; Doppler = -rate/wavelength,
-  written once in `propagation.doppler_shift_hz`. Map axes and an IQ scenario's tracker state are
+  written once in `propagation.doppler_shift_hz` and its inverse. Map axes and an IQ scenario's tracker state are
   bistatic, R_T + R_R and its rate (2R monostatic); only `figures.display_axes` halves them, for
   figures and CSVs. A plot-level scenario (011) tracks ENU position and velocity on the ground
   plane. See [page 2](docs/user-guide/02-geometry-and-propagation.md).
@@ -73,26 +73,26 @@ plus `spec/data-001-formats.md` (file formats) and `spec/tracker-001.md` (tracki
   (a picture), range rate, period (span in prose; `*_period_*` in names), clutter density.
 - The FMCW generator relies on a down-sweep ([page 3](docs/user-guide/03-waveforms-and-signals.md)).
 - British spelling (`normalise`, `visualisation`) except where mirroring an outside API
-  ([code.md §3.2](readability/code.md#32-spelling)). SI units internally; dB only at API
-  boundaries, named `_db*`, converted by `radar_forge.units` ([§2](readability/code.md#2-units)).
+  (code.md's [spelling](readability/code.md#32-spelling)). SI units internally; dB only at API
+  boundaries, named `_db*`, converted by `radar_forge.units` ([units](readability/code.md#2-units)).
 
 ## Where things are: maths
 
 | Relation | Function (file under `src/radar_forge/`) |
 | :--- | :--- |
 | wavelength; PRI, duty cycle, sweep rate; range resolution c/2B | `Transmitter.wavelength_m`; `.pulse_repetition_interval_s`, `.duty_cycle_linear`, `.sweep_rate_hzps` and `sweep_rate_hzps`; `Radar.range_resolution_m` and `range_resolution_m` (radar.py) |
-| unambiguous delay, range, rate | `Radar.unambiguous_delay_s`, `.unambiguous_bistatic_range_m` (c τ, the map's range period), `.unambiguous_bistatic_range_rate_mps` (λ PRF, the whole rate period) (radar.py) |
+| delay, range and rate periods | `Radar.delay_period_s`, `.range_period_m` (c τ, the map's range period), `.rate_period_mps` (λ PRF, the whole rate period) (radar.py) |
 | route geometry, baseline, bistatic angle | `Radar.geometry` -> `TargetGeometry`, `Radar.baseline_m`, `TargetGeometry.bistatic_angle_rad` (radar.py) |
 | geodesy: geodetic, ECEF, ENU, range-azimuth-elevation; on the ground plane; unit direction | `geodetic_to_ecef_m`, `ecef_to_enu_m`, `geodetic_to_enu_m`, `enu_to_range_azimuth_elevation_rad`, `range_azimuth_elevation_to_enu_m`; `east_north_to_range_azimuth_rad`, `range_azimuth_to_east_north_m`; `directions_unit` (coordinates.py) |
 | beat frequency ↔ bistatic range | `beat_frequency_hz`, `bistatic_range_from_beat_frequency_m` (signal.py) |
 | delay and its inverse, phase, wavenumber 2πf/c, Doppler and its inverse; stop-and-hop | `propagation_delay_s`, `bistatic_range_from_delay_m`, `propagation_phase_rad`, `wavenumber_radpm`, `doppler_shift_hz`, `bistatic_range_rate_from_doppler_mps`; `PropagationPaths.bistatic_range_at_m` (propagation.py) |
 | radar equation; RCS, Swerling 0-4 | `received_power_w` (R_T² R_R²); `dbsm_to_m2`, `swerling_rcs_m2` (propagation.py) |
 | dB: a power 10 log10, an amplitude 20 log10; antenna gains linear | `power_to_db`, `db_to_power`, `amplitude_to_db`, `db_to_amplitude` (units.py); `Transmitter.gain_tx_linear`, `Receiver.gain_rx_linear` (radar.py) |
-| noise N0 = kT0F, per sample, in band | `Receiver.noise_density_w_per_hz`, `.noise_power_per_sample_w`, `Radar.noise_power_matched_w` (radar.py) |
-| SNR, single pulse and integrated | `received_power_w` (propagation.py) over `Radar.noise_power_matched_w` (radar.py); times B T N on the map, in the geometry stage (verify/chain.py) |
-| thermal noise; synthesis; LFM chirp, noise code, amplifier; ambiguity | `thermal_noise`; `fmcw_deramp_baseband`, `pulsed_baseband`, `stream_baseband`; `lfm_chirp`, `noise_waveform`, `cubic_amplifier`; `ambiguity_function` (signal.py) |
+| noise N0 = kT0F, per sample, in band | `Receiver.noise_density_w_per_hz`, `.noise_power_per_sample_w`, `Radar.noise_power_in_band_w` (radar.py) |
+| SNR, single pulse and integrated | `received_power_w` (propagation.py) over `Radar.noise_power_in_band_w` (radar.py); times B T N on the map, in the geometry stage (verify/chain.py) |
+| thermal noise; synthesis; LFM chirp, noise code, amplifier; ambiguity | `thermal_noise`; `fmcw_deramp_baseband`, `pulsed_baseband`, `stream_baseband`; `lfm_chirp`, `noise_waveform`, `cubic_amplifier`, `rapp_amplifier` (saturating); `ambiguity_function` (signal.py) |
 | leakage, near clutter; LS / Wiener-SMI cancellation; CA bound, notch | `leakage_paths`, `static_clutter_paths` (propagation.py); `least_squares_cancel`, `wiener_smi`, `delay_basis_gram`; `expected_cancellation_depth_db`, `doppler_notch_response_linear` (clutter.py) |
-| windows, coherent gain, processing loss | `window`, `apply_window`, `coherent_gain_linear`, `processing_loss_db` (dsp.py) |
+| windows, coherent gain, processing loss; straddle (scalloping) loss off a bin centre | `window`, `apply_window`, `coherent_gain_linear`, `processing_loss_db`; `straddle_loss_db` (dsp.py) |
 | matched filter, batched correlation, range/Doppler FFT, map | `matched_filter`, `batched_correlation`, `range_fft`, `doppler_fft`, `range_doppler_map` (dsp.py); `range_doppler_product` (pipeline.py) |
 | bin axes, Doppler resolution; MTI | `range_bin_centres_m`, `doppler_bin_centres_mps` (its spacing λ/(N T)); `mti_filter` (dsp.py) |
 | fold, dual-PRF unfold | `fold_range_rate_mps`, `unfold_doppler_dual_prf`, `unfold_range_dual_prf` (dsp.py; all take the period) |
@@ -109,7 +109,7 @@ plus `spec/data-001-formats.md` (file formats) and `spec/tracker-001.md` (tracki
 | receive array: ENU to array frame, steering e^{+j2π p·u/λ}, per-channel synthesis; weights w^H x; covariance, smoothing, FB | `fmcw_deramp_baseband(rx_response_linear=)` (signal.py); `enu_to_array_frame`, `steering_vectors`; `conventional_weights`, `mvdr_weights`, `apply_weights`; `sample_covariance`, `spatial_smoothing`, `forward_backward_average` (array.py) |
 | DOA: Bartlett, Capon, MUSIC, root-MUSIC, ESPRIT, IAA, SPICE, ML; deterministic CRB, Smith's limit, monopulse | `estimate_doa`, `bartlett_spectrum` ... `deterministic_ml`; `crb_deterministic`, `resolution_snr_db`, `monopulse_ratio` (doa.py) |
 | trajectories (arcs); plot merge P_u = exp(-d²/2), Pd, clutter per m·rad, a rotating radar's scans; clutter map | `Arc`, `Leg` (trajectory.py); `resolve`, `detect`, `measure`, `ClutterComponent`, `plot_scans`, `sector_index` (plot_simulator.py); `ClutterMap` (tracking/clutter_map.py) |
-| one scan to the tracker: one batch staring, a batch a sector rotating, tracks outside a sector left waiting | `Scan`, `Tracker.process`, `Coverage` (tracking/tracker.py); `ScanTracker`, `ScanTracker.process` (scan_tracker.py) |
+| one scan to the tracker: a staring radar's whole scan, a rotating radar's a sector at a time; tracks outside a sector left waiting | `Scan`, `Tracker.process`, `Coverage` (tracking/tracker.py); `ScanTracker`, `ScanTracker.process` (scan_tracker.py) |
 
 No function yet: Pd (Swerling detection curves).
 
@@ -117,11 +117,11 @@ No function yet: Pd (Swerling detection curves).
 
 | Path | What |
 | :--- | :--- |
-| `src/radar_forge/propagation.py` | The style exemplar; copy its shape |
+| `src/radar_forge/dsp.py` | The style exemplar; copy its shape |
 | `src/radar_forge/coordinates.py` | Geodetic, ECEF, ENU and range-azimuth conversions |
 | `src/radar_forge/constants.py` | Every physical constant, defined once |
 | `docs/user-guide/` | One page a stage, each example run by the tests; its README holds the notation and the glossary |
-| `readability/` | Readability, from its `README.md`: `write.md` (also `/readability-write`) and `check.md` (also `/readability-check`), `code.md`, `test.md`, `review.md` (also `/readability-review`), `commit.md` |
-| `.githooks/`,`Makefile`, `readability/check_text.py`, `check_code.py` | Hooks; every gate defined once; rules R1–R12 |
+| `readability/` | Readability rules, checks and skills; start at its `README.md` |
+| `.githooks/`,`Makefile`, `readability/check_text.py`, `check_code.py` | Hooks; every gate defined once; the R-rules |
 | `config/*.toml`, `scripts/run_scenario.py` | Scenarios with their `[verify]` numbers; the stepper (`radar_forge.verify`, `verify/stepper.py`) runs them |
 | `spec/` | Unimplemented scenarios, data-001 formats, tracker-001 architecture |

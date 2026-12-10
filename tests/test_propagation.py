@@ -9,6 +9,8 @@ the Swerling models.
 from __future__ import annotations
 
 import dataclasses
+import math
+from collections.abc import Callable
 
 import numpy as np
 import pytest
@@ -93,7 +95,7 @@ class TestPathRelations:
         )
 
     def test_a_receding_route_has_negative_doppler(self) -> None:
-        """The one sign convention: f_D = -dR_b/dt / lambda, so lengthening is negative."""
+        """The sign convention: f_D = -dR_b/dt / lambda, so lengthening is negative."""
         np.testing.assert_allclose(
             doppler_shift_hz([160.0, -160.0], WAVELENGTH_M),
             [-160.0 / WAVELENGTH_M, 160.0 / WAVELENGTH_M],
@@ -362,6 +364,29 @@ class TestLineOfSightPaths:
         with pytest.raises(ValueError, match="rcs_m2 must be non-negative"):
             line_of_sight_paths(S1_RADAR, geometry, [10.0, -1.0])
 
+    @pytest.mark.parametrize("rcs_m2", [math.nan, math.inf], ids=["nan", "inf"])
+    def test_rejects_a_cross_section_that_is_not_finite(self, rcs_m2: float) -> None:
+        """Catches an infinite sigma passing to an infinite power, and NaN refused as negative."""
+        geometry = TargetGeometry.monostatic([10_000.0, 12_000.0], 0.0)
+        with pytest.raises(ValueError, match="rcs_m2 must be non-negative and finite"):
+            line_of_sight_paths(S1_RADAR, geometry, [10.0, rcs_m2])
+
+    @pytest.mark.parametrize(
+        ("name", "range_m"),
+        [("range_tx_m", 0.0), ("range_rx_m", 0.0), ("range_rx_m", math.inf)],
+        ids=["on-transmitter", "on-receiver", "infinitely-far"],
+    )
+    def test_rejects_a_target_on_a_site(self, name: str, range_m: float) -> None:
+        """Catches a hand-built zero range reaching the radar equation as inf, with a warning.
+
+        With a zero cross-section too, the power was NaN. An infinite range is refused by the
+        geometry itself.
+        """
+        geometry = TargetGeometry.monostatic([10_000.0, 12_000.0], 0.0)
+        with pytest.raises(ValueError, match=name):
+            on_site = dataclasses.replace(geometry, **{name: np.array([10_000.0, range_m])})
+            line_of_sight_paths(S1_RADAR, on_site, 0.0)
+
     def test_a_bistatic_path_uses_the_whole_route_with_no_factor_of_two(self) -> None:
         paths = line_of_sight_paths(S1_PAIR, _bistatic_geometry(12.0e3, 15.0e3, 160.0), 10.0)
         np.testing.assert_allclose(paths.delay_s, 27.0e3 / SPEED_OF_LIGHT_MPS, rtol=1e-15)
@@ -386,7 +411,15 @@ class TestCrossSection:
         with pytest.raises(ValueError, match="strictly positive"):
             m2_to_dbsm(0.0)
 
+    @pytest.mark.parametrize("rcs_m2", [math.inf, -1.0], ids=["inf", "negative"])
+    def test_rejects_an_area_that_is_infinite_or_negative_in_decibels(self, rcs_m2: float) -> None:
+        """Catches inf passing to inf dBsm, a NaN hiding the bad entry, and a text allowing 0."""
+        with pytest.raises(ValueError, match="rcs_m2 must be strictly positive and finite"):
+            m2_to_dbsm([10.0, math.nan, rcs_m2])
+
     def test_an_absent_area_stays_nan(self) -> None:
+        """Catches the NaN refusal coming back: an absent area converts to NaN, beside 10 dBsm."""
+        np.testing.assert_array_equal(m2_to_dbsm([10.0, math.nan]), [10.0, math.nan])
         assert np.isnan(m2_to_dbsm(np.nan))
 
     def test_point_target_round_trips_through_dbsm(self) -> None:
@@ -400,6 +433,12 @@ class TestCrossSection:
     def test_rejects_a_negative_cross_section(self) -> None:
         with pytest.raises(ValueError, match="non-negative"):
             PointTarget(rcs_m2=-1.0)
+
+    @pytest.mark.parametrize("rcs_m2", [math.nan, math.inf], ids=["nan", "inf"])
+    def test_rejects_a_cross_section_that_is_not_finite(self, rcs_m2: float) -> None:
+        """Catches ``nan < 0.0`` being false: a NaN or infinite target was accepted."""
+        with pytest.raises(ValueError, match="rcs_m2 must be non-negative and finite"):
+            PointTarget(rcs_m2=rcs_m2)
 
 
 MEAN_RCS_M2 = 10.0
@@ -467,6 +506,20 @@ class TestSwerling:
         with pytest.raises(ValueError, match="Swerling case"):
             swerling_rcs_m2(MEAN_RCS_M2, 5, (3,), rng=np.random.default_rng(1))
 
+    @pytest.mark.parametrize(
+        "mean_rcs_m2", [math.nan, math.inf, -1.0], ids=["nan", "inf", "negative"]
+    )
+    def test_rejects_a_mean_that_is_not_finite_and_non_negative(self, mean_rcs_m2: float) -> None:
+        """Catches a negative mean drawing negative cross-sections, and NaN drawing NaN."""
+        with pytest.raises(ValueError, match="mean_rcs_m2 must be non-negative and finite"):
+            swerling_rcs_m2([10.0, mean_rcs_m2], 1, (2,), rng=np.random.default_rng(1))
+
+    @pytest.mark.parametrize("case", [True, 1.0], ids=["bool", "float"])
+    def test_rejects_a_case_that_is_not_an_integer(self, case: object) -> None:
+        """Catches True and 1.0 passing as Swerling case 1, since both hash as 1."""
+        with pytest.raises(TypeError, match="case must be an integer"):
+            swerling_rcs_m2(MEAN_RCS_M2, case, (3,), rng=np.random.default_rng(1))  # type: ignore[arg-type]  # deliberately bad type
+
 
 # --- Scenario 005: leakage and near clutter specified at the ADC ---
 
@@ -485,7 +538,7 @@ def test_leakage_sits_on_whole_lags_at_its_per_sample_level():
     # A dB-to-linear round trip: rtol 1e-12.
     np.testing.assert_allclose(power_over_noise, [1e4, 1e3, 1e2], rtol=1e-12)
     assert np.all(paths.doppler_hz == 0.0)
-    assert np.all(paths.n_bounces == 1)
+    assert np.all(paths.n_bounces == 0)  # leakage reflects off nothing
 
 
 def test_moving_clutter_keeps_its_doppler_and_its_route():
@@ -496,7 +549,7 @@ def test_moving_clutter_keeps_its_doppler_and_its_route():
     )
     np.testing.assert_allclose(paths.bistatic_range_m, [599.584916, 1498.96229], rtol=1e-15)
     np.testing.assert_array_equal(paths.doppler_hz, [2.0, 0.0])
-    with pytest.raises(ValueError, match="non-negative"):
+    with pytest.raises(ValueError, match="bistatic_range_m must be in 0 <="):
         static_clutter_paths(radar, [-1.0], [10.0])
 
 
@@ -510,3 +563,117 @@ def test_concatenated_paths_keep_every_field_in_order():
     np.testing.assert_array_equal(joined.delay_s, np.r_[leakage.delay_s, clutter.delay_s])
     np.testing.assert_array_equal(joined.doppler_hz, [0.0, 0.0, 2.0])
     np.testing.assert_array_equal(joined.aoa_rad.shape, (3, 2))
+
+
+def _one_target_paths(**overrides: object) -> PropagationPaths:
+    """Build one target's line-of-sight path from S1, with some arguments replaced."""
+    arguments: dict[str, object] = {"rcs_m2": 10.0, **overrides}
+    return line_of_sight_paths(S1_RADAR, TargetGeometry.monostatic(1.0e4, 30.0), **arguments)
+
+
+_NOT_FINITE = (math.nan, math.inf, -math.inf)
+
+# (call, the argument it varies, the bad values): each must be refused naming the argument.
+_SCALAR_GUARDS = [
+    (lambda v: _one_target_paths(gain_tx_linear=v), "gain_tx_linear", (*_NOT_FINITE, -1.0)),
+    (lambda v: _one_target_paths(gain_rx_linear=v), "gain_rx_linear", (*_NOT_FINITE, -1.0)),
+    (lambda v: _one_target_paths(scattering_phase_rad=v), "scattering_phase_rad", _NOT_FINITE),
+    (lambda v: leakage_paths(S1_RADAR, [0.0, v], 0.0), "lags_samples", (*_NOT_FINITE, -1.0)),
+    (lambda v: leakage_paths(S1_RADAR, [0.0], v), "inr_db", _NOT_FINITE),
+    (lambda v: static_clutter_paths(S1_RADAR, v, 0.0), "bistatic_range_m", (*_NOT_FINITE, -1.0)),
+    (lambda v: static_clutter_paths(S1_RADAR, 100.0, v), "cnr_db", _NOT_FINITE),
+    (
+        lambda v: static_clutter_paths(S1_RADAR, 100.0, 0.0, doppler_hz=v),
+        "doppler_hz",
+        _NOT_FINITE,
+    ),
+    (
+        lambda v: _one_target_paths().bistatic_range_at_m([0.0, 1.0], v),
+        "wavelength_m",
+        (*_NOT_FINITE, 0.0),
+    ),
+    (lambda v: dbsm_to_m2([10.0, v]), "rcs_dbsm", (math.inf,)),
+]
+
+
+@pytest.mark.parametrize(
+    ("call", "name", "value"),
+    [(call, name, value) for call, name, values in _SCALAR_GUARDS for value in values],
+    ids=[f"{name}={value}" for _, name, values in _SCALAR_GUARDS for value in values],
+)
+def test_an_argument_out_of_range_is_refused_by_name(
+    call: Callable[[float], object], name: str, value: float
+) -> None:
+    """Catches a NaN or infinite gain, route, ratio or phase passing to a NaN amplitude."""
+    with pytest.raises(ValueError, match=name):
+        call(value)
+
+
+def _paths_with(**overrides: object) -> PropagationPaths:
+    columns: dict[str, object] = {
+        "delay_s": np.full(1, 1.0e-4),
+        "doppler_hz": np.zeros(1),
+        "amplitude_linear": np.ones(1, dtype=np.complex128),
+        "aoa_rad": np.zeros((1, 2)),
+        "aod_rad": np.zeros((1, 2)),
+        "n_bounces": np.ones(1, dtype=np.int_),
+        **overrides,
+    }
+    return PropagationPaths(**columns)
+
+
+@pytest.mark.parametrize(
+    ("call", "name", "error"),
+    [
+        (lambda: _paths_with(delay_s=np.float64(1e-6)), "delay_s", TypeError),
+        (lambda: _paths_with(delay_s=[1e-6]), "delay_s", TypeError),
+        (lambda: _paths_with(delay_s=np.full(1, np.nan)), "delay_s", ValueError),
+        (
+            lambda: _paths_with(amplitude_linear=np.full(1, np.inf + 0j)),
+            "amplitude_linear",
+            ValueError,
+        ),
+        (lambda: _one_target_paths(rcs_m2=[1.0, 2.0, 3.0]), "rcs_m2", ValueError),
+        (lambda: _one_target_paths(rcs_m2="a"), "rcs_m2", TypeError),
+        (
+            lambda: _one_target_paths(scattering_phase_rad=[0.0, 1.0, 2.0]),
+            "scattering_phase_rad",
+            ValueError,
+        ),
+        (lambda: line_of_sight_paths(S1_RADAR, None, 1.0), "geometry", TypeError),
+        (
+            lambda: line_of_sight_paths(None, TargetGeometry.monostatic(1.0e4, 0.0), 1.0),
+            "radar",
+            TypeError,
+        ),
+        (lambda: leakage_paths(S1_RADAR, [0.0, 1.0], [0.0, 1.0, 2.0]), "inr_db", ValueError),
+        (lambda: PointTarget([1.0, 2.0]), "rcs_m2", TypeError),
+        (lambda: PointTarget("a"), "rcs_m2", TypeError),
+        (lambda: swerling_rcs_m2(1.0, 1, (2,), rng=None), "rng", TypeError),
+        (lambda: swerling_rcs_m2(1.0, 1, (2,), rng=0), "rng", TypeError),
+        (lambda: swerling_rcs_m2(1.0, 1, (-1,), rng=np.random.default_rng(0)), "shape", ValueError),
+    ],
+    ids=[
+        "scalar-delay",
+        "list-delay",
+        "nan-delay",
+        "inf-amplitude",
+        "three-rcs-for-one",
+        "string-rcs",
+        "three-phases-for-one",
+        "no-geometry",
+        "no-radar",
+        "two-lags-three-ratios",
+        "array-point-target",
+        "string-point-target",
+        "no-rng",
+        "seed-for-rng",
+        "negative-shape",
+    ],
+)
+def test_an_argument_of_the_wrong_type_or_shape_is_refused_by_name(
+    call: Callable[[], object], name: str, error: type[Exception]
+) -> None:
+    """Catches an AttributeError or IndexError from deep inside, or the wrong argument blamed."""
+    with pytest.raises(error, match=name):
+        call()

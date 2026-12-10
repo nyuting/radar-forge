@@ -43,6 +43,12 @@ class TestGeodeticToEcef:
         with pytest.raises(ValueError, match=r"\[-90, 90\]"):
             geodetic_to_ecef_m(-90.1, 0.0, 0.0)
 
+    @pytest.mark.parametrize("latitude_deg", [np.nan, [36.0, np.nan]], ids=["nan", "one-of-two"])
+    def test_rejects_a_nan_latitude(self, latitude_deg: float | list[float]) -> None:
+        """Catches ``abs(nan) > 90`` being false: a NaN latitude returned (nan, nan, nan)."""
+        with pytest.raises(ValueError, match=r"latitude_deg must lie in \[-90, 90\]"):
+            geodetic_to_ecef_m(latitude_deg, 0.0, 0.0)
+
 
 class TestGeodeticToEnu:
     def test_altitude_above_the_origin_is_pure_up(self) -> None:
@@ -81,6 +87,18 @@ class TestGeodeticToEnu:
     def test_rejects_a_last_axis_that_is_not_three(self) -> None:
         with pytest.raises(ValueError, match=r"shape \(\.\.\., 3\)"):
             ecef_to_enu_m(np.zeros((4, 2)), 0.0, 0.0, 0.0)
+
+    def test_a_bad_reference_latitude_is_named_as_the_reference(self) -> None:
+        """Catches an error naming ``latitude_deg``, the point's argument in geodetic_to_enu_m."""
+        with pytest.raises(ValueError, match="reference_latitude_deg"):
+            ecef_to_enu_m(np.zeros(3), -90.1, 0.0, 0.0)
+        with pytest.raises(ValueError, match="reference_latitude_deg"):
+            geodetic_to_enu_m(0.0, 0.0, 0.0, 90.1, 0.0, 0.0)
+
+    def test_a_nan_reference_latitude_is_refused_by_name(self) -> None:
+        """Catches the reference's NaN passing both guards to an all-NaN frame."""
+        with pytest.raises(ValueError, match="reference_latitude_deg must lie in"):
+            ecef_to_enu_m(np.zeros(3), np.nan, 0.0, 0.0)
 
 
 class TestSphericalCoordinates:
@@ -121,6 +139,31 @@ class TestSphericalCoordinates:
         recovered_m = range_azimuth_elevation_to_enu_m(*enu_to_range_azimuth_elevation_rad(enu_m))
         np.testing.assert_allclose(recovered_m, enu_m, rtol=1e-12, atol=1e-12)
 
+    def test_a_zero_range_has_zero_angles_and_no_warning(self) -> None:
+        """The origin has no direction: 0 and 0, with no 0 / 0 RuntimeWarning (atan2(0, 0) is 0)."""
+        range_m, azimuth_rad, elevation_rad = enu_to_range_azimuth_elevation_rad(
+            [[0.0, 0.0, 0.0], [300.0, 400.0, 1200.0]]
+        )
+        np.testing.assert_array_equal(range_m, [0.0, 1300.0])
+        np.testing.assert_array_equal(azimuth_rad[0], 0.0)
+        np.testing.assert_array_equal(elevation_rad[0], 0.0)
+        np.testing.assert_allclose(elevation_rad[1], np.arcsin(12.0 / 13.0), rtol=1e-12)
+        assert east_north_to_range_azimuth_rad([0.0, 0.0]) == (0.0, 0.0)
+
+    def test_elevation_keeps_its_digits_near_the_zenith(self) -> None:
+        """1e-7 rad off the zenith: 0.1 mm across at 1 km up, so pi/2 - el = atan(1e-7).
+
+        Catches asin(up / range), 0.04 % off here, as its arc sine near 1 loses half the digits.
+        rtol 1e-8: pi/2 - el cancels to 1e-7 with an ulp of pi/2, 2.2e-16, of error.
+        """
+        _, _, elevation_rad = enu_to_range_azimuth_elevation_rad([1.0e-4, 0.0, 1000.0])
+        np.testing.assert_allclose(np.pi / 2 - elevation_rad, np.arctan(1.0e-7), rtol=1e-8)
+
+    def test_a_nan_position_keeps_a_nan_elevation(self) -> None:
+        """Catches a missing position reported as level, as a mask written range > 0 would."""
+        _, _, elevation_rad = enu_to_range_azimuth_elevation_rad([np.nan, 3.0, 4.0])
+        assert np.isnan(elevation_rad)
+
 
 def test_the_ground_plane_pair_is_the_spherical_conversion_with_no_height() -> None:
     """Range and azimuth clockwise from north, as the 3-D conversion gives, and back again."""
@@ -134,6 +177,13 @@ def test_the_ground_plane_pair_is_the_spherical_conversion_with_no_height() -> N
     np.testing.assert_allclose(
         range_azimuth_to_east_north_m(range_m, azimuth_rad), position_m, rtol=1e-12, atol=1e-8
     )
+
+
+def test_a_ground_point_of_the_wrong_length_names_its_own_argument() -> None:
+    """Catches the padded 3-D check speaking: "enu_m ... got (4, 4)" for a (4, 3) input."""
+    expected = r"east_north_m must have shape \(\.\.\., 2\) for \(east, north\); got \(4, 3\)"
+    with pytest.raises(ValueError, match=expected):
+        east_north_to_range_azimuth_rad(np.ones((4, 3)))
 
 
 def test_the_enu_axes_are_a_rotation_whose_up_is_the_ellipsoid_normal() -> None:

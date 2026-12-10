@@ -32,6 +32,7 @@ from radar_forge.dsp import (
     range_bin_centres_m,
     range_doppler_map,
     range_fft,
+    straddle_loss_db,
     unfold_doppler_dual_prf,
     unfold_dual_period,
     unfold_range_dual_prf,
@@ -48,8 +49,8 @@ N_PULSES = 32
 N_LONG = 4096
 FIXED_WINDOWS = [name for name in WINDOW_NAMES if name not in ("taylor", "chebyshev")]
 # Scenario 001 S3's two bursts: rate spans in about 5:6, maps of 60 and 50 km.
-PERIOD_A_MPS, PERIOD_B_MPS = 76.48, 91.78
-PERIOD_A_M, PERIOD_B_M, REPEAT_M = 60_000.0, 50_000.0, 300_000.0
+RATE_PERIOD_A_MPS, RATE_PERIOD_B_MPS = 76.48, 91.78
+RANGE_PERIOD_A_M, RANGE_PERIOD_B_M, REPEAT_M = 60_000.0, 50_000.0, 300_000.0
 
 
 def any_window(name: str, n_samples: int, **kwargs: bool) -> np.ndarray:
@@ -102,7 +103,7 @@ class TestWindow:
         ],
     )
     def test_matches_harris_peak_sidelobe(self, name: str, expected_db: float) -> None:
-        """Harris 1978, Table 1: catches the wrong SciPy shape behind a name."""
+        """Harris 1978, Table I: catches the wrong SciPy shape behind a name."""
         # atol 0.5 dB: Harris tabulates to about 1 dB.
         np.testing.assert_allclose(peak_sidelobe_db(window(name, N_LONG)), expected_db, atol=0.5)
 
@@ -111,7 +112,7 @@ class TestWindow:
         [("hann", 1.76), ("hamming", 1.34), ("blackman", 2.37), ("blackmanharris", 3.02)],
     )
     def test_matches_harris_processing_loss(self, name: str, expected_db: float) -> None:
-        """Harris 1978, Table 1, 10 log10(ENBW): catches a coherent-gain-only loss."""
+        """Harris 1978, Table I, 10 log10(ENBW): catches a coherent-gain-only loss."""
         # atol 0.01 dB: Harris tabulates to two decimals; the ratio is closed form.
         np.testing.assert_allclose(processing_loss_db(window(name, N_LONG)), expected_db, atol=0.01)
 
@@ -144,11 +145,15 @@ class TestWindow:
     @pytest.mark.parametrize(
         ("name", "level_db", "match"),
         [
-            ("kaiser", None, "need a name"),
+            ("kaiser", None, "name must be one of"),
             ("taylor", None, "required"),
             ("hann", -40.0, "refused"),
             ("taylor", 0.0, "must be negative"),
             ("chebyshev", -20.0, "chebyshev needs"),
+            ("taylor", float("nan"), "must be negative"),
+            ("chebyshev", float("nan"), "must be negative"),
+            ("taylor", float("-inf"), "must be negative"),
+            ("chebyshev", float("-inf"), "must be negative"),
         ],
     )
     def test_rejects_an_invalid_design(self, name: str, level_db: float | None, match: str) -> None:
@@ -157,7 +162,7 @@ class TestWindow:
             window(name, 64, sidelobe_level_db=level_db)  # type: ignore[arg-type]
 
     def test_rejects_a_zero_length(self) -> None:
-        with pytest.raises(ValueError, match="n_samples >= 1"):
+        with pytest.raises(ValueError, match="n_samples"):
             window("hann", 0)
 
 
@@ -198,6 +203,74 @@ class TestWindowMetrics:
     def test_rejects_a_zero_sum_window(self) -> None:
         with pytest.raises(ValueError, match="sum to zero"):
             processing_loss_db(np.array([1.0, -1.0]))
+
+
+def _dirichlet(omega_rad: np.ndarray, n_samples: int) -> np.ndarray:
+    """Return sum_n exp(-j omega n) over n < n_samples, in closed form (omega not 0)."""
+    half = omega_rad / 2.0
+    return np.exp(-1j * half * (n_samples - 1)) * np.sin(n_samples * half) / np.sin(half)
+
+
+class TestStraddleLoss:
+    # Offsets off the bin centre, in bins, none zero (the closed forms divide by sin(omega/2)).
+    OFFSETS = np.array([0.1, 0.25, 0.5, -0.37])
+
+    def test_rectangular_is_the_dirichlet_kernel(self) -> None:
+        """|W(delta)| / W(0) = |sin(pi delta) / (N sin(pi delta / N))| for N ones."""
+        ratio = np.abs(
+            np.sin(np.pi * self.OFFSETS) / (N_SAMPLES * np.sin(np.pi * self.OFFSETS / N_SAMPLES))
+        )
+        expected_db = -20.0 * np.log10(ratio)
+        got_db = straddle_loss_db(self.OFFSETS, "rectangular", N_SAMPLES)
+        np.testing.assert_allclose(got_db, expected_db, rtol=0.0, atol=1e-12)
+
+    def test_symmetric_hann_is_three_dirichlet_kernels(self) -> None:
+        """0.5 - 0.5 cos(2 pi n / (N - 1)) is three kernels, at 0 and +-2 pi / (N - 1)."""
+        theta_rad = 2.0 * np.pi / (N_SAMPLES - 1)
+
+        def response(omega_rad: np.ndarray) -> np.ndarray:
+            return (
+                0.5 * _dirichlet(omega_rad, N_SAMPLES)
+                - 0.25 * _dirichlet(omega_rad - theta_rad, N_SAMPLES)
+                - 0.25 * _dirichlet(omega_rad + theta_rad, N_SAMPLES)
+            )
+
+        at_centre = 0.5 * N_SAMPLES - 0.25 * (
+            _dirichlet(np.array(-theta_rad), N_SAMPLES) + _dirichlet(np.array(theta_rad), N_SAMPLES)
+        )
+        ratio = np.abs(response(2.0 * np.pi * self.OFFSETS / N_SAMPLES) / at_centre)
+        got_db = straddle_loss_db(self.OFFSETS, "hann", N_SAMPLES)
+        np.testing.assert_allclose(got_db, -20.0 * np.log10(ratio), rtol=0.0, atol=1e-12)
+
+    # Not Hamming: Harris's 1.78 dB is the 25/46 Hamming's (1.778 here); SciPy's 0.54/0.46
+    # Hamming loses 1.751 dB, which the closed forms above would pin if a test needed it.
+    @pytest.mark.parametrize(
+        ("name", "scalloping_loss_db"),
+        [("rectangular", 3.92), ("hann", 1.42), ("blackman", 1.10), ("blackmanharris", 0.83)],
+    )
+    def test_half_a_bin_is_harris_scalloping_loss(
+        self, name: str, scalloping_loss_db: float
+    ) -> None:
+        """Harris, Table I, to the two decimals it gives; symmetric and periodic agree at 4096."""
+        got_db = straddle_loss_db(0.5, name, N_LONG)  # type: ignore[arg-type]
+        assert got_db == pytest.approx(scalloping_loss_db, abs=0.005)
+
+    @pytest.mark.parametrize("name", WINDOW_NAMES)
+    def test_no_loss_on_the_bin_centre_and_the_same_either_side(self, name: str) -> None:
+        level_db = -60.0 if name in ("taylor", "chebyshev") else None
+        got_db = straddle_loss_db(
+            [[0.0, 0.3], [-0.3, 0.5]], name, N_SAMPLES, sidelobe_level_db=level_db
+        )
+        assert got_db.shape == (2, 2)
+        assert got_db[0, 0] == pytest.approx(0.0, abs=1e-12)
+        assert got_db[0, 1] == pytest.approx(got_db[1, 0], abs=1e-12)
+        assert got_db[1, 1] > got_db[0, 1] > 0.0
+
+    @pytest.mark.parametrize("offset_bins", [math.nan, math.inf, 0.51, -0.6])
+    def test_refuses_an_offset_past_half_a_bin_by_name(self, offset_bins: float) -> None:
+        """Past half a bin the target sits nearer the next bin, whose loss this is not."""
+        with pytest.raises(ValueError, match="offset_bins"):
+            straddle_loss_db(offset_bins, "hann", N_SAMPLES)
 
 
 class TestMatchedFilter:
@@ -301,7 +374,7 @@ class TestRangeFft:
 
     @pytest.mark.parametrize(
         ("n_fft", "weights", "match"),
-        [(32, None, "not shorter"), (0, None, "at least one"), (None, np.ones(32), "must match")],
+        [(32, None, "not shorter"), (0, None, "n_fft"), (None, np.ones(32), "must match")],
     )
     def test_rejects_an_invalid_transform(self, n_fft, weights, match: str) -> None:
         """Truncating would silently drop energy; a wrong-length window, misweight it."""
@@ -352,9 +425,10 @@ class TestBinCenters:
     def test_rejects_invalid_axis_parameters(self, n_bins: int) -> None:
         """n_bins = 0 is the boundary; at n_bins = 8 a zero sample rate or PRI is the fault."""
         bad = {**NOMINAL, "sample_rate_hz": 0.0} if n_bins else NOMINAL
-        with pytest.raises(ValueError, match="positive"):
+        named = "sample_rate_hz" if n_bins else "n_bins"
+        with pytest.raises(ValueError, match=named):
             range_bin_centres_m(n_bins, **bad)
-        with pytest.raises(ValueError, match="positive"):
+        with pytest.raises(ValueError, match="pulse_repetition_interval_s" if n_bins else "n_bins"):
             doppler_bin_centres_mps(n_bins, 0.0 if n_bins else 1e-3, WAVELENGTH_M)
 
     def test_the_stationary_bin_is_positive_zero(self) -> None:
@@ -458,8 +532,12 @@ class TestMtiFilter:
 
 class TestFold:
     def test_fold_into_period_is_half_open_at_the_top(self) -> None:
-        np.testing.assert_allclose(fold_into_period(130_000.0, PERIOD_A_M, lower=0.0), 10_000.0)
-        np.testing.assert_allclose(fold_into_period(PERIOD_A_M, PERIOD_A_M, lower=0.0), 0.0)
+        np.testing.assert_allclose(
+            fold_into_period(130_000.0, RANGE_PERIOD_A_M, lower=0.0), 10_000.0
+        )
+        np.testing.assert_allclose(
+            fold_into_period(RANGE_PERIOD_A_M, RANGE_PERIOD_A_M, lower=0.0), 0.0
+        )
 
     def test_a_tiny_negative_value_folds_to_the_bottom_not_the_top(self) -> None:
         """np.mod(-1e-17, 15.3) rounds to 15.3 itself, the open edge; it must read 0.0."""
@@ -475,23 +553,31 @@ class TestFold:
         """One whole span past a rate is the same rate: the argument is the span, not half."""
         np.testing.assert_allclose(fold_range_rate_mps(15.3 + 1.0, 15.3), 1.0, rtol=1e-12)
 
+    def test_fold_range_rate_gives_positive_zero_as_the_rate_axis_does(self) -> None:
+        """Negating a zero fold gives -0.0, which prints as "-0.0000"; the axis labels +0.0."""
+        folded_mps = fold_range_rate_mps([0.0, -0.0, 15.3], 15.3)
+        assert np.all(folded_mps == 0.0)
+        assert not np.any(np.signbit(folded_mps))
+
     @pytest.mark.parametrize("n_folds", [-3, 2])
     def test_a_folded_target_lands_where_fold_range_rate_says(self, n_folds: int) -> None:
         """Synthesise a target n_folds intervals off bin 7; the FFT and the fold must agree."""
         rate_mps = doppler_bin_centres_mps(N_PULSES, PULSE_REPETITION_INTERVAL_S, WAVELENGTH_M)
-        period_mps = WAVELENGTH_M / PULSE_REPETITION_INTERVAL_S
-        true_mps = rate_mps[7] + n_folds * period_mps
+        rate_period_mps = WAVELENGTH_M / PULSE_REPETITION_INTERVAL_S
+        true_mps = rate_mps[7] + n_folds * rate_period_mps
         slow_time_s = np.arange(N_PULSES) * PULSE_REPETITION_INTERVAL_S
         echo = np.exp(-2j * np.pi * true_mps / WAVELENGTH_M * slow_time_s)
         peak = int(np.argmax(np.abs(doppler_fft(echo))))
         np.testing.assert_allclose(
-            rate_mps[peak], fold_range_rate_mps(true_mps, period_mps), rtol=1e-9
+            rate_mps[peak], fold_range_rate_mps(true_mps, rate_period_mps), rtol=1e-9
         )
 
+    @pytest.mark.parametrize("period", [0.0, float("nan")], ids=["zero", "nan"])
     @pytest.mark.parametrize("fold", [fold_into_period, fold_range_rate_mps])
-    def test_rejects_a_zero_period(self, fold) -> None:
-        with pytest.raises(ValueError, match="strictly positive"):
-            fold(10.0, 0.0, **({"lower": 0.0} if fold is fold_into_period else {}))
+    def test_rejects_a_zero_or_nan_period(self, fold, period: float) -> None:
+        """NaN fails every comparison, so `period <= 0` passes it; `not period > 0` does not."""
+        with pytest.raises(ValueError, match=r"period(_mps)? must be in 0 < "):
+            fold(10.0, period, **({"lower": 0.0} if fold is fold_into_period else {}))
 
 
 coprime_pair = st.tuples(st.integers(2, 9), st.integers(2, 9)).filter(
@@ -504,13 +590,13 @@ class TestUnfold:
     def test_doppler_round_trips_anywhere_in_the_pairs_span(self, pq, base_mps, fraction) -> None:
         """Periods p and q bases reach +-pq base / 2; every rate inside comes back exactly.
 
-        Any wrong candidate misses burst B by a whole base, so a quarter-base
+        Any wrong candidate is a whole base off burst B, so a quarter-base
         tolerance separates them for every coprime pair.
         """
         p, q = pq
         max_range_rate_mps = 0.999 * p * q * base_mps / 2.0
         true_mps = fraction * max_range_rate_mps
-        range_rate_mps, residual_mps = unfold_doppler_dual_prf(
+        range_rate_mps, mismatch_mps = unfold_doppler_dual_prf(
             fold_range_rate_mps(true_mps, p * base_mps),
             fold_range_rate_mps(true_mps, q * base_mps),
             p * base_mps,
@@ -520,7 +606,7 @@ class TestUnfold:
         )
         # A mod and a few adds: float error scales with the span.
         np.testing.assert_allclose(range_rate_mps, true_mps, atol=1e-9 * max_range_rate_mps)
-        assert residual_mps < 1e-9 * max_range_rate_mps
+        assert mismatch_mps < 1e-9 * max_range_rate_mps
 
     @given(pq=coprime_pair, base_m=st.floats(100.0, 50_000.0), fraction=st.floats(0.0, 0.999))
     def test_range_round_trips_anywhere_in_the_pairs_span(self, pq, base_m, fraction) -> None:
@@ -539,57 +625,62 @@ class TestUnfold:
 
     def test_a_target_outside_the_bound_aliases_to_a_confident_wrong_answer(self) -> None:
         """300 m/s on S3's bursts reads as 300 - 6 x 76.48 m/s, with no warning."""
-        range_rate_mps, residual_mps = unfold_doppler_dual_prf(
-            fold_range_rate_mps(300.0, PERIOD_A_MPS),
-            fold_range_rate_mps(300.0, PERIOD_B_MPS),
-            PERIOD_A_MPS,
-            PERIOD_B_MPS,
+        range_rate_mps, mismatch_mps = unfold_doppler_dual_prf(
+            fold_range_rate_mps(300.0, RATE_PERIOD_A_MPS),
+            fold_range_rate_mps(300.0, RATE_PERIOD_B_MPS),
+            RATE_PERIOD_A_MPS,
+            RATE_PERIOD_B_MPS,
             max_range_rate_mps=191.0,
             tolerance_mps=1.0,
         )
-        np.testing.assert_allclose(range_rate_mps, 300.0 - 6.0 * PERIOD_A_MPS, atol=1e-9)
-        assert residual_mps < 1.0
+        np.testing.assert_allclose(range_rate_mps, 300.0 - 6.0 * RATE_PERIOD_A_MPS, atol=1e-9)
+        assert mismatch_mps < 1.0
 
     def test_pairs_every_a_reading_with_every_b_reading(self) -> None:
         """A column against a row: only the diagonal pairs a target with itself."""
         true_mps = np.array([10.0, 80.0, -120.0])
         range_rate_mps, _ = unfold_doppler_dual_prf(
-            fold_range_rate_mps(true_mps, PERIOD_A_MPS)[:, None],
-            fold_range_rate_mps(true_mps, PERIOD_B_MPS)[None, :],
-            PERIOD_A_MPS,
-            PERIOD_B_MPS,
+            fold_range_rate_mps(true_mps, RATE_PERIOD_A_MPS)[:, None],
+            fold_range_rate_mps(true_mps, RATE_PERIOD_B_MPS)[None, :],
+            RATE_PERIOD_A_MPS,
+            RATE_PERIOD_B_MPS,
             max_range_rate_mps=191.0,
             tolerance_mps=1.0,
         )
         np.testing.assert_allclose(np.diag(range_rate_mps), true_mps, atol=1e-9)
         assert np.all(np.isnan(range_rate_mps[~np.eye(3, dtype=bool)]))
 
-    def test_the_miss_is_measured_round_the_second_maps_circle(self) -> None:
+    def test_the_mismatch_is_measured_round_the_second_maps_circle(self) -> None:
         """20 m below the 50 km wrap and 30 m past it are 50 m apart, not 49.95 km."""
-        _, residual_m = unfold_range_dual_prf(
-            49_980.0, 30.0, PERIOD_A_M, PERIOD_B_M, max_range_m=PERIOD_A_M, tolerance_m=50.0
+        _, mismatch_m = unfold_range_dual_prf(
+            49_980.0,
+            30.0,
+            RANGE_PERIOD_A_M,
+            RANGE_PERIOD_B_M,
+            max_range_m=RANGE_PERIOD_A_M,
+            tolerance_m=50.0,
         )
-        np.testing.assert_allclose(residual_m, 50.0, atol=1e-6)
+        np.testing.assert_allclose(mismatch_m, 50.0, atol=1e-6)
 
     def test_an_inconsistent_pair_is_reported_unresolved(self) -> None:
-        range_rate_mps, residual_mps = unfold_doppler_dual_prf(
+        range_rate_mps, mismatch_mps = unfold_doppler_dual_prf(
             3.52,
             -11.78 + 5.0,
-            PERIOD_A_MPS,
-            PERIOD_B_MPS,
+            RATE_PERIOD_A_MPS,
+            RATE_PERIOD_B_MPS,
             max_range_rate_mps=191.0,
             tolerance_mps=1.0,
         )
         assert np.isnan(range_rate_mps)
-        assert residual_mps > 1.0
+        assert mismatch_mps > 1.0
 
     def test_a_value_on_the_lower_bound_is_recovered(self) -> None:
         """A reading of -1e-17 is the lower bound, 0, not a candidate grid starting at 6."""
-        value, residual = unfold_dual_period(
+        value, mismatch = unfold_dual_period(
             -1e-17, 0.0, 6.0, 5.0, lower_bound=0.0, upper_bound=29.0, tolerance=0.1
         )
         np.testing.assert_allclose(value, 0.0, atol=1e-12)
-        assert residual < 1e-12
+        assert mismatch < 1e-12
 
     @pytest.mark.parametrize(
         "call",
@@ -598,7 +689,12 @@ class TestUnfold:
                 0.0, 0.0, 6.0, 5.0, lower_bound=0.0, upper_bound=np.nan, tolerance=0.1
             ),
             lambda: unfold_doppler_dual_prf(
-                0.0, 0.0, PERIOD_A_MPS, PERIOD_B_MPS, max_range_rate_mps=np.nan, tolerance_mps=1.0
+                0.0,
+                0.0,
+                RATE_PERIOD_A_MPS,
+                RATE_PERIOD_B_MPS,
+                max_range_rate_mps=np.nan,
+                tolerance_mps=1.0,
             ),
             lambda: range_bin_centres_m(8, np.nan, 40e-6, 1e6),
             lambda: doppler_bin_centres_mps(8, np.nan, WAVELENGTH_M),
@@ -607,7 +703,7 @@ class TestUnfold:
     )
     def test_nan_is_rejected_at_the_boundary(self, call) -> None:
         """NaN fails every comparison, so `x <= 0` lets it through; `not x > 0` does not."""
-        with pytest.raises(ValueError, match=r"positive|must exceed|upper_bound"):
+        with pytest.raises(ValueError, match=r"must be in 0 < |must exceed|upper_bound"):
             call()
 
     def test_equal_periods_resolve_within_one_period_only(self) -> None:
@@ -631,7 +727,7 @@ class TestUnfold:
         ids=["period-a", "period-b", "tolerance", "inverted-bounds"],
     )
     def test_unfold_dual_period_rejects_invalid_arguments(self, periods, tolerance, bounds):
-        with pytest.raises(ValueError, match="must be positive"):
+        with pytest.raises(ValueError, match=r"period_a|period_b|tolerance|upper_bound"):
             unfold_dual_period(
                 0.0,
                 0.0,
@@ -642,25 +738,72 @@ class TestUnfold:
             )
 
     @pytest.mark.parametrize(
-        ("period_a_mps", "period_b_mps", "max_mps", "match"),
+        ("rate_period_a_mps", "rate_period_b_mps", "max_mps", "match"),
         [
-            (0.0, PERIOD_B_MPS, 191.0, "positive and different"),
-            (PERIOD_A_MPS, PERIOD_A_MPS, 191.0, "positive and different"),
-            (PERIOD_A_MPS, PERIOD_B_MPS, 10.0, "nothing is folded"),
+            (0.0, RATE_PERIOD_B_MPS, 191.0, "rate_period_a_mps must be in 0 <"),
+            (RATE_PERIOD_A_MPS, RATE_PERIOD_A_MPS, 191.0, "must be different"),
+            (RATE_PERIOD_A_MPS, RATE_PERIOD_B_MPS, 10.0, "nothing is folded"),
         ],
     )
     def test_unfold_doppler_rejects_invalid_arguments(
-        self, period_a_mps, period_b_mps, max_mps, match
+        self, rate_period_a_mps, rate_period_b_mps, max_mps, match
     ):
         with pytest.raises(ValueError, match=match):
             unfold_doppler_dual_prf(
-                0.0, 0.0, period_a_mps, period_b_mps, max_range_rate_mps=max_mps, tolerance_mps=1.0
+                0.0,
+                0.0,
+                rate_period_a_mps,
+                rate_period_b_mps,
+                max_range_rate_mps=max_mps,
+                tolerance_mps=1.0,
+            )
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda: unfold_dual_period(
+                0.0, 0.0, 6.0, 5.0, lower_bound=0.0, upper_bound=np.inf, tolerance=0.1
+            ),
+            lambda: unfold_range_dual_prf(
+                0.0, 0.0, RANGE_PERIOD_A_M, RANGE_PERIOD_B_M, max_range_m=np.inf, tolerance_m=50.0
+            ),
+            lambda: unfold_doppler_dual_prf(
+                0.0,
+                0.0,
+                RATE_PERIOD_A_MPS,
+                RATE_PERIOD_B_MPS,
+                max_range_rate_mps=np.inf,
+                tolerance_mps=1.0,
+            ),
+        ],
+        ids=["unfold_dual_period", "unfold_range_dual_prf", "unfold_doppler_dual_prf"],
+    )
+    def test_an_infinite_bound_is_rejected(self, call) -> None:
+        """An infinite bound needs infinitely many candidates; it is refused, not overflowed."""
+        with pytest.raises(ValueError, match=r"finite|< inf"):
+            call()
+
+    @pytest.mark.parametrize("bound", [np.inf, np.nan], ids=["inf", "nan"])
+    def test_a_wrapper_names_its_own_bound(self, bound: float) -> None:
+        """A caller passed max_range_m, not upper_bound; the error names what it passed."""
+        with pytest.raises(ValueError, match="max_range_m"):
+            unfold_range_dual_prf(
+                0.0, 0.0, RANGE_PERIOD_A_M, RANGE_PERIOD_B_M, max_range_m=bound, tolerance_m=50.0
+            )
+        with pytest.raises(ValueError, match="max_range_rate_mps"):
+            unfold_doppler_dual_prf(
+                0.0,
+                0.0,
+                RATE_PERIOD_A_MPS,
+                RATE_PERIOD_B_MPS,
+                max_range_rate_mps=bound,
+                tolerance_mps=1.0,
             )
 
     def test_unfold_range_rejects_a_negative_bound(self) -> None:
         with pytest.raises(ValueError, match="max_range_m"):
             unfold_range_dual_prf(
-                0.0, 0.0, PERIOD_A_M, PERIOD_B_M, max_range_m=-1.0, tolerance_m=50.0
+                0.0, 0.0, RANGE_PERIOD_A_M, RANGE_PERIOD_B_M, max_range_m=-1.0, tolerance_m=50.0
             )
 
 
@@ -721,3 +864,213 @@ class TestDelayBins:
         np.testing.assert_allclose(
             axis_m, SPEED_OF_LIGHT_MPS * (9607 + np.arange(3)) / 600.0e6, rtol=1e-15
         )
+
+
+# --- Guards: each refused argument is named, with its range ---
+
+_NOT_FINITE = (math.nan, math.inf, -math.inf)
+_NOT_POSITIVE = (*_NOT_FINITE, 0.0)
+_INFINITE = (math.inf, -math.inf)  # a reading may be NaN, an absent one
+_NOT_A_COUNT = (math.nan, math.inf, 2.5)
+_UNFOLD_RATE = {
+    "folded_range_rate_a_mps": 42.0,
+    "folded_range_rate_b_mps": 73.0,
+    "rate_period_a_mps": 153.0,
+    "rate_period_b_mps": 183.5,
+    "max_range_rate_mps": 400.0,
+    "tolerance_mps": 2.0,
+}
+_UNFOLD_RANGE = {
+    "folded_range_a_m": 1.0,
+    "folded_range_b_m": 2.0,
+    "range_period_a_m": 6.0,
+    "range_period_b_m": 5.0,
+    "max_range_m": 29.0,
+    "tolerance_m": 0.1,
+}
+_UNFOLD = {
+    "folded_a": 1.0,
+    "folded_b": 2.0,
+    "period_a": 6.0,
+    "period_b": 5.0,
+    "lower_bound": 0.0,
+    "upper_bound": 29.0,
+    "tolerance": 0.1,
+}
+
+
+def _range_bins(**changed: float) -> object:
+    return range_bin_centres_m(**{"n_bins": 4, **NOMINAL, **changed})
+
+
+def _delay_bins(**changed: float) -> object:
+    return delay_bin_centres_m(
+        **{"n_bins": 4, "sample_rate_hz": 1e6, "range_gate_start_m": 0.0, **changed}
+    )
+
+
+def _rate_bins(**changed: float) -> object:
+    arguments = {"n_bins": 4, "pulse_repetition_interval_s": 1e-3, "wavelength_m": 0.03}
+    return doppler_bin_centres_mps(**{**arguments, **changed})
+
+
+def _cases(call, names, values):
+    return [(call, name, values) for name in names]
+
+
+# (call taking the argument's name and value, the names, the bad values): a count that is not an
+# integer is a TypeError, every other bad value a ValueError; each names the argument.
+_SCALAR_GUARDS = [
+    *_cases(
+        lambda n, v: _range_bins(**{n: v}), ["bandwidth_hz", "chirp_duration_s"], _NOT_POSITIVE
+    ),
+    *_cases(lambda n, v: _range_bins(**{n: v}), ["sample_rate_hz"], _NOT_POSITIVE),
+    *_cases(lambda n, v: _range_bins(**{n: v}), ["n_bins"], (*_NOT_A_COUNT, 0)),
+    *_cases(lambda n, v: _delay_bins(**{n: v}), ["sample_rate_hz"], _NOT_POSITIVE),
+    *_cases(lambda n, v: _delay_bins(**{n: v}), ["range_gate_start_m"], (*_NOT_FINITE, -1e3)),
+    *_cases(lambda n, v: _delay_bins(**{n: v}), ["n_bins"], (*_NOT_A_COUNT, 0)),
+    *_cases(
+        lambda n, v: _rate_bins(**{n: v}),
+        ["pulse_repetition_interval_s", "wavelength_m"],
+        _NOT_POSITIVE,
+    ),
+    *_cases(lambda n, v: _rate_bins(**{n: v}), ["n_bins"], (*_NOT_A_COUNT, 0)),
+    *_cases(lambda n, v: fold_into_period(-1.0, v, lower=0.0), ["period"], _NOT_POSITIVE),
+    *_cases(lambda n, v: fold_into_period(-1.0, 2.0, lower=v), ["lower"], _NOT_FINITE),
+    *_cases(lambda n, v: fold_into_period(v, 2.0, lower=0.0), ["value"], _INFINITE),
+    *_cases(lambda n, v: fold_range_rate_mps(56.0, v), ["rate_period_mps"], _NOT_POSITIVE),
+    *_cases(lambda n, v: fold_range_rate_mps(v, 30.0), ["range_rate_mps"], _INFINITE),
+    *_cases(
+        lambda n, v: unfold_doppler_dual_prf(**{**_UNFOLD_RATE, n: v}),
+        ["rate_period_a_mps", "rate_period_b_mps", "tolerance_mps"],
+        _NOT_POSITIVE,
+    ),
+    *_cases(
+        lambda n, v: unfold_doppler_dual_prf(**{**_UNFOLD_RATE, n: v}),
+        ["folded_range_rate_a_mps", "folded_range_rate_b_mps"],
+        _INFINITE,
+    ),
+    *_cases(
+        lambda n, v: unfold_range_dual_prf(**{**_UNFOLD_RANGE, n: v}),
+        ["range_period_a_m", "range_period_b_m", "tolerance_m"],
+        _NOT_POSITIVE,
+    ),
+    *_cases(
+        lambda n, v: unfold_range_dual_prf(**{**_UNFOLD_RANGE, n: v}),
+        ["folded_range_a_m", "folded_range_b_m"],
+        _INFINITE,
+    ),
+    *_cases(
+        lambda n, v: unfold_dual_period(**{**_UNFOLD, n: v}),
+        ["period_a", "period_b", "tolerance"],
+        _NOT_POSITIVE,
+    ),
+    *_cases(
+        lambda n, v: unfold_dual_period(**{**_UNFOLD, n: v}), ["folded_a", "folded_b"], _INFINITE
+    ),
+    *_cases(lambda n, v: window("hann", v), ["n_samples"], (*_NOT_A_COUNT, 0)),
+    *_cases(lambda n, v: range_fft(np.ones((4, 8)), n_fft=v), ["n_fft"], (*_NOT_A_COUNT, 0)),
+    *_cases(
+        lambda n, v: mti_filter(np.ones((4, 8)), n_taps=v, axis=0), ["n_taps"], (2.0, *_NOT_A_COUNT)
+    ),
+    *_cases(
+        lambda n, v: batched_correlation(np.ones(16), np.ones(16), v, 4),
+        ["n_range_lags"],
+        (*_NOT_A_COUNT, 0),
+    ),
+    *_cases(
+        lambda n, v: batched_correlation(np.ones(16), np.ones(16), 4, v),
+        ["n_samples_per_batch"],
+        (*_NOT_A_COUNT, 0),
+    ),
+    *_cases(
+        lambda n, v: batched_correlation(np.ones(16), np.ones(16), 4, 4, max_bytes=v),
+        ["max_bytes"],
+        (*_NOT_A_COUNT, 0),
+    ),
+    *_cases(lambda n, v: coherent_gain_linear([1.0, v]), ["weights"], _NOT_FINITE),
+    *_cases(lambda n, v: processing_loss_db([1.0, v]), ["weights"], _NOT_FINITE),
+    *_cases(lambda n, v: range_fft(np.ones((4, 2)), weights=[1.0, v]), ["weights"], _NOT_FINITE),
+    *_cases(lambda n, v: matched_filter(np.ones((4, 8)), [1.0, v]), ["reference"], _NOT_FINITE),
+]
+
+
+@pytest.mark.parametrize(
+    ("call", "name", "value"),
+    [(call, name, value) for call, name, values in _SCALAR_GUARDS for value in values],
+    ids=[f"{name}={value}" for _, name, values in _SCALAR_GUARDS for value in values],
+)
+def test_an_argument_out_of_range_is_refused_by_name(call, name: str, value: float) -> None:
+    """Catches +inf passed by `x > 0.0`, a fraction taken as a count, or the wrong name blamed."""
+    # A float where a count is wanted is a TypeError, a count below one a ValueError.
+    counts = ("n_bins", "n_samples", "n_fft", "n_taps", "n_range_lags", "n_samples_per_batch")
+    is_float_count = name in (*counts, "max_bytes") and isinstance(value, float)
+    error = TypeError if is_float_count else ValueError
+    with pytest.raises(error, match=name):
+        call(name, value)
+
+
+@pytest.mark.parametrize(
+    ("call", "name", "error"),
+    [
+        (lambda: window("hann", 2), "sum to zero", ValueError),
+        (lambda: window("hann", 2, normalise=True), "sum to zero", ValueError),
+        (lambda: coherent_gain_linear(1.0), "weights", ValueError),
+        (lambda: range_fft(1.0), "samples", ValueError),
+        (lambda: doppler_fft(1.0), "profiles", ValueError),
+        (lambda: matched_filter(1.0, [1.0, 1.0]), "samples", ValueError),
+        (lambda: matched_filter(np.ones((2, 0)), [1.0, 1.0]), "samples", ValueError),
+        (
+            lambda: batched_correlation(np.ones(16), np.ones(8), 4, 4),
+            r"reference.*\(8,\)",
+            ValueError,
+        ),
+        (lambda: mti_filter(1.0, axis=0), "samples", ValueError),
+        (lambda: _range_bins(bandwidth_hz=np.array([1.0, 2.0])), "bandwidth_hz", TypeError),
+        (
+            lambda: unfold_doppler_dual_prf(**{**_UNFOLD_RATE, "rate_period_a_mps": np.ones(2)}),
+            "rate_period_a_mps",
+            TypeError,
+        ),
+        (
+            lambda: unfold_doppler_dual_prf(
+                **{
+                    **_UNFOLD_RATE,
+                    "folded_range_rate_a_mps": [1.0, 2.0],
+                    "folded_range_rate_b_mps": [1.0, 2.0, 3.0],
+                }
+            ),
+            "folded_range_rate_a_mps",
+            ValueError,
+        ),
+    ],
+    ids=[
+        "two-sample-hann",
+        "two-sample-hann-normalised",
+        "scalar-weights",
+        "scalar-samples",
+        "scalar-profiles",
+        "scalar-matched-samples",
+        "empty-matched-axis",
+        "short-reference",
+        "scalar-mti-samples",
+        "array-bandwidth",
+        "array-rate-period",
+        "readings-that-do-not-broadcast",
+    ],
+)
+def test_an_argument_of_the_wrong_type_or_shape_is_refused_by_name(call, name: str, error) -> None:
+    """Catches an AxisError naming no argument, an empty map, or a window of NaN weights."""
+    with pytest.raises(error, match=name):
+        call()
+
+
+def test_a_nan_reading_passes_through_every_fold_and_unfold_as_absent() -> None:
+    """NaN marks an absent reading, as m2_to_dbsm keeps it: it comes back NaN, never refused."""
+    assert np.isnan(fold_into_period([np.nan, 7.0], 5.0, lower=0.0)).tolist() == [True, False]
+    assert np.isnan(fold_range_rate_mps(np.nan, 30.0))
+    for readings in ((np.nan, 2.0), (4.0, np.nan)):
+        value, mismatch = unfold_dual_period(
+            *readings, 6.0, 5.0, lower_bound=0.0, upper_bound=29.0, tolerance=0.1
+        )
+        assert np.isnan(value) and np.isnan(mismatch), readings  # either absent: no mismatch

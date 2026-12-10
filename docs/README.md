@@ -26,8 +26,8 @@ are in [`readability/`](../readability/README.md); [CLAUDE.md](../CLAUDE.md) sum
 ## Getting started
 
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — setup, the development loop, what each hook does.
-- [`src/radar_forge/propagation.py`](../src/radar_forge/propagation.py) — the style exemplar:
-  its `received_power_w` is the radar equation, and it shows every convention at once.
+- [`src/radar_forge/dsp.py`](../src/radar_forge/dsp.py) — the style exemplar: related
+  functions grouped, the page's path once, each relation and guard written once.
 - [`src/radar_forge/constants.py`](../src/radar_forge/constants.py) — every physical
   constant, defined once. Import from here; never redefine, never hardcode.
 

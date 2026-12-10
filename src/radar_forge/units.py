@@ -1,8 +1,11 @@
 r"""Decibels: a power or an amplitude to and from dB, each conversion written once.
 
+Its page is ``docs/user-guide/01-radar-and-link-budget.md``, whose link budget converts the
+antenna gains and the SNR here.
+
 A power ratio is :math:`10\log_{10}` of itself and an amplitude ratio (a voltage, a field, a
 magnitude) :math:`20\log_{10}`, so a signal's power and its amplitude are the same number of
-decibels [1]. MATLAB calls the pairs ``pow2db``/``db2pow`` and ``mag2db``/``db2mag``. A power in
+decibels [1]_. MATLAB calls the pairs ``pow2db``/``db2pow`` and ``mag2db``/``db2mag``. A power in
 W gives dBW. Zero is ``-inf`` dB and nan stays nan, an absent value; a negative value has no
 decibel value and raises.
 
@@ -21,23 +24,23 @@ __all__ = ["amplitude_to_db", "db_to_amplitude", "db_to_power", "power_to_db"]
 
 
 def power_to_db(value_linear: ArrayLike) -> NDArray[np.float64]:
-    r"""Return a power, or a power ratio, in decibels: :math:`10\log_{10} x` [1]."""
+    r"""Return a power, or a power ratio, in decibels: :math:`10\log_{10} x` [1]_."""
     return _decibels(value_linear, 10.0)
 
 
 def db_to_power(value_db: ArrayLike) -> NDArray[np.float64]:
-    r"""Return the power, or power ratio, of a decibel value: :math:`10^{x/10}` [1]."""
+    r"""Return the power, or power ratio, of a decibel value: :math:`10^{x/10}` [1]_."""
     result: NDArray[np.float64] = 10.0 ** (np.asarray(value_db, dtype=np.float64) / 10.0)
     return result
 
 
 def amplitude_to_db(value_linear: ArrayLike) -> NDArray[np.float64]:
-    r"""Return an amplitude, or an amplitude ratio, in decibels: :math:`20\log_{10} x` [1]."""
+    r"""Return an amplitude, or an amplitude ratio, in decibels: :math:`20\log_{10} x` [1]_."""
     return _decibels(value_linear, 20.0)
 
 
 def db_to_amplitude(value_db: ArrayLike) -> NDArray[np.float64]:
-    r"""Return the amplitude, or amplitude ratio, of a decibel value: :math:`10^{x/20}` [1]."""
+    r"""Return the amplitude, or amplitude ratio, of a decibel value: :math:`10^{x/20}` [1]_."""
     result: NDArray[np.float64] = 10.0 ** (np.asarray(value_db, dtype=np.float64) / 20.0)
     return result
 

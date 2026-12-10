@@ -144,9 +144,9 @@ interval at 99.9 %; covariances stay symmetric to `rtol=1e-12` with Cholesky suc
   `(range_m, azimuth_rad, elevation_rad, range_rate_mps)` about a sensor pose: r = |p − pₛ|,
   azimuth atan2(Δe, Δn) clockwise from north (periodic), elevation atan2(Δu, g) with g the ground
   range √(Δe² + Δn²), range rate +(p − pₛ)·v/r. The geometry is written inline, not imported from
-  `coordinates`, whose elevation is asin(Δu/r): about half of all directions differ, by up to a
-  few hundred ulp (1e-13 rad), and near the zenith asin(Δu/r) is off by up to 2e-8 rad where
-  atan2 is not. The model raises rather than return a non-finite
+  `coordinates`, whose range and elevation are the same but whose azimuth wraps with
+  `_periodic.fold`, which gives 0 where `np.mod` gives exactly 2π for a tiny negative angle.
+  The model raises rather than return a non-finite
   Jacobian at r → 0 or the zenith. Converting to Cartesian is allowed only to seed a track, with
   the measurement-conditioned conversion of Duan, Han and Li (2004) and Bordonaro, Willett and
   Bar-Shalom (2014).
