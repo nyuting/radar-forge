@@ -19,7 +19,10 @@ finish wave 1 as page-and-code pairs and stop there for this week's usage.
   main only in one hunk of `signal.lfm_chirp`, where main's is newer.
 - **Unit branches** `docs/readability-page-05`, `-07` and `-09` hold each page as it stood when
   the 5-hour limit stopped the run, rebased on the pass branch. A unit reaches the pass branch
-  only once its page, code and bug fixes are finished.
+  only once its page, code and bug fixes are finished. Tips on 2026-12-11: 05 `7bca6b8`, 07
+  `bf18d46`, 09 `861b9be`. Page 07's commit is its round-2 text: its round 3 was half-applied
+  (block A normalised, its printed peak still the old 34.48 dB against 34.42), so it stays in
+  the unit's worktree and in `work/page-07/lead/page-round3-partial.md` for the unit lead.
 - **Commits stay apart** (page, refactor, each fix) until the pull request, which squashes.
 
 | Unit | Modules | Page | Left to do |
