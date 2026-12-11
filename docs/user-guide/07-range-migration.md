@@ -141,11 +141,11 @@ and step 1 sets its signed frequencies and padding for all of them.
    `DopplerRateCompensation`: the curve `integrated_peak_linear`, `(n_accelerations, n_jerks)`,
    and the best `acceleration_mps2`, applied in `data_rfst`. An empty `accelerations_mps2` or
    `jerks_mps3` raises `ValueError`. Huang et al. derive $H$ by substituting the keystone into the
-   echo (*unverified*). Each trial is scored on the five range bins about the input's brightest
-   cell, with $H$ at $f = 0$: the rest of $H$ only straightens that range curvature. The stage calls
-   this filter the **dechirp**: it removes a chirp in slow time, not
-   [page 3](03-waveforms-and-signals.md)'s FMCW deramp. On a cube not keystoned it only dechirps,
-   and the walk stays.
+   echo (*unverified*). Each trial is scored on up to five range bins about the input's brightest
+   cell (fewer at the gate's edge), with $H$ at $f = 0$: the rest of $H$ only straightens that
+   range curvature. The stage calls this filter the **dechirp**: it removes a chirp in slow time,
+   not [page 3](03-waveforms-and-signals.md)'s FMCW deramp. On a cube not keystoned it only
+   dechirps, and the walk stays.
 6. **Second-order keystone (curvature).** `second_order_keystone(data_rfst,
    carrier_frequency_hz=, sample_rate_hz=, method="czt")` reads slow time at $\sqrt{s(f)}$,
    which removes the range curvature of a target accelerating from rest at pulse 0: Kirkland,
