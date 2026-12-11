@@ -98,6 +98,16 @@ class DetectionSettings:
     mean_shift_bandwidth_bins: float = 0.0
     max_bistatic_range_rate_mps: float = 400.0
 
+    def __post_init__(self) -> None:
+        """Refuse a NaN, infinite or negative width: each would change the plots in silence."""
+        for name, width in (
+            ("merge_range_bins", self.merge_range_bins),
+            ("mean_shift_bandwidth_bins", self.mean_shift_bandwidth_bins),
+        ):
+            if not 0.0 <= width < math.inf:
+                msg = f"[detection] {name} must be finite and >= 0 (0 turns it off); got {width}."
+                raise ValueError(msg)
+
 
 @dataclass(frozen=True)
 class TrackingSettings:

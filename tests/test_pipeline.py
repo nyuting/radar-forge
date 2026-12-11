@@ -460,6 +460,20 @@ def test_two_bursts_that_cannot_unfold_a_rate_are_refused_at_load(tmp_path, old,
         load_scenario(path)
 
 
+@pytest.mark.parametrize("value", ["nan", "inf", "-1.0"])
+@pytest.mark.parametrize("key", ["merge_range_bins", "mean_shift_bandwidth_bins"])
+def test_a_nan_infinite_or_negative_detection_width_is_refused_at_load(tmp_path, key, value):
+    """A NaN merge width once kept one detection a burst; a NaN bandwidth fell back unsaid."""
+    text = (REPO / "config" / "scenario_001_fmcw_low_prf.toml").read_text(encoding="utf-8")
+    old = "\nmerge_range_bins = 1.0\n"
+    assert old in text
+    new = f"\n{key} = {value}\n" if key == "merge_range_bins" else f"{old}{key} = {value}\n"
+    path = tmp_path / "detection.toml"
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    with pytest.raises(ValueError, match=rf"\[detection\] {key} must be finite and >= 0"):
+        load_scenario(path)
+
+
 def test_cancellation_settings_refuse_what_wiener_smi_cannot_do():
     """Wiener-SMI fits the whole CPI on the linear basis; an extension needs a batch."""
     with pytest.raises(ValueError, match="wiener"):
