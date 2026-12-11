@@ -648,7 +648,7 @@ def test_a_detection_across_a_gated_window_is_not_a_hit_on_its_far_side():
         np.zeros((8, 100), complex),
         1000.0 + 0.5 * np.arange(100),
         np.arange(8.0)[::-1],
-        unambiguous_range_m=6000.0,
+        range_period_m=6000.0,
     )
     truth = TargetGeometry.monostatic(500.075, 1.5)  # bistatic 1000.15 m, 3 m/s: Doppler bin 4
     for range_index, expected in ((99.6, False), (0.5, True)):

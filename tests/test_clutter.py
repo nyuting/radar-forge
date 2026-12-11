@@ -537,8 +537,10 @@ def test_a_target_past_the_lag_window_has_no_truth_cell():
     """Off the window, or within half a lag of its end, the target has no cell (no IndexError)."""
     lags = SPEED_OF_LIGHT_MPS * np.arange(8) / SAMPLE_RATE_HZ
     rates = np.linspace(4.0, -4.0, 6, endpoint=False)
-    product = RangeDopplerProduct(np.zeros((6, 8), dtype=complex), lags, rates, range_wraps=False)
     lag_m = SPEED_OF_LIGHT_MPS / SAMPLE_RATE_HZ
+    product = RangeDopplerProduct(
+        np.zeros((6, 8), dtype=complex), lags, rates, 8 * lag_m, range_wraps=False
+    )
 
     def cell(range_lags: float):
         return _truth_cell(product, TargetGeometry.monostatic(range_lags * lag_m / 2.0, 0.0))

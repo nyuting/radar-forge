@@ -235,15 +235,17 @@ class RangeDopplerProduct:
     ``(-period/2, +period/2]``, period = :attr:`rate_period_mps`. A noise burst's range axis is
     a window of lags instead, which does not wrap: ``range_wraps`` is ``False``.
     The rate axis falls with index, its sign from :func:`~radar_forge.dsp.doppler_bin_centres_mps`.
-    A range-gated map is a window on its range circle, ``unambiguous_range_m`` round. A cube
-    with a channel axis keeps each channel's map, ``channels`` ``(n_doppler_bins, n_range_bins,
-    n_rx)``, and ``rd_map`` is their conventional beam at boresight.
+    ``range_period_m`` is the range circle's circumference, m: the axis's span, except that a
+    range-gated map is a window on a circle c times the PRI round
+    (:attr:`~radar_forge.radar.Radar.range_period_m`); a noise map's is its lag window's width.
+    A cube with a channel axis keeps each channel's map, ``channels`` ``(n_doppler_bins,
+    n_range_bins, n_rx)``, and ``rd_map`` is their conventional beam at boresight.
     """
 
     rd_map: NDArray[np.complex128]
     range_axis_m: NDArray[np.float64]
     rate_axis_mps: NDArray[np.float64]
-    unambiguous_range_m: float | None = None
+    range_period_m: float
     range_wraps: bool = True
     channels: NDArray[np.complex128] | None = None
 
@@ -256,13 +258,6 @@ class RangeDopplerProduct:
     def rate_bin_mps(self) -> float:
         """Rate step from one Doppler bin to the next, m/s: negative."""
         return float(self.rate_axis_mps[1] - self.rate_axis_mps[0])
-
-    @property
-    def range_period_m(self) -> float:
-        """Circumference of the range circle, m: the axis's span unless the map is gated."""
-        if self.unambiguous_range_m is not None:
-            return self.unambiguous_range_m
-        return self.range_axis_m.size * self.range_bin_m
 
     @property
     def rate_period_mps(self) -> float:
@@ -325,7 +320,7 @@ def range_doppler_product(
         n_pulses = correlation.shape[0]
         rd_map = doppler_fft(correlation, axis=0)
         axes = map_axes(radar, n_pulses, n_range_lags=n_range_lags)
-        return RangeDopplerProduct(rd_map, *axes, range_wraps=False)
+        return RangeDopplerProduct(rd_map, *axes, _span_m(axes[0]), range_wraps=False)
     if radar.transmitter.waveform == "pulsed":
         data_rfst = pulse_compress(samples, radar, gate=gate)
         if migration is not None:
@@ -350,14 +345,19 @@ def range_doppler_product(
                 )
         else:
             rd_map = range_doppler_map(chirp, fast_time_axis=1, slow_time_axis=0)
-    windowed = gate is not None and not gate.is_whole_pri(radar)
-    circle_m = radar.range_period_m if windowed else None
     axes = map_axes(radar, samples.shape[0], gate=gate)
+    windowed = gate is not None and not gate.is_whole_pri(radar)
+    period_m = radar.range_period_m if windowed else _span_m(axes[0])
     if rd_map.ndim == 3:
         # Broadside every steering element is 1: the boresight beam is the channels' mean.
         beam = apply_weights(conventional_weights(np.ones(rd_map.shape[-1])), rd_map)
-        return RangeDopplerProduct(beam, *axes, circle_m, channels=rd_map)
-    return RangeDopplerProduct(rd_map, *axes, circle_m)
+        return RangeDopplerProduct(beam, *axes, period_m, channels=rd_map)
+    return RangeDopplerProduct(rd_map, *axes, period_m)
+
+
+def _span_m(range_axis_m: NDArray[np.float64]) -> float:
+    """Return a uniform range axis's whole width, m: its bin count times its bin width."""
+    return range_axis_m.size * float(range_axis_m[1] - range_axis_m[0])
 
 
 def scan_products(
