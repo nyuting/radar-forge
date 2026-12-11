@@ -58,7 +58,7 @@ for $f_c$, $\tau$ for $t'$ and $F$ for $\kappa$; here $\tau$ is the delay and $F
 | Range bin spacing; resolution | — | $c/f_s$; $c/B$ | `dsp.delay_bin_centres_m` | 0.49965 m; 0.59958 m |
 | Walk over a burst, in bins | — | $\lvert\dot R_b\rvert N T_{\mathrm{PRI}} f_s/c$ | the `keystone` stage's `walk_bins` | K1: 27.872; K3: 90.174 |
 | Largest walk with Doppler unfolded, in cells $c/B$ | — | $N B/(2 f_c)$, at $\lvert\dot R_b\rvert = \lambda\,\mathrm{PRF}/2$ | — | 26.12 (31.35 bins), at 764.78 m/s |
-| Range frequency of bin $i$ of the range FFT | $f$ | $i f_s/M$, negative for $i \ge M/2$ | `RangeSpectrum.range_frequency_hz` | $M$ = 2048; the echo fills ±250 MHz |
+| Range frequency of bin $i$ of the range FFT | $f$ | $i f_s/M$ below $M/2$, $(i - M) f_s/M$ at or above | `RangeSpectrum.range_frequency_hz` | $M$ = 2048; the echo fills ±250 MHz |
 | Keystone scale | $s(f)$ | $f_c/(f_c + f)$ | `KeystoneResult.slow_time_scale` | 1.0262 at $-B/2$, 0.9751 at $+B/2$ |
 | Doppler in PRFs | $\nu$ | $f_d/\mathrm{PRF} = -\dot R_b/(\lambda\,\mathrm{PRF})$ | `FoldFactorSearch.doppler_cycles_per_pulse` | K1: 0.4446; K3: 1.4383 |
 | Fold factor | $\kappa$ | $\nu$ to the nearest whole number | `fold_factor` | K3: 1; reads −670.45 m/s |
@@ -106,13 +106,13 @@ and step 1 sets its signed frequencies and padding for all of them.
    0, the scan's truth time, so the echo keeps pulse 0's range and all of that reading falls on
    the closing pulses ([they ring](#things-that-look-like-bugs-and-arent)). A carrier at or
    below $f_s/2$ raises `ValueError`, since $f_c + f$ must stay positive.
-3. **Interpolate slow time.** `method="czt"`, the default, is DFT interpolation, the band-limited
-   interpolant the memo's windowed sinc approximates. It evaluates the $N$ pulses' DFT at the
-   rescaled times, a **chirp-z transform** along each range frequency, by Bluestein's FFT
-   convolution in one call (Bluestein, *unverified*). At K1's size `scipy.signal.czt` gives the
-   same rows, to 6×10⁻¹¹ of a row's peak, one call a range frequency, since it takes one spacing
-   `w` a call. Zhu, Li and Zhu keystone by such a scaled transform, with no interpolation kernel
-   (*unverified*).
+3. **Interpolate slow time.** `keystone(method=)` calls `_interpolate_slow_time`. `method="czt"`,
+   the default, is DFT interpolation, the band-limited interpolant the memo's windowed sinc
+   approximates. It evaluates the $N$ pulses' DFT at the rescaled times, a **chirp-z transform**
+   along each range frequency, by Bluestein's FFT convolution in one call (Bluestein,
+   *unverified*). At K1's size `scipy.signal.czt` gives the same rows, to 6×10⁻¹¹ of a row's peak,
+   one call a range frequency, since it takes one spacing `w` a call. Zhu, Li and Zhu keystone by
+   such a scaled transform, with no interpolation kernel (*unverified*).
    `method="sinc"` is the baseline, a Hann-tapered sinc eight pulses each side, zero past the
    burst; the memo's is Hamming-tapered and longer. It loses more ([Try it](#try-it)).
 4. **Fold factor (Doppler folded, K3).** Slow time sampled at the PRF sees only $\nu$'s alias, and
@@ -153,9 +153,9 @@ and step 1 sets its signed frequencies and padding for all of them.
    oversample=16)` returns an `IntegratedPeak`: `power_linear`, and the fractional
    `doppler_bin` (unshifted) and `range_bin`. It takes the Doppler FFT's brightest cell, refines
    its Doppler by three Aboutanios-Mulgrew iterations (`_fourier.aboutanios_mulgrew`, within
-   10⁻¹¹ of a bin on a noiseless tone; Aboutanios and Mulgrew, *unverified*), then its range on a
-   1/16-bin grid by band-limited interpolation. K1's keystoned peak, 0.245 of a Doppler bin off a
-   centre, reads −1.00 dB on the bin grid against −0.08 dB off it: page 4's
+   10⁻¹² of a bin on a noiseless 1024-pulse tone; Aboutanios and Mulgrew, *unverified*), then its
+   range on a 1/16-bin grid by band-limited interpolation. K1's keystoned peak, 0.245 of a
+   Doppler bin off a centre, reads −1.00 dB on the bin grid against −0.08 dB off it: page 4's
    [straddle loss](04-range-doppler-processing.md#quantities-and-equations), the loss of a peak
    between bin centres, would pass for migration loss. Channels add in power. Both searches
    refine the peak's Doppler the same way, but read its range on the bin grid.
@@ -312,8 +312,8 @@ pulses 1 to 49 to 0.017; pulses 100 to 899 span 0.003. The stage leaves out one 
 which does not remove it; the check allows 0.5. Reading past the burst costs about 0.054 dB of
 K1's 0.08: without its closing 26 pulses the keystoned burst loses 0.025 dB.
 
-**The fold-factor search prints −29.57 dB at $\kappa$ = 1, not a loss near 0.** It scores a
-thinned map ([step 4](#how-it-works-step-by-step)), so its values compare only with each other.
+**The fold-factor search prints −29.57 dB at $\kappa$ = 1, not a loss near 0.** It prints a
+power in dBW, not a loss; only the differences between fold factors matter.
 
 **K2's search picks −290 m/s², not the true −294.20.** The grid steps 10 m/s², and the stage
 checks the choice within one step (`acceleration_tolerance_mps2`). The curve changes 0.5 dB over
@@ -322,13 +322,15 @@ the whole −400 to −200 grid, and −290 costs under 0.001 dB against the tru
 ## Limits
 
 - **One fold factor across the band.** `fold_factor_search` refuses a target whose band edges round
-  to different $\kappa$ ([the table](#quantities-and-equations) gives K3's). `keystone`, and
-  `[migration]` without a fold-factor search (`fold_factor_max = 0`, as in K1 and K2), make no
-  such check and lose in silence. On K1's radar the loss starts past 745.75 m/s of range rate,
-  closing or receding: 1.3 dB at −750 m/s, and 4.4 dB at −760 m/s, the fastest rate K1's
-  `[detection] max_bistatic_range_rate_mps` allows. Richards' memo sets the case aside, in its
-  footnote 7. The treatment in the literature, a half-PRF shift before the keystone
-  (Lei et al., *unverified*), is not built.
+  to different $\kappa$ ([the table](#quantities-and-equations) gives K3's). On noise alone it also
+  refuses at random, since it reads the brightest cell's Doppler: 25 of 200 noise-only K3 bursts,
+  each refusal stopping the `rd` stage. `keystone`, and `[migration]` without a fold-factor search
+  (`fold_factor_max = 0`, as in K1 and K2), make no such check and lose in silence. On K1's radar
+  the edge is 745.75 m/s of range rate, closing or receding. Closing, the loss grows towards it,
+  from 0.08 dB at K1's −680 m/s to 0.16 dB at −745 m/s and 0.23 dB at the edge, then climbs
+  steeply past it: 1.3 dB at −750 m/s, 4.4 dB at −760 m/s. Richards' memo sets the case aside, in
+  its footnote 7. The treatment in the literature, a half-PRF shift before the keystone (Lei et
+  al., *unverified*), is not built.
 - **One $\kappa$ and one acceleration for the whole map.** The keystone holds every target at
   once, but both searches keep the brightest peak, so a second target at another fold or
   acceleration is corrected with the first's.

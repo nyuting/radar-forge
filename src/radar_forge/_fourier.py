@@ -1,4 +1,6 @@
-r"""Interpolation on Fourier coefficients: private, shared by the migration and chip modules.
+r"""Interpolation on Fourier coefficients: private, shared by ``migration`` and ``datachip``.
+
+The guide page is ``docs/user-guide/07-range-migration.md``.
 
 References
 ----------
@@ -21,15 +23,15 @@ def aboutanios_mulgrew(
     r"""Return a tone's frequency, DFT bins, refined from its peak bin by Aboutanios-Mulgrew.
 
     Each iteration adds :math:`\tfrac12\mathrm{Re}[(X_+ + X_-)/(X_+ - X_-)]`, :math:`X_\pm` the
-    DTFT half a bin either side of the estimate [1]_; exact on a noiseless tone. Fewer than two
-    samples, or equal coefficients, leave the estimate where it is.
+    DTFT half a bin either side of the estimate [1]_. On a noiseless tone each iteration cuts the
+    error by orders of magnitude, more the more samples, until rounding. Fewer than two samples,
+    or equal coefficients, leave the estimate where it is.
     """
     n_samples = samples.size
     if n_samples < 2:
         return peak_bin
     index = np.arange(n_samples)
     estimate = peak_bin
-    # Each iteration refines the last; two reach a noiseless tone to rounding.
     for _ in range(n_iterations):
         plus, minus = (
             samples @ np.exp(-2j * np.pi * index * (estimate + half) / n_samples)
