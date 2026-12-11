@@ -232,8 +232,10 @@ class RangeDopplerProduct:
 
     Both axes are circles: a fractional index converts by the axis's own uniform formula, so an
     index past the last bin lies across the wrap, and a rate folds into
-    ``(-period/2, +period/2]``, period = :attr:`rate_period_mps`. A noise burst's range axis is
-    a window of lags instead, which does not wrap: ``range_wraps`` is ``False``.
+    ``(-period/2, +period/2]``, period = :attr:`rate_period_mps`. Two range axes are windows
+    instead. A range-gated map's ends are not neighbours, though ``range_wraps`` stays ``True``:
+    a range still folds into its index by the period (:meth:`index_of`). A noise burst's lags do
+    not wrap: ``range_wraps`` is ``False``.
     The rate axis falls with index, its sign from :func:`~radar_forge.dsp.doppler_bin_centres_mps`.
     ``range_period_m`` is the range circle's circumference, m: the axis's span, except that a
     range-gated map is a window on a circle c times the PRI round

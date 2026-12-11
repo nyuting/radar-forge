@@ -237,7 +237,7 @@ def cfar_detect_2d(
 ) -> tuple[NDArray[np.bool_], NDArray[np.float64]]:
     """Detect the cells above a CFAR threshold from a ring over the last two axes.
 
-    ``variant``, ``rank`` and the return are as in :func:`cfar_detect`. GO and SO split the ring
+    ``variant`` and ``rank`` are as in :func:`cfar_detect`. GO and SO split the ring
     into the cells beyond the cell under test along the last axis, plus those beyond it along
     the first in its own column, and the mirror image of that.
 
@@ -250,6 +250,11 @@ def cfar_detect_2d(
         along the other; ``n_train`` zero with ``n_guard`` non-zero is refused.
     wrap_axes : tuple of int, optional
         Circular axes among the last two, counted from the end: ``(-2,)`` for Doppler.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        ``(detected, threshold_w)``, each the shape of ``power_w``; ``nan`` where untested.
     """
     values_w = _power(power_w, min_ndim=2)
     circular_axes = {_axis(axis, values_w.ndim) for axis in wrap_axes}

@@ -49,8 +49,9 @@ your own script. Leave `src/` alone. SciPy, a core dependency, has the distribut
 - Useful entry points:
   - `radar_forge.detection`: `cfar_threshold_factor`, `cfar_probability_of_false_alarm`,
     `cfar_detect`, `cfar_detect_2d`. Each detector returns its threshold beside the detections;
-    the noise estimate alone (`cfar_noise_estimate_w` before) is no longer public. Read the
-    module docstring; it explains what each variant assumes.
+    the noise estimate alone (`cfar_noise_estimate_w` before) is no longer public. Read
+    [page 5's step 3](../user-guide/05-detection.md#how-it-works-step-by-step); it explains what
+    each variant assumes.
   - `radar_forge.signal.thermal_noise`: complex Gaussian noise of any shape.
   - `radar_forge.pipeline.range_doppler_product`, and the
     [noise-only maps recipe](track-before-detect.md#noise-only-maps), if you want maps with
