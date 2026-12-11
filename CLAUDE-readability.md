@@ -11,8 +11,10 @@ scripts and every report live on the owner's Mac in
 ## Where things stand
 
 Wave 1 (pages 05, 07 and 09) runs: three unit leads restarted on 2026-12-11 from
-`unit-lead-wave1-resume.md` in the scratch folder. Unit 09 is merged; unit 07 is done and waits
-on its slow tests; unit 05 runs. Waves 2 to 4 wait. The owner chose, on 2026-12-11, to finish
+`unit-lead-wave1-resume.md` in the scratch folder. Units 09 and 07 are merged; unit 05 has bug
+23 written and checked, and bug 32 and its code judge left. Since the second 5-hour stop, the
+pass lead is Opus 5.5 at high effort, which also leads unit 05, and a Fable session checks it
+(`pass-lead-wave1-finish.md` in the scratch folder). Waves 2 to 4 wait. The owner chose, on 2026-12-11, to finish
 wave 1 as page-and-code pairs and stop there for this week's usage.
 
 - **The pass branch** restarted at `main` (`cc19d25`, pull request 17, which holds everything
@@ -27,8 +29,8 @@ wave 1 as page-and-code pairs and stop there for this week's usage.
 
 | Unit | Modules | Page | Left to do |
 | :-- | :-- | :-- | :-- |
-| 05 detection | `detection`, `pipeline` | round 3 written; judge ran | the judge's fixes, confirmed by a fresh Fable judge; code round; bugs 5 and 23; the rename below |
-| 07 range migration | `migration`, `verify/keystone`, `_fourier` | done: page, code, bugs 11 and 25 | its slow tests at the rebased tip, then merge |
+| 05 detection | `detection`, `pipeline` | page, code round, rename and bug 5 committed | commit bug 23; fix bug 32; the Fable code judge; merge |
+| 07 range migration | `migration`, `verify/keystone`, `_fourier` | done and merged | nothing |
 | 09 leakage cancellation | `clutter`, `verify/leakage` | done and merged | nothing |
 | 06 tracking | `scan_tracker`, nine `tracking/` modules | as on `main` | wave 2 |
 | 08 the data chip | `datachip` | new | wave 2 |
@@ -78,7 +80,10 @@ and lead); code cold reads `migration` 0/6/0/0 before, 1/5/0/0 after, `verify/ke
 1/5/0/0 both; checker 2/0/6/4, every FALSE and RULE taken; trim −26 lines; the Fable code judge
 found 4 FALSE and 7 LOST, five LOST fixed and two reached by pointers. Left open: the page is
 375 lines against 323 at round 1; `migration.py` is 714 lines (R10 warns past 500); the page's
-steps are not numbered in the order the chain runs.
+steps are not numbered in the order the chain runs. Merged at `b44fcf2`, rebased on `1feca1e`
+with no code change: `make lint type`, `make test-fast` (1949 passed, 1 skipped), slow
+`test_migration.py` and `test_datachip.py` (12 passed, in 2 minutes on a quiet machine), the
+keystone working-set benchmark (4 passed).
 
 **09 leakage cancellation.** A new page, 330 lines at round 1, 344 now; opening 56 lines.
 - round 1: whole 8/5/0/0, opening 5/3/1/0, segment 3/2/0/0; checker 5/1/5/7; trim -4;
@@ -106,10 +111,13 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
 
 - **5, confirmed.** Two bursts at one PRF load, then the range-Doppler stage stops with
   `ValueError: the two rate periods must be different.`
-- **23.** `pipeline._detect` wraps a map's range axis (`wrap=True`, `wrap_axes=(0, 1)`, a
+- **23, fix written and checked by Fable** (unit 05). `pipeline._detect` wraps a map's range axis (`wrap=True`, `wrap_axes=(0, 1)`, a
   circular `_merge_sidelobes`) when `range_wraps` is false, on noise maps and range-gated maps
   alike. Scenario 005: a false alarm or two at the window's ends in 11 to 14 scans of 120. At
-  1e-6 it moves the CFAR shortfall from 0.85 dB to 1.04 dB.
+  1e-6 it moves the CFAR shortfall from 0.85 dB to 1.04 dB. The fix wraps range only when the
+  axis spans its range period; every `[verify]` check of 004 and 005 reads the same, and the
+  golden fingerprints of K1 and K2 drop from 7 to 6 detections in scan 0 (the owner,
+  2026-12-11: in the fix commit).
 - **11, fixed** on unit 07's branch: `pulse_compress` compresses each channel of a whole-PRI
   cube as its own stream.
 - **24, left as a documented limit** (unit 07 numbered it 23). The keystone at fold factor 0
@@ -130,6 +138,9 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
   on noise-only bursts, 25 of 200 scenario-004 fold-factor seeds, which stops the
   range-Doppler stage. A fix changes what a refusal does (a flag, not an error); page 7's
   Limits say so.
+
+- **32, to fix in unit 05** (its lead numbered it 27): a NaN `merge_range_bins` or
+  `mean_shift_bandwidth_bins` passes the settings checks.
 
 Each fix has a test seen failing first (`work/page-NN/bugs/`). No scenario 005 `[verify]`
 outcome moved.
@@ -168,14 +179,17 @@ outcome moved.
   - a printed number is cut only when another tested block still prints it;
   - a standard deviation is a sigma, the code's `sigma_*`; an error is one draw;
   - a signature shows every default as the code has it, or none; "calls" only of a real call.
-
 - **Public renames** proposed by unit 07: `compensate_migration(keystone=)` to
   `interpolation=`; `CompensatedPulses.fold` and `.rate`;
-  `FoldFactorSearch.doppler_cycles_per_pulse`; `RangeSpectrum.data_rfst()`; the stage `verify/keystone` to `verify/migration`. By unit 09:
-  `ls_cancel_sliding(n_samples_per_block=)`,
-  `doppler_notch_response_linear(n_samples_cancellation=)`, `Context.cancelled`. Each needs a second agent's view (`work/page-NN/writer-code.md`).
+  `FoldFactorSearch.doppler_cycles_per_pulse`; `RangeSpectrum.data_rfst()`; the stage
+  `verify/keystone` to `verify/migration`. By unit 09: `ls_cancel_sliding(n_samples_per_block=)`,
+  `doppler_notch_response_linear(n_samples_cancellation=)`, `Context.cancelled`. Each needs a
+  second agent's view (`work/page-NN/writer-code.md`).
 - **Wording** (unit 09): the glossary's batch row, `settings.py`'s "batch" messages, "full-CPI"
   in two scenario 005 TOMLs; the guide README's intro still says "pages 2 to 6" (unit 07).
+- **`verify/chain.py`'s Pfa measurement** still runs `cfar_detect(wrap=True)` on gated and noise
+  maps, which the pipeline now clips. Both aim at the same Pfa; mirroring the pipeline would move
+  K1 to K3's measured numbers. Left as is (the owner, 2026-12-11).
 - **Guards written twice**, in `clutter` and `settings` (unit 09).
 - **Citations the code round dropped or coarsened** (unit 09): Colone's equation numbers,
   Haykin §9.8, Widrow §III, Kulpa, Bussgang eq. (20); for the owner, who has the texts.
