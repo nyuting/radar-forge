@@ -9,6 +9,7 @@ and the fold-factor search, 100 and 200 trials.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -30,7 +31,7 @@ from radar_forge.migration import (
     second_order_keystone,
 )
 from radar_forge.pipeline import synthesise
-from radar_forge.radar import TargetGeometry
+from radar_forge.radar import Radar, TargetGeometry
 from radar_forge.scenario import load_scenario, truth_geometry
 from radar_forge.signal import RangeGate, lfm_chirp
 
@@ -342,6 +343,83 @@ class TestIntegratedPeak:
         assert abs(10 * np.log10(peak.power_linear / (64**2 * single))) < 0.01
         np.testing.assert_allclose(peak.doppler_bin, 10.37, atol=1e-6)
         np.testing.assert_allclose(peak.range_bin, 20.4375, atol=1e-12)
+
+
+_SPECTRUM_HZ = {"carrier_frequency_hz": CARRIER_HZ, "sample_rate_hz": SAMPLE_RATE_HZ}
+_FOLD_SEARCH = {**_SPECTRUM_HZ, "bandwidth_hz": BANDWIDTH_HZ, "fold_factor_max": 1}
+_RATE_SEARCH = {**_SPECTRUM_HZ, "prf_hz": PRF_HZ, "accelerations_mps2": [0.0]}
+
+
+class TestRefusals:
+    @pytest.mark.parametrize(
+        ("call", "message"),
+        [
+            pytest.param(
+                lambda d, r: compensate_migration(d, r, method="kestone"),
+                "method must be one of",
+                id="unknown method",
+            ),
+            pytest.param(
+                lambda d, r: compensate_migration(d, r, keystone="cz"),
+                "keystone must be one of",
+                id="unknown keystone",
+            ),
+            pytest.param(
+                lambda d, r: compensate_migration(d, r, method="keystone", fold_factor_max=-2),
+                "fold_factor_max must be >= 0",
+                id="negative fold_factor_max",
+            ),
+            pytest.param(
+                lambda d, r: compensate_migration(d, r, method="none", fold_factor_max=1),
+                "needs a keystone method",
+                id="fold search without a keystone",
+            ),
+            pytest.param(
+                lambda d, r: compensate_migration(d, r, method="none", accelerations_mps2=[0.0]),
+                "accelerations_mps2 goes with",
+                id="acceleration search without a keystone",
+            ),
+            pytest.param(
+                lambda d, r: compensate_migration(
+                    d, r, method="keystone", accelerations_mps2=[0.0]
+                ),
+                "accelerations_mps2 goes with",
+                id="acceleration search with the plain keystone",
+            ),
+            pytest.param(
+                lambda d, r: keystone(d, **_SPECTRUM_HZ, method="cz"),
+                "method must be one of",
+                id="keystone, unknown method",
+            ),
+            pytest.param(
+                lambda d, r: fold_factor_search(d, **_FOLD_SEARCH, method="cz"),
+                "method must be one of",
+                id="fold search, unknown method",
+            ),
+            pytest.param(
+                lambda d, r: second_order_keystone(d, **_SPECTRUM_HZ, method="lanczos"),
+                "method must be one of",
+                id="second-order keystone, unknown method",
+            ),
+            pytest.param(
+                lambda d, r: keystone(d, **_SPECTRUM_HZ, fold_factor=1.5),
+                "fold_factor must be an integer",
+                id="non-integer fold factor",
+            ),
+            pytest.param(
+                lambda d, r: doppler_rate_compensation(d, **_RATE_SEARCH, jerks_mps3=[]),
+                "non-empty vectors",
+                id="empty jerks",
+            ),
+        ],
+    )
+    def test_a_bad_argument_is_refused_naming_it(
+        self, call: Callable[[np.ndarray, Radar], object], message: str
+    ) -> None:
+        """Each bad argument raises ``ValueError`` naming it, as ``MigrationSettings`` does."""
+        radar = load_scenario(REPO / "config" / "scenario_004_keystone_k1.toml").radar
+        with pytest.raises(ValueError, match=message):
+            call(_model_cube([0.0], [20.0], n_pulses=16), radar)
 
 
 @pytest.fixture(scope="module")

@@ -30,6 +30,7 @@ References
 
 from __future__ import annotations
 
+import operator
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Literal, get_args
@@ -184,9 +185,11 @@ def keystone(
     :math:`F`, the whole PRFs folded away, is put back by :math:`e^{+j 2\pi F m f_0/(f_0 + f)}`
     (Richards [8]_, eq. 16).
     """
-    if method not in KEYSTONE_METHODS:
-        msg = f"method must be one of {KEYSTONE_METHODS}; got {method!r}."
-        raise ValueError(msg)
+    try:
+        operator.index(fold_factor)
+    except TypeError:
+        msg = f"fold_factor must be an integer; got {fold_factor!r}."
+        raise ValueError(msg) from None
     spectrum = range_spectrum(data_rfst, sample_rate_hz=sample_rate_hz, n_range_fft=n_range_fft)
     slow_time_scale = _keystone_scale(spectrum.range_frequency_hz, carrier_frequency_hz)
     rescaled = _interpolate_slow_time(spectrum.spectrum, slow_time_scale, method)
@@ -249,8 +252,11 @@ def _interpolate_slow_time(
     with :math:`k' = k + h` a chirp-z transform along :math:`W = e^{j 2\pi s/N}` of the slow-time
     DFT shifted by :math:`h`, times :math:`e^{-j 2\pi s h m/N}`; a keystone by such a scaled
     transform needs no interpolation kernel (Zhu [2]_). Bluestein's convolution [5]_ does every
-    frequency in one batch.
+    frequency in one batch. Every keystone comes here, so this refuses an unknown ``method``.
     """
+    if method not in KEYSTONE_METHODS:
+        msg = f"method must be one of {list(KEYSTONE_METHODS)}; got {method!r}."
+        raise ValueError(msg)
     if method == "sinc":
         by_frequency = np.moveaxis(spectrum, 1, 0)  # (M, n_pulses[, n_rx])
         return np.moveaxis(_sinc_rescale(by_frequency, slow_time_scale), 1, -1)
@@ -410,7 +416,7 @@ def fold_factor_search(
         msg = (
             f"the target at {doppler_cycles:.4f} PRFs of Doppler spans fold factors "
             f"{np.floor(edges + 0.5).astype(int).tolist()} across the band: one fold factor "
-            "cannot keystone it, a case this implementation does not treat (Huang [3])."
+            "cannot keystone it, a case Richards' memo sets aside (its footnote 7)."
         )
         raise ValueError(msg)
     if fold_factor:
@@ -491,7 +497,7 @@ def doppler_rate_compensation(
     spectrum = range_spectrum(data, sample_rate_hz=sample_rate_hz, n_range_fft=n_range_fft)
     accelerations = np.atleast_1d(np.asarray(accelerations_mps2, dtype=np.float64))
     jerks = np.atleast_1d(np.asarray(0.0 if jerks_mps3 is None else jerks_mps3, np.float64))
-    if accelerations.ndim != 1 or jerks.ndim != 1 or not accelerations.size:
+    if accelerations.ndim != 1 or jerks.ndim != 1 or not accelerations.size or not jerks.size:
         msg = "accelerations_mps2 and jerks_mps3 must be non-empty vectors."
         raise ValueError(msg)
     n_pulses, ndim = data.shape[0], data.ndim
@@ -640,6 +646,8 @@ class CompensatedPulses:
 
 # compensate_migration's ``keystone`` argument names the interpolation and hides the function.
 _keystone = keystone
+# The methods ``MigrationSettings.method`` allows.
+_MIGRATION_METHODS = ("none", "keystone", "keystone_doppler_rate")
 
 
 def compensate_migration(
@@ -655,8 +663,23 @@ def compensate_migration(
 
     ``method`` ``"keystone"`` keystones, searching the fold factor when ``fold_factor_max`` is
     positive; ``"keystone_doppler_rate"`` then searches ``accelerations_mps2`` with the
-    Doppler-rate filter. ``keystone`` names the interpolation, ``"czt"`` or ``"sinc"``.
+    Doppler-rate filter. ``keystone`` names the interpolation, ``"czt"`` or ``"sinc"``. It refuses
+    what ``MigrationSettings`` refuses: an unknown ``method`` or ``keystone``, and a search its
+    ``method`` does not run.
     """
+    if method not in _MIGRATION_METHODS:
+        msg = f"method must be one of {list(_MIGRATION_METHODS)}; got {method!r}."
+        raise ValueError(msg)
+    if keystone not in KEYSTONE_METHODS:
+        msg = f"keystone must be one of {list(KEYSTONE_METHODS)}; got {keystone!r}."
+        raise ValueError(msg)
+    if fold_factor_max < 0 or (method == "none" and fold_factor_max):
+        msg = f"fold_factor_max must be >= 0, and needs a keystone method; got {fold_factor_max}."
+        raise ValueError(msg)
+    searches = method == "keystone_doppler_rate"
+    if searches != bool(np.asarray(accelerations_mps2).size):
+        msg = 'accelerations_mps2 goes with method = "keystone_doppler_rate" and only with it.'
+        raise ValueError(msg)
     data = np.asarray(data_rfst, dtype=np.complex128)
     if method == "none":
         return CompensatedPulses(data, None, None, None)
@@ -679,7 +702,7 @@ def compensate_migration(
         )
         data = keystoned.data_rfst
     rate = None
-    if method == "keystone_doppler_rate":
+    if searches:
         rate = doppler_rate_compensation(
             data,
             carrier_frequency_hz=carrier_hz,

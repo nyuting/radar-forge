@@ -105,7 +105,8 @@ and step 1 sets its signed frequencies and padding for all of them.
    the burst, splitting the reading past its ends between them. Here slow time starts at pulse
    0, the scan's truth time, so the echo keeps pulse 0's range and all of that reading falls on
    the closing pulses ([they ring](#things-that-look-like-bugs-and-arent)). A carrier at or
-   below $f_s/2$ raises `ValueError`, since $f_c + f$ must stay positive.
+   below $f_s/2$ raises `ValueError`, since $f_c + f$ must stay positive, and so does a
+   `fold_factor` that is not an integer.
 3. **Interpolate slow time.** `keystone(method=)` calls `_interpolate_slow_time`. `method="czt"`,
    the default, is DFT interpolation, the band-limited interpolant the memo's windowed sinc
    approximates. It evaluates the $N$ pulses' DFT at the rescaled times, a **chirp-z transform**
@@ -114,7 +115,9 @@ and step 1 sets its signed frequencies and padding for all of them.
    one call a range frequency, since it takes one spacing `w` a call. Zhu, Li and Zhu keystone by
    such a scaled transform, with no interpolation kernel (*unverified*).
    `method="sinc"` is the baseline, a Hann-tapered sinc eight pulses each side, zero past the
-   burst; the memo's is Hamming-tapered and longer. It loses more ([Try it](#try-it)).
+   burst; the memo's is Hamming-tapered and longer. It loses more ([Try it](#try-it)). Every
+   keystone comes here, so any other `method` raises `ValueError`, in each function that takes
+   one.
 4. **Fold factor (Doppler folded, K3).** Slow time sampled at the PRF sees only $\nu$'s alias, and
    the keystone rescales the alias, so it straightens the wrong walk: K3 keystoned at $\kappa$ = 0
    keeps 62.7 of its 90.2 bins. The fold factor $\kappa$ is put back after the rescaling by
@@ -136,10 +139,10 @@ and step 1 sets its signed frequencies and padding for all of them.
    prf_hz=, accelerations_mps2=, jerks_mps3=None)` multiplies by $H$ for each trial $a$, a bistatic
    acceleration in m/s², positive receding, and keeps the brightest. It returns a
    `DopplerRateCompensation`: the curve `integrated_peak_linear`, `(n_accelerations, n_jerks)`,
-   and the best `acceleration_mps2`, applied in `data_rfst`. An empty `accelerations_mps2` raises
-   `ValueError`. Huang et al. derive $H$ by substituting the keystone into the echo
-   (*unverified*). Each trial is scored on the five range bins about the input's brightest cell,
-   with $H$ at $f = 0$: the rest of $H$ only straightens that range curvature. The stage calls
+   and the best `acceleration_mps2`, applied in `data_rfst`. An empty `accelerations_mps2` or
+   `jerks_mps3` raises `ValueError`. Huang et al. derive $H$ by substituting the keystone into the
+   echo (*unverified*). Each trial is scored on the five range bins about the input's brightest
+   cell, with $H$ at $f = 0$: the rest of $H$ only straightens that range curvature. The stage calls
    this filter the **dechirp**: it removes a chirp in slow time, not
    [page 3](03-waveforms-and-signals.md)'s FMCW deramp. On a cube not keystoned it only dechirps,
    and the walk stays.
@@ -171,7 +174,8 @@ and step 1 sets its signed frequencies and padding for all of them.
    `pipeline.range_doppler_product(..., migration=)` calls it with the TOML's `[migration]`,
    `settings.MigrationSettings`: `method`, `keystone` (`"czt"` or `"sinc"`), `fold_factor_max`,
    and `acceleration_search_mps2 = [low, high, step]`, bistatic and inclusive, which becomes
-   `accelerations_mps2`. `MigrationSettings` refuses a search its method does not run.
+   `accelerations_mps2`. `MigrationSettings` refuses a search its method does not run, and so
+   does `compensate_migration`, with an unknown `method` or `keystone` too.
 
 ## Try it
 
