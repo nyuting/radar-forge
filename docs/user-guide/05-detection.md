@@ -43,9 +43,10 @@ strongest, out of the estimate: without them its own cells can raise its thresho
 
 **The whole method** turns a burst's map into plots ([the steps](#how-it-works-step-by-step)).
 Square each cell for its power. Threshold it at $\alpha_{\mathrm{cfar}}$ times its training cells'
-mean, the window wrapping round range. Group touching crossings into detections; drop the
-sidelobes. Read each kept detection's range and folded rate, each with a standard deviation (sigma), off the map's axes:
-a plot. With two bursts at different PRFs, pair their plots by range and unfold the rate.
+mean, the window wrapping round range where the map holds the whole range circle. Group touching
+crossings into detections; drop the sidelobes. Read each kept detection's range and folded rate,
+each with a standard deviation (sigma), off the map's axes: a plot. With two bursts at different
+PRFs, pair their plots by range and unfold the rate.
 
 ## Quantities and equations
 
@@ -63,7 +64,7 @@ connected cells.
 | Threshold | $T$ | $T = \alpha_{\mathrm{cfar}} \hat{P}_n$ | `cfar_detect` returns `(detected, threshold_w)` | — |
 | CA false-alarm probability | $P_{fa}$ | $P_{fa} = \left( 1 + \alpha_{\mathrm{cfar}} / M \right)^{-M}$ | `cfar_probability_of_false_alarm` | 1e-5 |
 | CA threshold factor | $\alpha_{\mathrm{cfar}}$ | $\alpha_{\mathrm{cfar}} = M \left( P_{fa}^{-1/M} - 1 \right)$ | `cfar_threshold_factor` | 13.856 (11.417 dB) |
-| Reference cells a clipped cell keeps, $i$ cells from an end | $M_c$ | $N_{\mathrm{train}} + \min(N_{\mathrm{train}}, \max(0, i - N_{\mathrm{guard}}))$ | inside `cfar_detect` | 16 for $i \le 4$, 22 at $i = 10$; the pipeline wraps, so never clips |
+| Reference cells a clipped cell keeps, $i$ cells from an end | $M_c$ | $N_{\mathrm{train}} + \min(N_{\mathrm{train}}, \max(0, i - N_{\mathrm{guard}}))$ | inside `cfar_detect` | 16 for $i \le 4$, 22 at $i = 10$; scenario 003's map wraps, so never clips |
 | CA factor at a clipped cell | $\alpha_{\mathrm{cfar}}$ | $M_c \left( P_{fa}^{-1/M_c} - 1 \right)$ | inside `cfar_detect` | $22\,(10^{5/22} - 1)$ = 15.127 (11.798 dB) at $M_c$ = 22; 16.856 (12.268 dB) at 16 |
 | Factor if the noise power were known | — | $-\ln P_{fa}$ | — | 11.513 (10.612 dB) |
 | GO and SO factors, on a half-window mean | $\alpha_{\mathrm{cfar}}$ | Gandhi and Kassam's closed forms | `cfar_threshold_factor(variant=)` | 12.561 (10.990 dB), 18.274 (12.618 dB) |
@@ -108,7 +109,7 @@ each burst's map, in `pipeline._burst_plots`, step 2 inside `cfar_detect`, and s
    steadies, so the factor falls (32 per side: 12.613, 11.008 dB) and weaker targets cross. The
    cost: a window of 73 cells, not 41, more often takes in a second target or a clutter edge, which
    raises the estimate and hides the target. The pipeline passes the table's `pfa`, `n_train`,
-   `n_guard` and `variant`, along range (`axis=-1`) with `wrap=True`. The four variants are
+   `n_guard` and `variant`, along range (`axis=-1`), wrapping as step 4 says. The four variants are
    `phased.CFARDetector`'s four (`'CA'`, `'GOCA'`, `'SOCA'`, `'OS'`):
    - `"ca"`: the mean of all $M$. Best in uniform noise.
    - `"go"`: the greater of the two half-window means. Fewer false alarms at a clutter edge.
@@ -120,8 +121,9 @@ each burst's map, in `pipeline._burst_plots`, step 2 inside `cfar_detect`, and s
    end and on at the other, and every cell keeps all $M$; an axis shorter than the window raises
    `ValueError`. Doppler is a circle, and so is an FMCW or pulsed map's range, at its range period;
    a range-gated map's range is a window on that circle, and a noise map's a window of lags
-   (`RangeDopplerProduct`'s docstring). Neither window wraps, yet the pipeline wraps both
-   ([Limits](#limits)). With `wrap=False` the cells a window loses are left out, and the cell is
+   (`RangeDopplerProduct`'s docstring). Neither window wraps: the cells past its ends were never
+   recorded. So the pipeline passes `wrap=True` only when the range axis spans its range period,
+   and clips a window. With `wrap=False` the cells a window loses are left out, and the cell is
    calibrated for the $M_c$ it keeps: tested at the design $P_{fa}$, with a higher threshold. CA
    uses the factor for $M_c$. GO and SO need two equal halves, so they fall back to CA over the
    cells left. OS reads rank $k - (M - M_c)$ of the cells left, and below rank 1 leaves the cell
@@ -143,8 +145,8 @@ each burst's map, in `pipeline._burst_plots`, step 2 inside `cfar_detect`, and s
    that default. `label_connected_cells(mask, wrap_axes=)` labels them: the same groups as Rosenfeld
    and Pfaltz's labelling (*unverified*) and `scipy.ndimage.label` with its default structure. The
    library labels them itself because `ndimage.label` cannot join the two ends of a circular axis,
-   and the library's labeller visits only the crossings. The pipeline passes `wrap_axes=(0, 1)`:
-   without Doppler, a target on the rate wrap is two detections.
+   and the library's labeller visits only the crossings. The pipeline passes `wrap_axes=(0, 1)`, or
+   `(0,)` on a window: without Doppler, a target on the rate wrap is two detections.
 
    With `bandwidth_bins=` (the table's `mean_shift_bandwidth_bins` above 0), each crossing instead
    joins the mode of the power it climbs to, under `clustering.mean_shift`'s flat window of that
@@ -155,17 +157,16 @@ each burst's map, in `pipeline._burst_plots`, step 2 inside `cfar_detect`, and s
    min_samples=, period=)` groups points off the grid instead, such as plots refined off it or
    gathered over several bursts: DBSCAN, one radius per column, a period on each circular one,
    `-1` for noise. The pipeline does not call it.
-7. **Drop the sidelobes.** `pipeline._drop_sidelobes` takes the detections strongest first and
-   drops one when a detection it has already kept lies within `merge_range_bins` range cells,
-   measured round the range circle (0 keeps all). A dropped detection blocks nothing: of three at
-   range cells 10.0, 10.8 and 11.7, in falling strength, it keeps 10.0 and 11.7, though 11.7 lies
-   0.9 cells from the stronger 10.8. Scenario 001's map has no Doppler taper, so a strong target
-   spreads sidelobes down its range column, and they cross: at scan 1 eight groups share the column.
-   One point target cannot give two returns at one range, so the library keeps one plot per range
-   cell, its own simplification ([Limits](#limits)). The established cures, *unverified*, keep
-   sidelobes under the threshold instead: a slow-time taper
-   ([page 4](04-range-doppler-processing.md)), CFAR along Doppler or in 2-D, or a local-maximum
-   test.
+7. **Drop the sidelobes.** `pipeline._drop_sidelobes` takes the detections strongest first and drops
+   one when a detection it has already kept lies within `merge_range_bins` range cells, measured
+   round the range circle, or straight across a window (0 keeps all). A dropped detection blocks
+   nothing: of three at range cells 10.0, 10.8 and 11.7, in falling strength, it keeps 10.0 and
+   11.7, though 11.7 lies 0.9 cells from the stronger 10.8. Scenario 001's map has no Doppler taper,
+   so a strong target spreads sidelobes down its range column, and they cross: at scan 1 eight
+   groups share the column. One point target cannot give two returns at one range, so the library
+   keeps one plot per range cell, its own simplification ([Limits](#limits)). The established cures,
+   *unverified*, keep sidelobes under the threshold instead: a slow-time taper ([page
+   4](04-range-doppler-processing.md)), CFAR along Doppler or in 2-D, or a local-maximum test.
 8. **Make plots.** `RangeDopplerProduct.range_at_index_m` and `.rate_at_index_mps` turn each kept
    centroid into a bistatic range and a folded rate, through the map's own axes, whose rate falls
    with bin index (`RangeDopplerProduct`'s docstring). Each sigma is one bin over $\sqrt{12}$, the
@@ -366,11 +367,10 @@ than Gaussian noise does the same. Measure on independent, Gaussian cells first.
 - With `wrap=False`, OS leaves a cell untested (threshold `nan`) where its rank $k - (M - M_c)$
   falls below 1. With 16 training and 4 guard cells per side, $k = 16$ leaves five cells at each
   end untested and each lower rank one more; from 17 up, the default 24 included, all are tested.
-- `scan_plots` wraps every map's range axis, a range-gated or noise map's too, whose window does
-  not wrap. A cell near either end borrows the far end's cells, whatever they hold, at a factor up
-  to 1.04 dB below clipping's (scenario 005's $P_{fa}$, 1e-6), and crossings at the two ends join
-  into one plot past the window's end. In scenario 005 a false alarm or two changes in 11 to 14
-  scans of each TOML's 120; no target's plot does.
+- `scan_plots` clips the CFAR window at the ends of a range-gated or noise map's range axis
+  (step 4). A cell within $N_{\mathrm{guard}} + N_{\mathrm{train}}$ cells of an end keeps fewer
+  reference cells, so a target there needs more SNR: up to 1.04 dB at scenario 005's $P_{fa}$,
+  1e-6.
 - Two bursts cannot unfold a rate when their rate periods $\lambda\,\mathrm{PRF}$ are equal, as
   with one PRF at one carrier, or when half the smaller is at least
   `max_bistatic_range_rate_mps`, where nothing folds. `load_scenario` refuses such a pair with

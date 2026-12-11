@@ -79,7 +79,7 @@ class Target:
 
 @dataclass(frozen=True)
 class DetectionSettings:
-    """``[detection]``: CFAR along each map's range axis, which wraps, then sidelobe merging.
+    """``[detection]``: CFAR along each map's range axis, then sidelobe merging.
 
     Taken strongest first, a detection within ``merge_range_bins`` range bins of one already
     kept is taken for its Doppler sidelobe and dropped, a single-target simplification for an

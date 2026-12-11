@@ -424,8 +424,17 @@ def scan_plots(products: Sequence[RangeDopplerProduct], settings: DetectionSetti
 def _burst_plots(
     product: RangeDopplerProduct, settings: DetectionSettings, burst_index: int
 ) -> Plots:
-    """Return one burst's plots: CFAR along range, crossings grouped, sidelobes dropped."""
+    """Return one burst's plots: CFAR along range, crossings grouped, sidelobes dropped.
+
+    Range wraps only on a map whose axis is its whole range circle; a range-gated window or a
+    noise map's lags clip at their ends.
+    """
     power_w = np.abs(product.rd_map) ** 2
+    n_range_bins = power_w.shape[1]
+    # The cells past a window's ends were never recorded: the far end is not a neighbour.
+    circular = (
+        product.range_wraps and round(product.range_period_m / product.range_bin_m) == n_range_bins
+    )
     detected, threshold_w = cfar_detect(
         power_w,
         settings.pfa,
@@ -433,28 +442,28 @@ def _burst_plots(
         n_guard=settings.n_guard,
         variant=settings.variant,
         axis=-1,
-        wrap=True,
+        wrap=circular,
     )
     bandwidth = settings.mean_shift_bandwidth_bins
     detections = cluster_detections(
         detected,
         power_w,
         threshold_w=threshold_w,
-        wrap_axes=(0, 1),
+        wrap_axes=(0, 1) if circular else (0,),
         bandwidth_bins=bandwidth if bandwidth > 0.0 else None,
     )
-    kept = _drop_sidelobes(detections, settings.merge_range_bins, power_w.shape[1])
+    kept = _drop_sidelobes(detections, settings.merge_range_bins, n_range_bins, circular=circular)
     return _make_plots(product, kept, burst_index, settings.max_bistatic_range_rate_mps)
 
 
 def _drop_sidelobes(
-    detections: list[Detection], merge_range_bins: float, n_range_bins: int
+    detections: list[Detection], merge_range_bins: float, n_range_bins: int, *, circular: bool
 ) -> list[Detection]:
     """Keep each detection unless one already kept lies within ``merge_range_bins`` range bins.
 
-    The gap is measured round the range circle; 0 keeps all. It relies on
-    :func:`~radar_forge.detection.cluster_detections`' order, strongest first, and reads the
-    range index, ``centroid_index[1]``.
+    The gap is measured round the range circle when ``circular``, else straight; 0 keeps all.
+    It relies on :func:`~radar_forge.detection.cluster_detections`' order, strongest first, and
+    reads the range index, ``centroid_index[1]``.
     """
     if merge_range_bins <= 0.0:
         return detections
@@ -462,7 +471,9 @@ def _drop_sidelobes(
     # A loop, because each detection is kept or dropped against those already kept.
     for detection in detections:
         gaps = [abs(detection.centroid_index[1] - other.centroid_index[1]) for other in kept]
-        if all(min(gap, n_range_bins - gap) > merge_range_bins for gap in gaps):
+        if circular:
+            gaps = [min(gap, n_range_bins - gap) for gap in gaps]
+        if all(gap > merge_range_bins for gap in gaps):
             kept.append(detection)
     return kept
 

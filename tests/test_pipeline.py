@@ -35,7 +35,7 @@ from radar_forge.pipeline import (
 )
 from radar_forge.radar import Radar, Receiver, Site, TargetGeometry, Transmitter
 from radar_forge.scenario import RangeGate, load_scenario, truth_geometry
-from radar_forge.settings import CancellationSettings, Target
+from radar_forge.settings import CancellationSettings, DetectionSettings, Target
 from radar_forge.signal import noise_waveform, thermal_noise
 from radar_forge.verify import chain
 
@@ -494,6 +494,33 @@ def test_a_noise_maps_lags_do_not_wrap():
     np.testing.assert_allclose(range_index[0], 10.5, rtol=1e-12)
     assert np.isnan(range_index[1:]).all()
     assert not product.range_wraps
+
+
+@pytest.mark.parametrize(
+    ("range_period_m", "range_wraps", "n_plots"),
+    [
+        (15_000.0, True, 1),  # the axis is its whole circle: bins 0 and 399 are neighbours
+        (30_000.0, True, 2),  # a range-gated window, half its circle
+        (15_000.0, False, 2),  # a noise map's lags
+    ],
+)
+def test_only_a_map_spanning_its_range_circle_joins_its_two_ends(
+    range_period_m, range_wraps, n_plots
+):
+    """Echoes in the first and last range bins join across the wrap only on a whole circle.
+
+    On a window each stays in its own bin: no plot past the last bin's 14 962.5 m.
+    """
+    rd_map = np.ones((64, 400), dtype=complex)
+    rd_map[20, [0, 399]] = 100.0
+    rate_axis_mps = -np.arange(64) * 30.0 / 64
+    product = RangeDopplerProduct(
+        rd_map, 37.5 * np.arange(400), rate_axis_mps, range_period_m, range_wraps
+    )
+    plots = scan_plots([product], DetectionSettings())
+    assert plots.bistatic_range_m.size == n_plots
+    if n_plots == 2:
+        np.testing.assert_allclose(np.sort(plots.bistatic_range_m), [0.0, 14_962.5])
 
 
 def test_the_cancellers_notch_holds_the_maps_noise_level_not_round_off():
