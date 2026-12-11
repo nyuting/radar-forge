@@ -371,10 +371,10 @@ than Gaussian noise does the same. Measure on independent, Gaussian cells first.
   to 1.04 dB below clipping's (scenario 005's $P_{fa}$, 1e-6), and crossings at the two ends join
   into one plot past the window's end. In scenario 005 a false alarm or two changes in 11 to 14
   scans of each TOML's 120; no target's plot does.
-- Two bursts stop at step 9 with `ValueError` when their rate periods $\lambda\,\mathrm{PRF}$ are
-  equal, as with one PRF at one carrier, or when half the smaller is at least
-  `max_bistatic_range_rate_mps`, where nothing folds. Both load without complaint. A scenario
-  holds at most two bursts.
+- Two bursts cannot unfold a rate when their rate periods $\lambda\,\mathrm{PRF}$ are equal, as
+  with one PRF at one carrier, or when half the smaller is at least
+  `max_bistatic_range_rate_mps`, where nothing folds. `load_scenario` refuses such a pair with
+  `ValueError`. A scenario holds at most two bursts.
 
 ## References
 

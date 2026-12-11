@@ -438,6 +438,28 @@ def test_noise_tables_need_a_noise_burst(tmp_path):
         load_scenario(path)
 
 
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # Burst B at burst A's sweep and PRF: equal rate periods, 152.955 m/s each.
+        (
+            "chirp_duration_s = 1.6666666666666667e-4\nprf_hz = 6.0e3\n",
+            "chirp_duration_s = 200.0e-6\nprf_hz = 5.0e3\n",
+        ),
+        # Half the smaller rate period, 76.478 m/s, reaches the search bound: nothing folds.
+        ("max_bistatic_range_rate_mps = 400.0", "max_bistatic_range_rate_mps = 76.0"),
+    ],
+)
+def test_two_bursts_that_cannot_unfold_a_rate_are_refused_at_load(tmp_path, old, new):
+    """A pair whose rate periods are equal, or fold nothing within the bound, fails at load."""
+    text = (REPO / "config" / "scenario_001_fmcw_dual_prf.toml").read_text(encoding="utf-8")
+    assert old in text
+    path = tmp_path / "pair.toml"
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="cannot unfold a rate"):
+        load_scenario(path)
+
+
 def test_cancellation_settings_refuse_what_wiener_smi_cannot_do():
     """Wiener-SMI fits the whole CPI on the linear basis; an extension needs a batch."""
     with pytest.raises(ValueError, match="wiener"):
