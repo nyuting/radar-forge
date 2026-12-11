@@ -196,16 +196,13 @@ outcome moved.
   `doppler_notch_response_linear(n_samples_cancellation=)`, `Context.cancelled`. Each needs a
   second agent's view (`work/page-NN/writer-code.md`).
 - **Wording** (unit 09): the glossary's batch row, `settings.py`'s "batch" messages, "full-CPI"
-  in two scenario 005 TOMLs; the guide README's intro still says "pages 2 to 6" (unit 07).
+  in two scenario 005 TOMLs.
 - **One test for "the range axis spans its circle"** (page 5's code judge):
   `round(range_period_m / range_bin_m) == n_range_bins` is written in `pipeline._burst_plots`
   and `verify/chain.py`'s `_hits`; a property on `RangeDopplerProduct` would hold it once.
 - **`verify/chain.py`'s Pfa measurement** still runs `cfar_detect(wrap=True)` on gated and noise
   maps, which the pipeline now clips. Both aim at the same Pfa; mirroring the pipeline would move
   K1 to K3's measured numbers. Left as is (the owner, 2026-12-11).
-- **The guide README's chain list** (the whole-set check): range migration is numbered step 7,
-  after tracks, though it runs inside step 4; leakage cancellation, also a branch, is an
-  unnumbered paragraph. Giving page 7 page 9's form keeps "pages 2 to 6 follow the chain" true.
 - **Two symbols with two meanings** (the whole-set check): $P$ is a cell's power on page 5 and
   the count of basis columns on page 9; $k$ is Boltzmann's constant in the notation table and
   the OS-CFAR rank on page 5.
@@ -301,7 +298,10 @@ and the three pages together. Every link between pages resolves; no `unambiguous
 function name or banned word (frame, dwell, scalloping) is left in the pages or `src/`; every
 `CLAUDE.md` maths-table name for the seven modules exists. One seam was tested: page 9's "12.37
 dB threshold factor" survives bug 23's clipping, since its aircraft sits 87 cells from the
-window's end. It found nothing false; its three findings are under Proposals. It did not
+window's end. It found nothing false. Of its three findings, two are under Proposals; the
+third is mended (the owner, 2026-12-11): the guide README's chain list numbered range migration
+step 7, after tracks, and now gives it leakage cancellation's form, a stage inside the chain, so
+"pages 2 to 6 follow the chain" holds. It did not
 re-judge each page or module, which the six unit judges did, nor rerun a gate.
 
 ## Usage

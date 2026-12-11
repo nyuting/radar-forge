@@ -32,12 +32,15 @@ flowchart LR
 5. **Detections** ([page 5](05-detection.md)). A constant-false-alarm-rate (CFAR) test in
    `detection` keeps the cells that stand out from their noise; `pipeline.scan_plots` makes plots.
 6. **Tracks** ([page 6](06-tracking.md)). `tracking` links plots, scan after scan, into tracks.
-7. **Range migration** ([page 7](07-range-migration.md)). For a pulsed burst whose target crosses
-   range bins, `migration` holds it in one, between step 4's pulse compression and Doppler FFT.
 
-**Leakage cancellation** ([page 9](09-leakage-cancellation.md)) joins the chain on a noise radar's
-stream, between pages 3 and 4: `clutter` subtracts the radar's own leaked code and near clutter
-before correlation.
+Two more pages cover stages only some radars need, each inside the chain:
+
+- **Range migration** ([page 7](07-range-migration.md)) sits inside step 4, for a pulsed burst
+  whose target crosses range bins: `migration` holds the echo in one bin, between pulse
+  compression and the Doppler FFT.
+- **Leakage cancellation** ([page 9](09-leakage-cancellation.md)) sits between steps 3 and 4, on
+  a noise radar's stream: `clutter` subtracts the radar's own leaked code and near clutter before
+  correlation.
 
 Every page has the same sections, in order: what its step does, quantities and equations, how
 it works step by step, an example, a scenario, things that look like bugs, limits, references.
