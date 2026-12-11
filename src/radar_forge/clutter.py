@@ -35,6 +35,7 @@ from numpy.typing import ArrayLike, NDArray
 from scipy.linalg import cho_factor, cho_solve, lapack
 from scipy.signal import fftconvolve
 
+from radar_forge import _validation
 from radar_forge.units import power_to_db
 
 if TYPE_CHECKING:
@@ -474,8 +475,8 @@ def _odd_order_sequences(
     code: NDArray[np.complex128], odd_orders: Sequence[int]
 ) -> NDArray[np.complex128]:
     """Return each odd order's sequence :math:`|x|^{o_q-1}x`, ``(len(odd_orders), n_samples)``."""
-    orders = tuple(odd_orders)
-    if not orders or len(set(orders)) != len(orders) or any(o < 1 or o % 2 == 0 for o in orders):
+    orders = tuple(_validation.count(f"odd_orders[{i}]", o) for i, o in enumerate(odd_orders))
+    if not orders or len(set(orders)) != len(orders) or any(o % 2 == 0 for o in orders):
         msg = f"odd_orders must be distinct odd positive orders, such as (1, 3); got {orders}."
         raise ValueError(msg)
     magnitude = np.abs(code)

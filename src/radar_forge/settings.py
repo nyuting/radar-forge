@@ -19,6 +19,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import NDArray
 
+from radar_forge import _validation
 from radar_forge.detection import CfarVariant
 from radar_forge.doa import label_parts
 from radar_forge.plot_simulator import ClutterComponent, FixedDiscretes
@@ -279,8 +280,11 @@ class CancellationSettings:
         if not 0.0 <= self.diagonal_loading < math.inf:
             msg = "[cancellation] diagonal_loading is a finite fraction of the mean diagonal, >= 0."
             raise ValueError(msg)
-        orders = self.odd_orders
-        if not orders or len(set(orders)) < len(orders) or any(p < 1 or p % 2 == 0 for p in orders):
+        orders = tuple(
+            _validation.count(f"[cancellation] odd_orders[{i}]", order)
+            for i, order in enumerate(self.odd_orders)
+        )
+        if not orders or len(set(orders)) < len(orders) or any(p % 2 == 0 for p in orders):
             msg = (
                 f"[cancellation] odd_orders must be distinct odd orders, such as [1, 3]; {orders}."
             )
