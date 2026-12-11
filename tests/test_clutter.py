@@ -339,7 +339,7 @@ def test_a_negative_nan_or_infinite_interference_ratio_is_refused(ratio):
 
 
 @pytest.mark.parametrize("order", [1.5, 2.5, 3.0, True, math.nan])
-def test_an_order_that_is_not_a_whole_number_is_refused(code, received, order):
+def test_an_order_that_is_not_an_integer_is_refused(code, received, order):
     """An odd order is an integer: a fraction, a float, a bool or NaN is a TypeError."""
     with pytest.raises(TypeError, match="odd_orders"):
         ls_cancel(code, received, N_TAPS, odd_orders=(1, order))
@@ -349,7 +349,7 @@ def test_an_order_that_is_not_a_whole_number_is_refused(code, received, order):
 
 @pytest.mark.parametrize("orders", [(), (0,), (-1,), (1, 2), (3, 3)])
 def test_orders_that_are_not_distinct_odd_and_positive_are_refused(code, received, orders):
-    """Orders are distinct, odd and at least 1; whole numbers outside that are a ValueError."""
+    """Orders are distinct, odd and at least 1; integers outside that are a ValueError."""
     with pytest.raises(ValueError, match="odd_orders"):
         ls_cancel(code, received, N_TAPS, odd_orders=orders)
     with pytest.raises(ValueError, match="odd_orders"):

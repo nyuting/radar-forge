@@ -55,8 +55,8 @@ _VERIFY_KEYS = (
 def leakage(ctx: stepper.Context) -> stepper.Context:
     """Measure each scan's cancellation: CA, floor rise, SINR loss, target detections; leakage.csv.
 
-    The stage runs no canceller of its own: it takes ``rd``'s cancellations, kept on the context,
-    or runs the scenario's ``[cancellation]`` table as ``rd`` does.
+    After ``rd``, the stage reuses the cancellations ``rd`` kept on the context; run alone, it
+    cancels each scan itself, with the scenario's ``[cancellation]`` table, as ``rd`` does.
     """
     scenario, thresholds = ctx.scenario, stepper.thresholds(ctx, "leakage")
     radar = scenario.radar

@@ -300,9 +300,10 @@ scatters as a noise cell's does; the aircraft adds 4 % to its mean.
   its neighbours: moved to lag 160.5, the far clutter leaves CA at 31.43 dB with 161 taps and
   40.68 dB with 192, which is why $K$ keeps a margin.
 - **`fill_notch` is a heuristic of this library.** It raises the notch to the noise and never
-  lowers a cell. On P1's scan 0 an unloaded whole-CPI or batched fit empties the notch, to
+  lowers a cell, so a notch of noise-like cells averages up to $1 + 1/e$ of the noise power
+  (1.4 dB). On P1's scan 0 an unloaded whole-CPI or batched fit empties the notch, to
   $4 \times 10^{-11}$ of the fill's amplitude. Loading at $10^{-3}$ leaves each of the seven paths
-  in its cell, up to 89.8 times the fill's amplitude (39.07 dB over it): the fill keeps them, and
+  in its cell, up to 89.8 times the fill's amplitude (39.06 dB over it): the fill keeps them, and
   detection finds three clusters there. A sliding fit (3.2 ms blocks, one a side) leaves up to
   0.16 of the fill's amplitude and Wiener-SMI 0.83, which the fill raises. The usual practice
   keeps the notch out of detection's test and training cells (*unverified*).
@@ -332,8 +333,9 @@ scatters as a noise cell's does; the aircraft adds 4 % to its mean.
 
 - B. Widrow, J. R. Glover, J. M. McCool et al., "Adaptive noise cancelling: principles and
   applications," *Proc. IEEE*, vol. 63, no. 12, pp. 1692–1716, 1975, §III (*unverified*).
-- S. Haykin, *Adaptive Filter Theory*, 5th ed., Pearson, 2014, §2.4, §9.2, §9.5 (Wiener-Hopf,
-  data windowing, the normal equations; section headings checked, text *unverified*).
+- S. Haykin, *Adaptive Filter Theory*, 5th ed., Pearson, 2014, §2.4, §9.2, §9.5, §9.7
+  (Wiener-Hopf, data windowing, the normal equations, the projection; section headings checked,
+  text *unverified*).
 - F. Colone, D. W. O'Hagan, P. Lombardo and C. J. Baker, "A multistage processing algorithm for
   disturbance removal and target detection in passive bistatic radar," *IEEE Trans. Aerosp.
   Electron. Syst.*, vol. 45, no. 2, pp. 698–722, 2009 (ECA; *unverified*).

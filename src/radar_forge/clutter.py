@@ -179,34 +179,36 @@ def least_squares_cancel(
     stream = _as_stream(surveillance)
     n_orders, n_samples = order_sequences.shape
     _check_taps(n_taps, n_samples)
-    n_samples_per_batch = n_samples_per_batch or n_samples
+    n_samples_per_block = n_samples_per_batch or n_samples
     if (
-        n_samples % n_samples_per_batch
-        or n_samples_extension % n_samples_per_batch
+        n_samples % n_samples_per_block
+        or n_samples_extension % n_samples_per_block
         or n_samples_extension < 0
     ):
         msg = "n_samples_per_batch must divide the stream, and n_samples_extension be whole blocks."
         raise ValueError(msg)
-    n_blocks = n_samples // n_samples_per_batch
-    n_extension_blocks = n_samples_extension // n_samples_per_batch
-    # Words: a block is n_samples_per_batch samples that share one w (the [cancellation] key says
-    # batch); its window is the samples that fit w; a segment is one FFT's stretch, dividing a
-    # block; a chunk is the windows or segments one pass of a loop holds in memory.
+    n_blocks = n_samples // n_samples_per_block
+    n_extension_blocks = n_samples_extension // n_samples_per_block
+    # Words: a block is n_samples_per_block samples that share one w, n_samples_per_batch or the
+    # CPI for 0 (the [cancellation] key says batch); its window is the samples that fit w; a
+    # segment is one FFT's stretch, dividing a block; a chunk is the windows or segments one pass
+    # of a loop holds in memory.
     # order_sequences is (n_orders, N N_s), and P = n_orders K. Per segment, basis_lag_sums
     # (n_orders, n_orders, n_segments, K) is each order pair's first Gram column, and
     # stream_lag_sums (n_orders, n_segments, K) is X^H s.
     # Each block's window, counted in blocks: [first_block, end_block).
     first_block = np.maximum(np.arange(n_blocks) - n_extension_blocks, 0)
     end_block = np.minimum(np.arange(n_blocks) + 1 + n_extension_blocks, n_blocks)
-    if np.min(end_block - first_block) * n_samples_per_batch < n_taps * n_orders:
+    if np.min(end_block - first_block) * n_samples_per_block < n_taps * n_orders:
         msg = "every fitting window needs at least as many samples as basis columns."
         raise ValueError(msg)
-    n_samples_per_segment = _segment_length(n_samples_per_batch, n_taps)
-    segments_per_block = n_samples_per_batch // n_samples_per_segment
+    n_samples_per_segment = _segment_length(n_samples_per_block, n_taps)
+    n_segments_per_block = n_samples_per_block // n_samples_per_segment
     basis_lag_sums, stream_lag_sums = _lag_sums(
         order_sequences, stream, n_taps, n_samples_per_segment
     )
-    first_segment, end_segment = first_block * segments_per_block, end_block * segments_per_block
+    first_segment = first_block * n_segments_per_block
+    end_segment = end_block * n_segments_per_block
     window_start, window_stop = (
         first_segment * n_samples_per_segment,
         end_segment * n_samples_per_segment,
@@ -227,11 +229,11 @@ def least_squares_cancel(
     weights = np.empty((n_blocks, n_orders * n_taps), dtype=np.complex128)
     condition = np.empty(n_blocks)
     # Each window: 16 bytes a complex entry, budgeted at two P x P arrays.
-    per_chunk = _per_chunk(2 * n_taps**2 * n_orders**2 * 16)
+    n_windows_per_chunk = _per_chunk(2 * n_taps**2 * n_orders**2 * 16)
     # Chunks of windows bound the Gram stack; within one, each block's fit is an independent
     # solve on its own window: that loop is the algorithm.
-    for first in range(0, n_blocks, per_chunk):
-        chunk = slice(first, first + per_chunk)
+    for first in range(0, n_blocks, n_windows_per_chunk):
+        chunk = slice(first, first + n_windows_per_chunk)
         grams = _assemble(
             window_first_columns[chunk], order_sequences, window_start[chunk], window_stop[chunk]
         )
@@ -240,7 +242,7 @@ def least_squares_cancel(
                 gram, window_cross[block].reshape(-1), diagonal_loading=diagonal_loading
             )
     residual = stream - _weighted_basis(
-        order_sequences, weights, n_samples_per_batch, n_samples_per_segment
+        order_sequences, weights, n_samples_per_block, n_samples_per_segment
     )
     return CancellationResult(residual, weights, condition)
 
@@ -397,7 +399,8 @@ def expected_cancellation_depth_db(
 
     ``inr_linear`` is the disturbance over noise per sample; ``n_samples`` the fit's length
     :math:`N_c`. The projection takes :math:`P/N_c` of the white noise with the disturbance it
-    spans, and leaves ``inr_uncancelled_linear``, the part outside the span.
+    spans (Haykin [2]_, the least-squares residual), and leaves ``inr_uncancelled_linear``, the
+    part outside the span.
 
     Examples
     --------
@@ -426,8 +429,9 @@ def doppler_notch_response_linear(
     :math:`D(f) = \sin(\pi f N_c/f_s) / (N_c \sin(\pi f/f_s))`, the Dirichlet kernel of the fit
     length :math:`N_c`: the fit removes :math:`D` of a Doppler-:math:`f` echo's amplitude, and
     correlation projects the rest onto the echo again; the residual power is :math:`1 - |D|^2`,
-    :math:`\sqrt\rho`. Exact for one tap and a constant-modulus code; for a Gaussian code it is
-    the mean, and :math:`K` taps lower it by about :math:`2K/N_c` of itself.
+    :math:`\sqrt\rho` (Colone [4]_, unverified). Exact for one tap and a constant-modulus code;
+    for a Gaussian code it is the mean, and :math:`K` taps lower it by about :math:`2K/N_c` of
+    itself.
 
     Examples
     --------
@@ -530,7 +534,10 @@ def _lag_sums(
     n_taps: int,
     n_samples_per_segment: int,
 ) -> tuple[NDArray[np.complex128], NDArray[np.complex128]]:
-    """Return each segment's ``basis_lag_sums`` and ``stream_lag_sums``, by FFT."""
+    """Return each segment's ``basis_lag_sums`` and ``stream_lag_sums``, by FFT.
+
+    Their shapes are in the note on words and shapes in :func:`least_squares_cancel`.
+    """
     n_orders, n_samples = order_sequences.shape
     n_segments = n_samples // n_samples_per_segment
     delayed = [
@@ -541,9 +548,11 @@ def _lag_sums(
     basis_lag_sums = np.empty((n_orders, n_orders, n_segments, n_taps), dtype=np.complex128)
     stream_lag_sums = np.empty((n_orders, n_segments, n_taps), dtype=np.complex128)
     # Each segment: n_orders (n_orders + 1) correlations, budgeted at 64 bytes a sample.
-    per_chunk = _per_chunk(64 * n_orders * (n_orders + 1) * (2 * n_samples_per_segment + n_taps))
-    for first in range(0, n_segments, per_chunk):
-        chunk = slice(first, first + per_chunk)
+    n_segments_per_chunk = _per_chunk(
+        64 * n_orders * (n_orders + 1) * (2 * n_samples_per_segment + n_taps)
+    )
+    for first in range(0, n_segments, n_segments_per_chunk):
+        chunk = slice(first, first + n_segments_per_chunk)
         delayed_chunk = np.stack([view[chunk] for view in delayed])
         basis_lag_sums[:, :, chunk] = _correlate(delayed_chunk[:, None], undelayed[None, :, chunk])
         stream_lag_sums[:, chunk] = _correlate(
@@ -652,9 +661,9 @@ def _weighted_basis(
     block_of_segment = np.arange(n_segments) // (n_samples_per_batch // n_samples_per_segment)
     fit = np.empty((n_segments, n_samples_per_segment), dtype=np.complex128)
     # Each segment: n_orders convolutions, budgeted at 64 bytes a sample.
-    per_chunk = _per_chunk(64 * n_orders * (n_samples_per_segment + 2 * n_taps))
-    for first in range(0, n_segments, per_chunk):
-        chunk = slice(first, first + per_chunk)
+    n_segments_per_chunk = _per_chunk(64 * n_orders * (n_samples_per_segment + 2 * n_taps))
+    for first in range(0, n_segments, n_segments_per_chunk):
+        chunk = slice(first, first + n_segments_per_chunk)
         delayed_chunk = np.stack([view[chunk] for view in delayed], axis=1)
         convolved = fftconvolve(
             delayed_chunk, tap_weights[block_of_segment[chunk]], mode="valid", axes=-1
