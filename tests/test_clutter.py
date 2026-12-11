@@ -37,6 +37,7 @@ from radar_forge.constants import SPEED_OF_LIGHT_MPS
 from radar_forge.pipeline import RangeDopplerProduct, range_doppler_product, scan_iq, scan_products
 from radar_forge.radar import TargetGeometry
 from radar_forge.scenario import load_scenario
+from radar_forge.settings import CancellationSettings
 from radar_forge.signal import cubic_amplifier, noise_waveform
 from radar_forge.verify.leakage import _truth_cell
 
@@ -295,6 +296,21 @@ def test_bad_orders_and_block_lengths_are_refused(code, received):
         ls_cancel_sliding(code, received, N_TAPS, 500, 250)
     with pytest.raises(ValueError, match="n_taps"):
         ls_cancel(code, received, N_SHORT + 1)
+
+
+@pytest.mark.parametrize("loading", [-1.0, math.nan, math.inf])
+def test_a_negative_nan_or_infinite_loading_is_refused_by_name(loading):
+    """Loading is a finite fraction of the mean diagonal, >= 0; each refusal names it."""
+    with pytest.raises(ValueError, match="diagonal_loading"):
+        ls_weights(np.eye(3), np.ones(3), diagonal_loading=loading)
+    with pytest.raises(ValueError, match="diagonal_loading"):
+        CancellationSettings(n_taps=8, diagonal_loading=loading)
+
+
+def test_a_misshapen_gram_is_refused_by_its_shapes():
+    """The shape fault names the shapes, not the loading."""
+    with pytest.raises(ValueError, match=r"square gram.*\(3, 3\).*\(2,\)"):
+        ls_weights(np.eye(3), np.ones(2))
 
 
 # --- Slow: scenario 005's own scans, 819 200 samples each, through one other method. ---

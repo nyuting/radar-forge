@@ -141,8 +141,11 @@ def ls_weights(
     matrix = np.array(gram, dtype=np.complex128)
     rhs = np.asarray(cross, dtype=np.complex128)
     size = matrix.shape[0]
-    if matrix.shape != (size, size) or rhs.shape != (size,) or diagonal_loading < 0.0:
-        msg = f"need a square gram, a matching cross, loading >= 0; got {matrix.shape}."
+    if matrix.shape != (size, size) or rhs.shape != (size,):
+        msg = f"need a square gram and a cross of its size; got {matrix.shape} and {rhs.shape}."
+        raise ValueError(msg)
+    if not 0.0 <= diagonal_loading < math.inf:
+        msg = f"diagonal_loading must be a finite fraction >= 0; got {diagonal_loading}."
         raise ValueError(msg)
     matrix[np.diag_indices(size)] += diagonal_loading * np.mean(np.diag(matrix).real)
     factor = cho_factor(matrix, lower=False, check_finite=False)

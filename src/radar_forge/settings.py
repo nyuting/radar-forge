@@ -11,6 +11,7 @@ aircraft built from the first, and the DOA estimators.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -275,8 +276,8 @@ class CancellationSettings:
         if min(counts) < 0 or (self.n_samples_extension and not self.n_samples_per_batch):
             msg = "[cancellation] needs n_taps >= 1, and an extension only around a batch."
             raise ValueError(msg)
-        if not self.diagonal_loading >= 0.0:
-            msg = "[cancellation] diagonal_loading is a fraction of the mean diagonal, >= 0."
+        if not 0.0 <= self.diagonal_loading < math.inf:
+            msg = "[cancellation] diagonal_loading is a finite fraction of the mean diagonal, >= 0."
             raise ValueError(msg)
         orders = self.odd_orders
         if not orders or len(set(orders)) < len(orders) or any(p < 1 or p % 2 == 0 for p in orders):
