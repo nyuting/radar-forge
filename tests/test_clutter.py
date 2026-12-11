@@ -34,7 +34,7 @@ from radar_forge.clutter import (
     wiener_smi,
 )
 from radar_forge.constants import SPEED_OF_LIGHT_MPS
-from radar_forge.pipeline import RangeDopplerProduct, range_doppler_product, scan_iq
+from radar_forge.pipeline import RangeDopplerProduct, range_doppler_product, scan_iq, scan_products
 from radar_forge.radar import TargetGeometry
 from radar_forge.scenario import load_scenario
 from radar_forge.signal import cubic_amplifier, noise_waveform
@@ -235,6 +235,21 @@ def test_notch_is_total_at_zero_doppler_and_absent_at_a_null():
     )
 
 
+def test_the_fill_raises_an_empty_notch_and_keeps_what_rises_over_the_noise(rng):
+    """Round-off in the notch goes up to the noise level; a cell over it is left as it is."""
+    rd_map = (rng.standard_normal((16, 32)) + 1j * rng.standard_normal((16, 32))) / math.sqrt(2)
+    zero_doppler = rd_map.shape[0] // 2
+    rd_map[zero_doppler, :8] = 1e-12
+    rd_map[zero_doppler, 3] = 100.0
+    level = math.sqrt(np.median(np.abs(rd_map) ** 2) / math.log(2.0))
+    filled = clutter.fill_notch(rd_map, 8)
+    assert filled[zero_doppler, 3] == 100.0
+    np.testing.assert_allclose(filled[zero_doppler, [0, 1, 2, 4, 5, 6, 7]], level, rtol=1e-12)
+    rest = np.ones(rd_map.shape, dtype=bool)
+    rest[zero_doppler, :8] = False
+    np.testing.assert_array_equal(filled[rest], rd_map[rest])
+
+
 def test_cancellation_bound_with_taps_short_of_the_far_clutter():
     """The closed form: the lag-160 echo, 12 dB, escapes 96 taps: 28.680 dB."""
     inr_linear = sum(10 ** (db / 10) for db in (40, 30, 20, 30, 24, 18, 12))
@@ -414,6 +429,27 @@ def test_sliding_removes_the_batched_fits_parasitic_lines():
     far = (slice(None), slice(300, 800))
     assert np.mean(maps["sliding"][far]) <= np.mean(maps["batched"][far])
     assert clutter.cancellation_depth_db(stream, stream) == 0.0
+
+
+# Slow: one scan of P1, about 3 s here.
+@pytest.mark.slow
+def test_the_fill_never_lowers_a_cell_a_loaded_fit_left():
+    """A loaded fit leaves leakage in the notch, 39 dB over the fill; the map keeps it."""
+    p1 = load_scenario(REPO / "config" / "scenario_005_static_leakage.toml")
+    loaded = dataclasses.replace(
+        p1, cancellation=dataclasses.replace(p1.cancellation, diagonal_loading=1e-3)
+    )
+    scan = next(scan_iq(loaded, n_scans=1))
+    code, stream = scan.references[0], scan.cubes[0]
+    result = clutter.cancel(code, stream, loaded.cancellation)
+    unfilled = range_doppler_product(
+        result.residual.reshape(stream.shape),
+        loaded.radar,
+        reference=code,
+        n_range_lags=loaded.n_range_lags[0],
+    ).rd_map
+    filled = scan_products(loaded, scan, cancellation=result)[0].rd_map
+    assert np.all(np.abs(filled) >= np.abs(unfilled))
 
 
 def test_cancellation_depth_is_infinite_for_a_silent_residual_and_refused_without_input():

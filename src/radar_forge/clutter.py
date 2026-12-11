@@ -351,16 +351,21 @@ def cancel(
 
 
 def fill_notch(rd_map: ArrayLike, n_taps: int) -> NDArray[np.complex128]:
-    r"""Return a cancelled map with its notch, zero Doppler below lag K, at the map's noise level.
+    r"""Return a cancelled map with its notch, zero Doppler below lag K, raised to the noise level.
 
-    A projection empties those cells exactly (:math:`X^H y = 0` summed over the CPI), so CFAR
-    there would weigh round-off against round-off and its crossings would depend on the
-    platform. They are set to the map's median power over ln 2, an exponential cell's mean,
-    which neither crosses a threshold nor pulls down a neighbour's. Rows are Doppler, shifted.
+    An unloaded whole-CPI or batched fit empties those cells to round-off (:math:`X^H y = 0`
+    summed over the block), where CFAR would weigh round-off against round-off and its crossings
+    would depend on the platform. Each cell under the map's median power over ln 2, an
+    exponential cell's mean, is raised to it, so it neither crosses a threshold nor pulls down a
+    neighbour's; a cell over it, such as a loaded fit's leftover, is kept. Rows are Doppler,
+    shifted.
     """
     filled = np.array(rd_map, dtype=np.complex128)
-    noise_w = float(np.median(np.abs(filled) ** 2)) / math.log(2.0)
-    filled[filled.shape[0] // 2, :n_taps] = math.sqrt(noise_w)
+    noise_amplitude = math.sqrt(float(np.median(np.abs(filled) ** 2)) / math.log(2.0))
+    notch = filled[filled.shape[0] // 2, :n_taps]
+    filled[filled.shape[0] // 2, :n_taps] = np.where(
+        np.abs(notch) < noise_amplitude, noise_amplitude, notch
+    )
     return filled
 
 

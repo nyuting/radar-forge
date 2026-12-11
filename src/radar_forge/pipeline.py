@@ -370,8 +370,8 @@ def scan_products(
     """Return each burst's map of one scan, through its range gate and ``[migration]``.
 
     A noise stream is cancelled first, by ``[cancellation]`` unless ``cancellation`` is given,
-    and the canceller's notch, exactly empty, is set to the map's noise level before CFAR sees
-    it (:func:`~radar_forge.clutter.fill_notch`).
+    and each cell of the canceller's notch under the map's noise level is raised to it before
+    CFAR sees it (:func:`~radar_forge.clutter.fill_notch`).
     """
     if not scan.references:
         return [

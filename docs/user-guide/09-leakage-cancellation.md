@@ -152,8 +152,9 @@ path (`signal.cubic_amplifier`). The canceller knows only the code.
    n_taps = 192
    # P2 adds n_samples_per_batch = 51200; P3 adds odd_orders = [1, 3]
    ```
-7. **Fill the notch.** `fill_notch(rd_map, n_taps)` returns a copy of the map with the zero-Doppler
-   row, lags 0 to $K-1$, set to the map's median power over ln 2, a noise cell's mean. An
+7. **Fill the notch.** `fill_notch(rd_map, n_taps)` returns a copy of the map with the notch
+   raised to the noise. Each cell of the zero-Doppler row at lags 0 to $K-1$ under the map's
+   median power over ln 2, a noise cell's mean, is set to it; a cell over it keeps its value. An
    unloaded whole-CPI or batched fit leaves those cells at round-off, and detection on round-off
    changes with the platform. `scan_products` fills after every canceller ([Limits](#limits)).
 8. **Measure it.** `cancellation_depth_db(surveillance, residual)` is CA.
@@ -294,16 +295,17 @@ scatters as a noise cell's does; the aircraft adds 4 % to its mean.
   pyAPRiL's ECA also spans Doppler-shifted copies; here a batched fit widens the notch instead.
 - **A slow target inside the taps is cancelled.** One at a lag below $K$ and within the notch goes
   with the clutter. The notch is one bin, 0.299 m/s of range rate, for a whole-CPI fit, and
-  ±4.78 m/s for a 6.4 ms block; `fill_notch` overwrites a zero-Doppler one.
+  ±4.78 m/s for a 6.4 ms block; `fill_notch` sets a zero-Doppler one's emptied cell to the noise.
 - **Whole-sample lags.** Every 005 route is a whole number of lags. Off one, an echo spreads into
   its neighbours: moved to lag 160.5, the far clutter leaves CA at 31.43 dB with 161 taps and
   40.68 dB with 192, which is why $K$ keeps a margin.
-- **`fill_notch` is a heuristic of this library.** Its docstring says a projection empties the
-  notch exactly; on P1's scan 0 that holds, to $4 \times 10^{-11}$ of the fill's amplitude, for an
-  unloaded whole-CPI or batched fit only. Loading at $10^{-3}$ leaves up to 89.8 times the fill's
-  amplitude (39.07 dB over it), which the fill hides. A sliding fit (3.2 ms blocks, one a side)
-  leaves up to 0.16 of it and Wiener-SMI 0.83, both under the fill, which raises them. The usual
-  practice keeps the notch out of detection's test and training cells (*unverified*).
+- **`fill_notch` is a heuristic of this library.** It raises the notch to the noise and never
+  lowers a cell. On P1's scan 0 an unloaded whole-CPI or batched fit empties the notch, to
+  $4 \times 10^{-11}$ of the fill's amplitude. Loading at $10^{-3}$ leaves each of the seven paths
+  in its cell, up to 89.8 times the fill's amplitude (39.07 dB over it): the fill keeps them, and
+  detection finds three clusters there. A sliding fit (3.2 ms blocks, one a side) leaves up to
+  0.16 of the fill's amplitude and Wiener-SMI 0.83, which the fill raises. The usual practice
+  keeps the notch out of detection's test and training cells (*unverified*).
 - **A target off the map's 1024 lags**, or within half a lag of its end, has no cell in the
   `leakage` stage: its floor and SINR are `nan`, and their checks fail. The stage reads the first
   target only.
