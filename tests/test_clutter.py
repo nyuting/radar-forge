@@ -251,6 +251,22 @@ def test_the_fill_raises_an_empty_notch_and_keeps_what_rises_over_the_noise(rng)
     np.testing.assert_array_equal(filled[rest], rd_map[rest])
 
 
+@pytest.mark.parametrize("n_taps", [0, -1])
+def test_a_notch_of_no_taps_is_refused(rng, n_taps):
+    """A notch spans lags 0 to K - 1, K >= 1: -1 must not fill every lag but the last."""
+    rd_map = rng.standard_normal((4, 8)) + 0j
+    with pytest.raises(ValueError, match="n_taps"):
+        clutter.fill_notch(rd_map, n_taps)
+
+
+def test_a_notch_past_the_maps_lags_fills_the_whole_zero_doppler_row():
+    """More taps than lags: every lag of the zero-Doppler row is raised."""
+    rd_map = np.ones((4, 8), dtype=complex)
+    rd_map[2] = 0.0
+    filled = clutter.fill_notch(rd_map, 20)
+    np.testing.assert_allclose(filled[2], math.sqrt(1.0 / math.log(2.0)))
+
+
 def test_cancellation_bound_with_taps_short_of_the_far_clutter():
     """The closed form: the lag-160 echo, 12 dB, escapes 96 taps: 28.680 dB."""
     inr_linear = sum(10 ** (db / 10) for db in (40, 30, 20, 30, 24, 18, 12))
