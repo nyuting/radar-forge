@@ -30,6 +30,7 @@ from radar_forge.migration import (
     second_order_keystone,
 )
 from radar_forge.pipeline import synthesise
+from radar_forge.radar import TargetGeometry
 from radar_forge.scenario import load_scenario, truth_geometry
 from radar_forge.signal import RangeGate, lfm_chirp
 
@@ -113,6 +114,25 @@ def _settings_fields(scenario: object) -> dict[str, object]:
         "fold_factor_max": settings.fold_factor_max,
         "accelerations_mps2": settings.accelerations_mps2,
     }
+
+
+class TestPulseCompress:
+    def test_whole_pri_channels_compress_each_as_it_would_alone(self) -> None:
+        """Each channel of a whole-PRI cube equals its own compression, rtol 1e-9 (FFTs).
+
+        A silent channel stays exactly zero: no sample of another channel leaks into it.
+        """
+        radar = load_scenario(REPO / "config" / "scenario_001_pulsed_medium_prf.toml").radar
+        near = synthesise(radar, TargetGeometry.monostatic(1_500.0, -30.0), [10.0], 4, rng=None)
+        far = synthesise(radar, TargetGeometry.monostatic(2_400.0, 20.0), [10.0], 4, rng=None)
+        channels = np.stack([near, np.zeros_like(near), far], axis=-1)
+        compressed = pulse_compress(channels, radar)
+        assert compressed.shape == channels.shape
+        assert not np.any(compressed[..., 1])
+        for channel, alone in ((0, near), (2, far)):
+            expected = pulse_compress(alone, radar)
+            atol = 1e-12 * np.abs(expected).max()
+            np.testing.assert_allclose(compressed[..., channel], expected, rtol=1e-9, atol=atol)
 
 
 class TestRangeSpectrum:

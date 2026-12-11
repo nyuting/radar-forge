@@ -76,9 +76,10 @@ def pulse_compress(
 
     Without a gate, or with one recording the whole PRI, the rows are one stream, since the
     receiver keeps listening: compressed as one and cut back into rows, an echo that runs into
-    the next row compresses whole and every cell holds the same noise. A gated cube's rows are
-    not contiguous, so each is compressed alone. Either way the reference's group delay,
-    ``n_reference - 1``, is cut, so the gate's first sample lands at bin 0 (Richards [7]_ §4.6).
+    the next row compresses whole and every cell holds the same noise. Each trailing channel is
+    its own stream. A gated cube's rows are not contiguous, so each is compressed alone. Either
+    way the reference's group delay, ``n_reference - 1``, is cut, so the gate's first sample
+    lands at bin 0 (Richards [7]_ §4.6).
     """
     samples = np.asarray(cube, dtype=np.complex128)
     gate = RangeGate() if gate is None else gate
@@ -92,8 +93,9 @@ def pulse_compress(
     reference = lfm_chirp(transmitter.bandwidth_hz, transmitter.chirp_duration_s, sample_rate_hz)
     start = reference.size - 1
     if gate.is_whole_pri(radar):
-        stream = matched_filter(samples.reshape(-1), reference)
-        return stream[start : start + samples.size].reshape(samples.shape)
+        n_stream = samples.shape[0] * samples.shape[1]
+        stream = matched_filter(samples.reshape(n_stream, -1), reference, axis=0)
+        return stream[start : start + n_stream].reshape(samples.shape)
     return matched_filter(samples, reference, axis=1)[:, start : start + samples.shape[1]]
 
 
