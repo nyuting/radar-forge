@@ -11,8 +11,9 @@ scripts and every report live on the owner's Mac in
 ## Where things stand
 
 Wave 1 (pages 05, 07 and 09) runs: three unit leads restarted on 2026-12-11 from
-`unit-lead-wave1-resume.md` in the scratch folder. Waves 2 to 4 wait. The owner chose, on 2026-12-11, to
-finish wave 1 as page-and-code pairs and stop there for this week's usage.
+`unit-lead-wave1-resume.md` in the scratch folder. Unit 09 is merged; unit 07 is done and waits
+on its slow tests; unit 05 runs. Waves 2 to 4 wait. The owner chose, on 2026-12-11, to finish
+wave 1 as page-and-code pairs and stop there for this week's usage.
 
 - **The pass branch** restarted at `main` (`cc19d25`, pull request 17, which holds everything
   the branch had) plus the vivid-voice clauses of `readability/write.md`. It was pushed with
@@ -20,17 +21,15 @@ finish wave 1 as page-and-code pairs and stop there for this week's usage.
   main only in one hunk of `signal.lfm_chirp`, where main's is newer.
 - **Unit branches** `docs/readability-page-05`, `-07` and `-09` hold each page as it stood when
   the 5-hour limit stopped the run, rebased on the pass branch. A unit reaches the pass branch
-  only once its page, code and bug fixes are finished. Tips on 2026-12-11: 05 `7bca6b8`, 07
-  `bf18d46`, 09 `861b9be`. Page 07's commit is its round-2 text: its round 3 was half-applied
-  (block A normalised, its printed peak still the old 34.48 dB against 34.42), so it stays in
-  the unit's worktree and in `work/page-07/lead/page-round3-partial.md` for the unit lead.
+  only once its page, code and bug fixes are finished, by fast-forward after the pass lead
+  rebases it. Unit 07's branch sits on unit 09's.
 - **Commits stay apart** (page, refactor, each fix) until the pull request, which squashes.
 
 | Unit | Modules | Page | Left to do |
 | :-- | :-- | :-- | :-- |
 | 05 detection | `detection`, `pipeline` | round 3 written; judge ran | the judge's fixes, confirmed by a fresh Fable judge; code round; bugs 5 and 23; the rename below |
-| 07 range migration | `migration`, `verify/keystone`, `_fourier` | round 2 checked; round 3 (clause-sized) sent | lead reads the diff against its rulings; judge; code round; bugs 11, 24, 25 |
-| 09 leakage cancellation | `clutter`, `verify/leakage` | round 3 (clause-sized) written | lead reads the diff; judge; code round; bug 26 to confirm |
+| 07 range migration | `migration`, `verify/keystone`, `_fourier` | done: page, code, bugs 11 and 25 | its slow tests at the rebased tip, then merge |
+| 09 leakage cancellation | `clutter`, `verify/leakage` | done and merged | nothing |
 | 06 tracking | `scan_tracker`, nine `tracking/` modules | as on `main` | wave 2 |
 | 08 the data chip | `datachip` | new | wave 2 |
 | 10 the receive array | `array` | new | wave 2; the `_SYMMETRY_TOLERANCE` comment |
@@ -69,7 +68,17 @@ $-\ln P_{fa}$ is, and "CA" never expanded. Its eight proposed rule edits are und
 - round 2: whole 7/6/0/0, opening 3/6/0/0, segment 2/2/1/0; checker 2/2/4/7; trim -3.
 
 The method check: every step is the established one; Richards' 2014 keystone memo was opened;
-no library has a keystone. The round-3 list is `work/page-07/lead/rulings-round2.md`.
+no library has a keystone.
+
+The second lead (2026-12-11) finished round 3 and read its diff: block A prints 34.42 and
+59.21 dB, and 59.21 − 60.21 = −1.00 dB, as step 7 says. The Fable page judge found 3 FALSE and
+4 LOST, all fixed and confirmed. Code round: nothing a caller sees moved (scenario 004's three
+variants, 25 output files, and a 60-call fingerprint byte-identical, rerun by writer, checker
+and lead); code cold reads `migration` 0/6/0/0 before, 1/5/0/0 after, `verify/keystone`
+1/5/0/0 both; checker 2/0/6/4, every FALSE and RULE taken; trim −26 lines; the Fable code judge
+found 4 FALSE and 7 LOST, five LOST fixed and two reached by pointers. Left open: the page is
+375 lines against 323 at round 1; `migration.py` is 714 lines (R10 warns past 500); the page's
+steps are not numbered in the order the chain runs.
 
 **09 leakage cancellation.** A new page, 330 lines at round 1, 344 now; opening 56 lines.
 - round 1: whole 8/5/0/0, opening 5/3/1/0, segment 3/2/0/0; checker 5/1/5/7; trim -4;
@@ -77,6 +86,16 @@ no library has a keystone. The round-3 list is `work/page-07/lead/rulings-round2
 
 The method check agrees on every step; Colone 2009 and 2016 could not be opened (403), so the
 page marks them *unverified*.
+
+The second lead (2026-12-11) read round 3's diff and redid its numbers. The Fable page judge
+found 1 FALSE and 4 LOST, all fixed; resumed, it found 1 more FALSE and an ambiguous sentence,
+fixed in its words. Code round: nothing a caller sees moved (70 seeded arrays, 18 error texts
+and scenario 005's three variants byte-identical, rerun by checker and judge); checker 3/0/9/7;
+code cold reads `clutter` 2/4/0/0 before, 1/5/0/0 after, with misleading names down from 21 to
+12, and `verify/leakage` 0/6/0/0 before, 1/5/0/0 after. The Fable code judge found the module
+text true; its fixes are the last commit. Merged at `768ef90`: `make lint type`, `make
+test-fast` (1934 passed, 1 skipped), slow `test_clutter.py` and `test_pipeline.py` (8 passed, in
+89 minutes at load 150). The opening is 57 lines against write.md's 40.
 
 ## Bugs
 
@@ -91,11 +110,29 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
   circular `_merge_sidelobes`) when `range_wraps` is false, on noise maps and range-gated maps
   alike. Scenario 005: a false alarm or two at the window's ends in 11 to 14 scans of 120. At
   1e-6 it moves the CFAR shortfall from 0.85 dB to 1.04 dB.
-- **24** (unit 07 numbered it 23). The keystone at fold factor 0 loses the target in silence
-  when the band straddles two fold factors.
-- **25.** `compensate_migration` accepts a negative `fold_factor_max`, a misspelt method and
-  `jerks_mps3=[]`.
-- **26, to confirm.** `clutter`'s `fill_notch` after loading (unit 09's writer, round 3).
+- **11, fixed** on unit 07's branch: `pulse_compress` compresses each channel of a whole-PRI
+  cube as its own stream.
+- **24, left as a documented limit** (unit 07 numbered it 23). The keystone at fold factor 0
+  loses the target in silence past 745.75 m/s of range rate: 0.16 dB at −745 m/s, 1.3 dB at
+  −750, 4.4 dB at −760. A load-time check on `max_bistatic_range_rate_mps` would guard the
+  detector's prior, not the target; a check on the map's peak would inherit bug 31.
+- **25, fixed** on unit 07's branch: `compensate_migration`, `fold_factor_search` and
+  `second_order_keystone` refuse what `MigrationSettings` refuses (a negative
+  `fold_factor_max`, a misspelt method, a non-integer fold factor, `method="none"` with a
+  search, `jerks_mps3=[]`).
+- **26, fixed** (`clutter`): `fill_notch` lowered cells, hiding a loaded fit's 39 dB leakage
+  residual; the fill now only raises a cell to the noise. A notch of noise-like cells now
+  averages 1 + 1/e of the noise power, 1.4 dB; the page says so.
+- **27 to 30, fixed** (`clutter`, two also `settings`): a NaN or infinite diagonal loading; a
+  NaN or infinite interference ratio in the expected depth; an order that is not an odd whole
+  number; `fill_notch` with no taps. Side effect: a hand-made Wiener `odd_orders=[1]` now loads.
+- **31, left for the owner** (unit 07 numbered it 27). `fold_factor_search` refuses at random
+  on noise-only bursts, 25 of 200 scenario-004 fold-factor seeds, which stops the
+  range-Doppler stage. A fix changes what a refusal does (a flag, not an error); page 7's
+  Limits say so.
+
+Each fix has a test seen failing first (`work/page-NN/bugs/`). No scenario 005 `[verify]`
+outcome moved.
 
 ## Rulings
 
@@ -109,6 +146,11 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
   and the product already names the same value `range_period_m`. So `range_period_m` becomes a
   required field holding the period of every map, and the field `unambiguous_range_m` and the
   property go. It is its own `refactor(pipeline)!:` commit in unit 05's code round.
+- From units 07 and 09, for every unit: a page claim the code round finds false is fixed in
+  the refactor commit; an error text a docstring contradicts waits for the fix commit; a
+  judge's fix line is checked like any other; the last clause-sized fixes of a code round go to
+  a fresh fixer, not the large writer; a local keeps an argument's name only while it holds the
+  same value; "straddle loss" (page 4), never "scalloping".
 - The vivid-voice commit went in on 2026-12-11. Main already held most of it; three clauses
   were added. The wave-1 pages were written before it, so their judges judge against it.
 
@@ -126,6 +168,20 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
   - a printed number is cut only when another tested block still prints it;
   - a standard deviation is a sigma, the code's `sigma_*`; an error is one draw;
   - a signature shows every default as the code has it, or none; "calls" only of a real call.
+
+- **Public renames** proposed by unit 07: `compensate_migration(keystone=)` to
+  `interpolation=`; `CompensatedPulses.fold` and `.rate`;
+  `FoldFactorSearch.doppler_cycles_per_pulse`; `RangeSpectrum.data_rfst()`; the stage `verify/keystone` to `verify/migration`. By unit 09:
+  `ls_cancel_sliding(n_samples_per_block=)`,
+  `doppler_notch_response_linear(n_samples_cancellation=)`, `Context.cancelled`. Each needs a second agent's view (`work/page-NN/writer-code.md`).
+- **Wording** (unit 09): the glossary's batch row, `settings.py`'s "batch" messages, "full-CPI"
+  in two scenario 005 TOMLs; the guide README's intro still says "pages 2 to 6" (unit 07).
+- **Guards written twice**, in `clutter` and `settings` (unit 09).
+- **Citations the code round dropped or coarsened** (unit 09): Colone's equation numbers,
+  Haykin §9.8, Widrow §III, Kulpa, Bussgang eq. (20); for the owner, who has the texts.
+- **More rule edits:** page 7's judges propose ten (page) and eight (code), page 9's nine and
+  eight, each in `work/page-NN/judge-page.md` and `judge-code.md`, section 5. To be merged with
+  page 5's eight into one proposal at the end of wave 1.
 
 ## Checks owed
 
