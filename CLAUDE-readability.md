@@ -10,12 +10,11 @@ scripts and every report live on the owner's Mac in
 
 ## Where things stand
 
-Wave 1 (pages 05, 07 and 09) runs: three unit leads restarted on 2026-12-11 from
-`unit-lead-wave1-resume.md` in the scratch folder. Units 09 and 07 are merged; unit 05 has bug
-23 written and checked, and bug 32 and its code judge left. Since the second 5-hour stop, the
-pass lead is Opus 5.5 at high effort, which also leads unit 05, and a Fable session checks it
-(`pass-lead-wave1-finish.md` in the scratch folder). Waves 2 to 4 wait. The owner chose, on 2026-12-11, to finish
-wave 1 as page-and-code pairs and stop there for this week's usage.
+Wave 1 (pages 05, 07 and 09) is done: each unit's page, code round, judges and bug fixes are
+merged into the pass branch, in units 09, 07 and 05 order. Waves 2 to 4 wait. The run that
+finished it, from the second 5-hour stop on 2026-12-11, had an Opus 5.5 pass lead (high effort)
+that also led unit 05, with a Fable session checking it (`pass-lead-wave1-finish.md` in the
+scratch folder).
 
 - **The pass branch** restarted at `main` (`cc19d25`, pull request 17, which holds everything
   the branch had) plus the vivid-voice clauses of `readability/write.md`. It was pushed with
@@ -29,7 +28,7 @@ wave 1 as page-and-code pairs and stop there for this week's usage.
 
 | Unit | Modules | Page | Left to do |
 | :-- | :-- | :-- | :-- |
-| 05 detection | `detection`, `pipeline` | page, code round, rename and bug 5 committed | commit bug 23; fix bug 32; the Fable code judge; merge |
+| 05 detection | `detection`, `pipeline` | done and merged | nothing |
 | 07 range migration | `migration`, `verify/keystone`, `_fourier` | done and merged | nothing |
 | 09 leakage cancellation | `clutter`, `verify/leakage` | done and merged | nothing |
 | 06 tracking | `scan_tracker`, nine `tracking/` modules | as on `main` | wave 2 |
@@ -64,6 +63,23 @@ docstring at `pipeline.py:423`); the 15 % noise shortfall booked to the seed (12
 the rest hidden by the target's raised thresholds); "then step 9" unconditionally (pairing
 needs two bursts). Ten LOST, among them the bistatic range, the fold's arithmetic, what
 $-\ln P_{fa}$ is, and "CA" never expanded. Its eight proposed rule edits are under Proposals.
+
+The second lead (2026-12-11) had a fresh Opus writer fix every FALSE and LOST but one (the
+synthetic target; a second Fable judge ruled no reader needs it); that judge found 3 FALSE and
+1 LOST from the fixes, mended and confirmed. Page 405 lines, opening 40. Code round: nothing a
+caller sees moved (2201 seeded cases and 5 stepper runs, rerun by the lead); checker 2/0/6/8;
+trim −23 docstring lines; code reads `detection` 0/8/0/0 before, 0/6/1/0 after, `pipeline`
+1/6/1/0 both. Then the rename (`range_period_m`, its own `refactor(pipeline)!` commit) and bugs
+5, 23 and 32. The Fable code judge (`work/page-05/judge-code.md`) finds both modules better for
+both readers, with `detection` byte-identical over 20 820 seeded cases; its 2 FALSE and the
+LOST pointer from `docs/interns/evt-thresholds.md` are mended and confirmed. Its FALSE on bug
+23's message (more moved than false alarms: centroids in their last bit, since a clipped axis
+averages absolute indices) is corrected in the next commit's body. Left open: `detection.py`
+646 lines and `pipeline.py` 560 (R10 warns past 500); `_cfar` keeps 8 required parameters.
+Merged at `e2d1d58`, rebased on `ba1a6e0` with no conflict: `check_text.py`, `check_code.py`,
+`make lint type`, `make test-fast` (1960 passed, 1 skipped), slow `test_pipeline.py`,
+`test_clutter.py`, `test_scenarios.py` and `test_migration.py` (47 passed, in 15 minutes at load
+about 2), and the clustering timing test alone (2 passed).
 
 **07 range migration.** A new page, 323 lines at round 1, 364 now.
 - round 1: whole 4/9/0/1, opening 3/5/0/1, segment 0/3/2/0; checker 8/1/10/10; trim -10;
@@ -109,15 +125,17 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
 `migration.pulse_compress` with a channel axis (unit 07); 15
 `plot_simulator.poisson_clutter_plots` at the radar (unit 12). New:
 
-- **5, confirmed.** Two bursts at one PRF load, then the range-Doppler stage stops with
-  `ValueError: the two rate periods must be different.`
-- **23, fix written and checked by Fable** (unit 05). `pipeline._detect` wraps a map's range axis (`wrap=True`, `wrap_axes=(0, 1)`, a
-  circular `_merge_sidelobes`) when `range_wraps` is false, on noise maps and range-gated maps
-  alike. Scenario 005: a false alarm or two at the window's ends in 11 to 14 scans of 120. At
-  1e-6 it moves the CFAR shortfall from 0.85 dB to 1.04 dB. The fix wraps range only when the
-  axis spans its range period; every `[verify]` check of 004 and 005 reads the same, and the
-  golden fingerprints of K1 and K2 drop from 7 to 6 detections in scan 0 (the owner,
-  2026-12-11: in the fix commit).
+- **5, fixed** (`scenario`). Two bursts at one PRF loaded, then the range-Doppler stage stopped
+  with `ValueError: the two rate periods must be different.` `load_scenario` now refuses a pair
+  whose rate periods are equal, or whose smaller half-period is at or above
+  `max_bistatic_range_rate_mps`.
+- **23, fixed** (unit 05). `pipeline._detect` wraps a map's range axis (`wrap=True`, `wrap_axes=(0,
+  1)`, a circular `_merge_sidelobes`) when `range_wraps` is false, on noise maps and range-gated
+  maps alike. Scenario 005: a false alarm or two at the window's ends in 11 to 14 scans of 120. At
+  1e-6 it moves the CFAR shortfall from 0.85 dB to 1.04 dB. The fix wraps range only when the axis
+  spans its range period; every `[verify]` check of 004 and 005 reads the same, and the golden
+  fingerprints of K1 and K2 drop from 7 to 6 detections in scan 0 (the owner, 2026-12-11: in the fix
+  commit).
 - **11, fixed** on unit 07's branch: `pulse_compress` compresses each channel of a whole-PRI
   cube as its own stream.
 - **24, left as a documented limit** (unit 07 numbered it 23). The keystone at fold factor 0
@@ -139,8 +157,10 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
   range-Doppler stage. A fix changes what a refusal does (a flag, not an error); page 7's
   Limits say so.
 
-- **32, to fix in unit 05** (its lead numbered it 27): a NaN `merge_range_bins` or
-  `mean_shift_bandwidth_bins` passes the settings checks.
+- **32, fixed** (`settings`; its lead numbered it 27): a NaN, infinite or negative
+  `merge_range_bins` or `mean_shift_bandwidth_bins` loaded in silence (a NaN merge kept one
+  detection a burst); `DetectionSettings` now refuses each. `cluster_detections` already
+  refuses a bad bandwidth for direct callers.
 
 Each fix has a test seen failing first (`work/page-NN/bugs/`). No scenario 005 `[verify]`
 outcome moved.
@@ -169,16 +189,6 @@ outcome moved.
 
 - **Richards' section numbers** (CFAR, the √12 floor, the dual-PRF tolerance): only the 1st
   edition's contents could be opened; the 2nd edition's numbers need a reader with the book.
-- **Eight edits to `write.md`** from page 05's judge, not applied:
-  - a source is the step's last sentence, and *unverified* is marked once, in References;
-  - `check_text.py --repeats` prints the opening's line count, and the opening leaves an edge
-    or a knob's trade-off to its step;
-  - a page with numbered steps gives the method unnumbered and points at a step by name;
-  - after a cut, search again for each acronym and symbol the cut text defined;
-  - a "looks like a bug" entry stays while a block still prints the odd output;
-  - a printed number is cut only when another tested block still prints it;
-  - a standard deviation is a sigma, the code's `sigma_*`; an error is one draw;
-  - a signature shows every default as the code has it, or none; "calls" only of a real call.
 - **Public renames** proposed by unit 07: `compensate_migration(keystone=)` to
   `interpolation=`; `CompensatedPulses.fold` and `.rate`;
   `FoldFactorSearch.doppler_cycles_per_pulse`; `RangeSpectrum.data_rfst()`; the stage
@@ -187,15 +197,90 @@ outcome moved.
   second agent's view (`work/page-NN/writer-code.md`).
 - **Wording** (unit 09): the glossary's batch row, `settings.py`'s "batch" messages, "full-CPI"
   in two scenario 005 TOMLs; the guide README's intro still says "pages 2 to 6" (unit 07).
+- **One test for "the range axis spans its circle"** (page 5's code judge):
+  `round(range_period_m / range_bin_m) == n_range_bins` is written in `pipeline._burst_plots`
+  and `verify/chain.py`'s `_hits`; a property on `RangeDopplerProduct` would hold it once.
 - **`verify/chain.py`'s Pfa measurement** still runs `cfar_detect(wrap=True)` on gated and noise
   maps, which the pipeline now clips. Both aim at the same Pfa; mirroring the pipeline would move
   K1 to K3's measured numbers. Left as is (the owner, 2026-12-11).
 - **Guards written twice**, in `clutter` and `settings` (unit 09).
 - **Citations the code round dropped or coarsened** (unit 09): Colone's equation numbers,
   Haykin §9.8, Widrow §III, Kulpa, Bussgang eq. (20); for the owner, who has the texts.
-- **More rule edits:** page 7's judges propose ten (page) and eight (code), page 9's nine and
-  eight, each in `work/page-NN/judge-page.md` and `judge-code.md`, section 5. To be merged with
-  page 5's eight into one proposal at the end of wave 1.
+- **Rule edits** from wave 1's judges: 59 proposals merged into 32, under "Rule edits
+  proposed by wave 1" below. None is applied. Page 7's code judge left open which order wins
+  when the page's order splits a group of related functions; the list says the page's.
+
+## Rule edits proposed by wave 1
+
+Approve or reject each. "Pages 5, 7" means those pages' page judges, "code 9" page 9's code
+judge; page 5's second page judge proposed none. Each group runs most-proposed first.
+
+### write.md (17)
+- **A cut and the trim keep each reason a claim rests on, and a pointer where a list moves** (pages
+  7, 9; code 7). Example: page 7 cut why the keystone takes every target at once.
+- **A cut or an insert keeps each sentence's parse: its "that is", one new term, one noun per "it"**
+  (pages 5, 7). Example: page 7's "a band a fair fraction of the carrier". Check: `check_text.py`.
+- **The opening leaves an edge or a trade-off to its step, with a pointer clause** (pages 5, 9).
+  Example: a caveat in page 9's opening. Check: `check_text.py` prints the opening's line count.
+- ***unverified* is marked once, in References; a claim "Limits" needs stays, marked** (pages 5, 9).
+  Example: page 5's six marks inside steps; page 9 cut an unsourced claim "Limits" needed.
+- **Numbered steps take an unnumbered method, named by step** (page 5). Example: page 5 had both.
+- **A fact a tested block still prints stays** (page 5). Example: page 5 cut such bug entries.
+- **Rule 1: a standard deviation is a sigma, an error one draw** (page 5). Example: page 5's.
+- **A signature shows every default as the code has it, or none; "calls" only of a real call**
+  (page 5). Example: `wrap_axes=(-2,)`, whose default is `()`.
+- **A gap's account names its largest cause and its test** (page 5). Example: page 5's budget.
+- **State the everyday picture before the sentence where it breaks** (page 7). Example: "A panning
+  camera keeps one car sharp; the keystone holds every target", not "as no panning camera can".
+- **Search earlier pages and `src/` before you bold a term** (page 7). Example: "scalloping".
+- **"Page N" names a page that exists or says "(to come)"; each page has its index row** (page 7).
+  Example: page 7 pointed at page 8. Checks: `check_text.py`; `tests/test_conventions.py`.
+- **A long block is split unless its halves share more set-up than the split saves** (page 7).
+  Example: page 7's split blocks each repeated their set-up.
+- **A verb is true of each thing it takes, and a change keeps its "by"** (page 9). Example: "lifts
+  its peak by 59.13 dB", not "lifts its peak 59.13 dB over the noise".
+- **A variant's result lives in "Try it in a scenario"** (page 9). Example: page 9 put one earlier.
+- **A sentence for a printed line comes before the takeaway** (page 9). Example: page 9's followed.
+- **After a number moves, reread its unit; "at most", "ceiling", "bound" say their kind** (page 9).
+  Example: page 9 said "at most" of a ceiling that is an average.
+
+### code.md (11)
+- **A rename, a wrap change or a cut module docstring ends with a `git grep` of the whole repo**
+  (code 5, 9; page 9). Example: the rename missed `config/`, the wrap fix `chain.py`.
+- **A function's own docstring gives its Returns and array shapes, not a caller or a `:func:`**
+  (code 5, 7, 9). Example: `cfar_detect_2d`'s return became a pointer.
+- **A module docstring's shared lines hold its shared conventions and coined words** (code 7, 9).
+  Example: page 9's "segment" and "chunk" had no home but a body comment.
+- **Across groups the page's order wins; shared guards form one group, first or last** (code 5, 7).
+  Example: `second_order_keystone` sits 370 lines below `keystone`.
+- **A page sentence translating code symbols is a rename owed** (code 7). Example: $f_0$ for $f_c$.
+- **A moved constant keeps its comment; no shape comment gives its value** (code 7).
+  Example: page 7's constants moved above their user without their comments.
+- **`check_code.py` fails `i_*` and `*_idx` names** (code 7). Example: page 7's code kept an `i_`.
+- **A citation coarsens to the work alone before it goes; a defining function keeps a source**
+  (code 9). Example: two of page 9's relations lost theirs, where `Colone [4]_` would do.
+- **A parameter is never rebound to its resolved value** (code 9). Example: `n_samples_per_batch`.
+- **A function fits in about 60 formatted lines too** (code 9). Example: page 9's spelt-out names
+  wrapped. Check: `check_code.py --measure` prints each function's lines and statements.
+- **A guard uses `radar_forge._validation` where one fits; a fix greps sibling arguments** (code 9).
+  Example: page 9's hand-written guards left siblings with the same hole.
+
+### check.md (3)
+- **The checker greps `src/` for each "no X", and checks a shared type against all its builders**
+  (page 7; code 7). Example: one module checked for "no X"; `KeystoneResult` from one keystone.
+- **A text the rewrite contradicts goes on a list: docstrings to the code round, frozen errors to
+  the owner** (page 7; code 7). Example: page 7's four docstring lines.
+- **Each section the code cites is in the page's References** (code 9). Example: page 9's differed.
+
+### commit.md (1)
+- **A commit says what moved from outputs compared before and after, and only numbers a script
+  printed** (code 5, 9). Example: page 5's fix message reasoned from the cause.
+
+### Already covered (7)
+- write.md: rule 3's "each with its reason" (page 7; only "where raised" is new); rule 2's
+  "symbols … count. After a cut, search again" (page 5); rule 11's "each option a decision beat".
+- code.md: "one symbol per quantity" (code 7); "no … list of callers" (code 5); "One word per
+  concept" (code 9); "a private signature is not a contract" (code 5, `_cfar` by position).
 
 ## Checks owed
 
@@ -205,7 +290,9 @@ units 05, 07 and 09.
 ## Usage
 
 The owner's reading on 2026-12-11, at the 5-hour reset: 5-hour 0 %, weekly 78 %, Fable 61 %.
-Wave 1's page rounds used one whole 5-hour window.
+Wave 1's page rounds used one whole 5-hour window, and its code rounds most of a second. At
+11:50 the same day every limit had reset (0, 0, 0). The ledger is `~/.claude/usage.md` on the
+owner's Mac.
 
 ## Resume prompt
 
@@ -215,15 +302,19 @@ On another computer, clone the repo and fetch the three unit branches; the scrat
 not there, so work from these notes.
 
 ```text
-You lead the readability pass over radar-forge, pages 05 to 13, taking over from a lead
-whose session stopped. Read CLAUDE.md, then CLAUDE-readability.md (all of it), then
-readability/README.md, check.md, write.md and code.md "Reading the code". You plan, brief,
-rule, rebase, merge and push; you write no page and no code. Fetch first: the pass branch
-and the unit branches docs/readability-page-05, -07 and -09 are on the remote. Take each
-wave-1 unit from where "Where things stand" leaves it to a finished pair: page, judge,
-code round, bug fixes each with a test seen failing first. Merge each into
-refactor/readability-pass, run the gates (check_text.py, check_code.py, make lint type,
-make test-fast, the slow tests its checker names; never make test, make check, a bare
-uv run pytest or a CI dispatch), update these notes in a docs(readability) commit, push,
-and read the push's own output. Then stop with a resume prompt for wave 2 (06, 08, 10).
+You lead the readability pass over radar-forge, wave 2: pages 06 (tracking), 08 (the data
+chip) and 10 (the receive array). Read CLAUDE.md, then CLAUDE-readability.md (all of it),
+then readability/README.md, check.md, write.md and code.md "Reading the code". You plan,
+brief, rule, rebase, merge and push; you write no page and no code. Fetch first. Start one
+worktree and branch per unit (docs/readability-page-NN) from refactor/readability-pass, and
+one unit lead each, as wave 1 did; the briefs it used are in the scratch folder on the
+owner's Mac (unit-lead.md, unit-lead-0513.md), or rebuild them from these notes. Take each
+unit to a finished pair: page, Fable judge, code round, Fable code judge, bug fixes each
+with a test seen failing first. Merge each into refactor/readability-pass, run the gates
+(check_text.py, check_code.py, make lint type, make test-fast, the slow tests its checker
+names, with two numpy threads a process; never make test, make check, a bare uv run pytest
+or a CI dispatch), update these notes in a docs(readability) commit, push, and read the
+push's own output. Ask the owner first about the open proposals below that touch wave 2
+(unit 05's lead flagged tracking/motion.py's Coordinate.period docstring, which says
+"unambiguous range" for the range period).
 ```
