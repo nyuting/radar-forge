@@ -402,9 +402,16 @@ def expected_cancellation_depth_db(
     >>> round(expected_cancellation_depth_db(12430.13, 192, 819200), 3)  # scenario 005, P1
     40.946
     """
-    if not 0 < n_basis < n_samples or inr_linear < 0.0 or inr_uncancelled_linear < 0.0:
-        msg = "need 0 < n_basis < n_samples and non-negative interference ratios."
+    if not 0 < n_basis < n_samples:
+        msg = f"need 0 < n_basis < n_samples; got {n_basis} and {n_samples}."
         raise ValueError(msg)
+    for name, ratio in (
+        ("inr_linear", inr_linear),
+        ("inr_uncancelled_linear", inr_uncancelled_linear),
+    ):
+        if not 0.0 <= ratio < math.inf:
+            msg = f"{name} must be finite and >= 0; got {ratio}."
+            raise ValueError(msg)
     residual_over_noise = (1.0 - n_basis / n_samples) * (1.0 + inr_uncancelled_linear)
     return float(power_to_db((1.0 + inr_linear) / residual_over_noise))
 

@@ -313,6 +313,15 @@ def test_a_misshapen_gram_is_refused_by_its_shapes():
         ls_weights(np.eye(3), np.ones(2))
 
 
+@pytest.mark.parametrize("ratio", [-1.0, math.nan, math.inf])
+def test_a_negative_nan_or_infinite_interference_ratio_is_refused(ratio):
+    """Each interference ratio is finite and >= 0: no nan or inf ceiling comes back."""
+    with pytest.raises(ValueError, match="inr_linear"):
+        expected_cancellation_depth_db(ratio, 192, 819_200)
+    with pytest.raises(ValueError, match="inr_uncancelled_linear"):
+        expected_cancellation_depth_db(1.0, 192, 819_200, ratio)
+
+
 # --- Slow: scenario 005's own scans, 819 200 samples each, through one other method. ---
 
 
