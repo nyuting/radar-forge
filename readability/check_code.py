@@ -658,7 +658,6 @@ NO_PAGE_BY_PAGE = {
     "06-tracking": ("scan_tracker", *(f"tracking/{m}" for m in _TRACKING_PAGE_06.split())),
     "07 range migration": ("migration", "verify/keystone"),
     "08 the data chip": ("datachip",),
-    "09 leakage cancellation": ("clutter", "verify/leakage"),
     "10 the receive array": ("array",),
     "11 direction of arrival": ("doa", "verify/doa"),
     "12 the plot-level scene": ("plot_simulator", "trajectory"),

@@ -2,9 +2,9 @@
 
 The unit tests hold the projection to closed forms on short streams: the Gram matrix against
 the explicit basis, the orthogonality of the residual, the degeneracy chain from sliding
-to batched to full-CPI to Wiener, and the Doppler notch. The slow tests run the
+to batched to whole-CPI to Wiener, and the Doppler notch. The slow tests run the
 scenario's own scans for the comparisons its configs cannot hold, one method each: Wiener-SMI,
-too few taps, a full-CPI fit of moving clutter and a linear fit of a distorted
+too few taps, a whole-CPI fit of moving clutter and a linear fit of a distorted
 transmitter, and the sliding fit against the batched one.
 """
 
@@ -107,7 +107,7 @@ def test_residual_is_orthogonal_to_every_batch_basis(code, received, odd_orders)
 
 
 @pytest.mark.parametrize("odd_orders", [(1,), (1, 3)], ids=["linear", "hammerstein"])
-def test_full_cpi_fit_equals_least_squares_on_the_explicit_basis(code, received, odd_orders):
+def test_whole_cpi_fit_equals_least_squares_on_the_explicit_basis(code, received, odd_orders):
     """The structured solve is lstsq on X; with (1,) it is the linear canceller, the last link."""
     expected, _ = _explicit_fit(code, received, N_TAPS, odd_orders, 0, N_SHORT)
     # Two solves of the same normal equations: rtol 1e-9.
@@ -126,13 +126,13 @@ def test_sliding_without_extension_is_the_batched_fit(code, received):
     np.testing.assert_allclose(sliding, batched, rtol=1e-9, atol=0)
 
 
-def test_one_batch_is_the_full_cpi_fit(code, received):
-    """A batch as long as the CPI is the full-CPI fit."""
+def test_one_batch_is_the_whole_cpi_fit(code, received):
+    """A batch as long as the CPI is the whole-CPI fit."""
     one_batch = ls_cancel_batched(code, received, N_TAPS, N_SHORT).residual
     np.testing.assert_allclose(one_batch, ls_cancel(code, received, N_TAPS).residual, rtol=1e-9)
 
 
-def test_full_cpi_fit_is_the_wiener_solution_of_the_exact_statistics(code, received):
+def test_whole_cpi_fit_is_the_wiener_solution_of_the_exact_statistics(code, received):
     """w = R^-1 r with R = X^H X / N and r = X^H s / N, the CPI's own statistics."""
     basis = parallel_hammerstein_basis(code, N_TAPS)
     weights = np.linalg.solve(basis.conj().T @ basis / N_SHORT, basis.conj().T @ received / N_SHORT)
@@ -202,7 +202,7 @@ def cpi_code():
 @pytest.mark.parametrize(
     ("doppler_hz", "n_samples_per_batch", "expected_db", "tolerance_db"),
     [
-        # Full CPI: 9.765625 Hz is the first null of D, so nothing is removed.
+        # Whole CPI: 9.765625 Hz is the first null of D, so nothing is removed.
         (9.765625, 819_200, 0.0, 0.1),
         (-9.765625, 819_200, 0.0, 0.1),
         # 6.4 ms batches: inside the notch, half way out, and on its first null.
@@ -349,7 +349,7 @@ def test_a_linear_basis_stops_at_the_amplifier_distortion(tmp_path):
 
 # Slow: five scans of the moving clutter through one fit over the whole CPI.
 @pytest.mark.slow
-def test_a_full_cpi_fit_lets_the_moving_clutter_through(tmp_path):
+def test_a_whole_cpi_fit_lets_the_moving_clutter_through(tmp_path):
     """A one-bin notch, 13 % of a 30 dB echo escapes: floor 21.19 dB up, at most one hit."""
     thresholds = {"floor_rise_db": 21.19, "floor_rise_tolerance_db": 1.0}
     scenario = _variant("scenario_005_varying_clutter.toml", thresholds, n_samples_per_batch=0)

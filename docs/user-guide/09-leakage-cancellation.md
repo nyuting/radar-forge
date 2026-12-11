@@ -108,8 +108,9 @@ path (`signal.cubic_amplifier`). The canceller knows only the code.
    $(i-1, j-1)$, plus one product at the window's start, less one at its end, and the first
    column, the code's correlation with itself at lags 0 to $K-1$, fixes the rest. In
    `least_squares_cancel`, `_lag_sums` correlates the code with itself and with the stream by FFT,
-   a unit (at most $16K$ samples) at a time. Running sums over units give any window's sums as one
-   difference, and `_assemble` and `_edge_sums` build each window's matrix from its first column.
+   a segment (at most $16K$ samples) at a time. Running sums over segments give any window's sums
+   as one difference, and `_assemble` and `_edge_sums` build each window's matrix from its first
+   column.
    That costs $O(N_c \log N_c + P^2)$ a window, against $O(N_c P^2)$ for $X^H X$ formed from $X$,
    and gives the same matrix to round-off (`tests/test_clutter.py`). pyAPRiL's `ECAS` forms $X$.
 3. **Solve for the weights.** `ls_weights(gram, cross, *, diagonal_loading=0.0)` solves
@@ -210,16 +211,16 @@ from radar_forge.units import power_to_db
 
 fs, fits = 8e6, (819_200, 51_200)  # scenario 005's sample rate; its CPI and P2's block
 for doppler_hz in (2.0, 9.765625, 78.125, 156.25):
-    full, batched = (clutter.doppler_notch_response_linear(doppler_hz, n, fs) for n in fits)
-    full_db, batched_db = power_to_db(full), power_to_db(batched)
-    print(f"{doppler_hz:7.3f} Hz: full CPI keeps {full_db:6.2f} dB, batched {batched_db:6.2f} dB")
+    whole, batched = (clutter.doppler_notch_response_linear(doppler_hz, n, fs) for n in fits)
+    whole_db, batched_db = power_to_db(whole), power_to_db(batched)
+    print(f"{doppler_hz:7.3f} Hz: whole CPI keeps {whole_db:6.2f} dB, batched {batched_db:6.2f} dB")
 ```
 
 ```text
-  2.000 Hz: full CPI keeps -17.68 dB, batched -65.37 dB
-  9.766 Hz: full CPI keeps   0.00 dB, batched -37.87 dB
- 78.125 Hz: full CPI keeps   0.00 dB, batched  -4.51 dB
-156.250 Hz: full CPI keeps   0.00 dB, batched   0.00 dB
+  2.000 Hz: whole CPI keeps -17.68 dB, batched -65.37 dB
+  9.766 Hz: whole CPI keeps   0.00 dB, batched -37.87 dB
+ 78.125 Hz: whole CPI keeps   0.00 dB, batched  -4.51 dB
+156.250 Hz: whole CPI keeps   0.00 dB, batched   0.00 dB
 ```
 
 A swaying echo at 2 Hz is 0.205 of a Doppler bin from zero: the whole-CPI fit leaves 13.1 % of its
