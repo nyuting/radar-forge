@@ -89,7 +89,7 @@ as often, grows with this gap but differs from it.
 Each step names its function, in `detection` unless it says otherwise. Scenario 003's values are its
 `[detection]` table, given above [the quantities table](#quantities-and-equations); `n_train` and
 `n_guard` count one side. `pipeline.scan_plots(products, settings)` runs steps 1, 3, 4 and 6 to 8 on
-each burst's map, step 2 inside `cfar_detect`, and step 9 on two bursts.
+each burst's map, in `pipeline._burst_plots`, step 2 inside `cfar_detect`, and step 9 on two bursts.
 
 1. **Square-law detect.** `scan_plots` takes $P = \lvert x \rvert^2$ of the complex map, shape
    `(n_doppler, n_range)`, before it calls `cfar_detect`. Every function that takes `power_w`
@@ -155,7 +155,7 @@ each burst's map, step 2 inside `cfar_detect`, and step 9 on two bursts.
    min_samples=, period=)` groups points off the grid instead, such as plots refined off it or
    gathered over several bursts: DBSCAN, one radius per column, a period on each circular one,
    `-1` for noise. The pipeline does not call it.
-7. **Drop the sidelobes.** `pipeline._merge_sidelobes` takes the detections strongest first and
+7. **Drop the sidelobes.** `pipeline._drop_sidelobes` takes the detections strongest first and
    drops one when a detection it has already kept lies within `merge_range_bins` range cells,
    measured round the range circle (0 keeps all). A dropped detection blocks nothing: of three at
    range cells 10.0, 10.8 and 11.7, in falling strength, it keeps 10.0 and 11.7, though 11.7 lies

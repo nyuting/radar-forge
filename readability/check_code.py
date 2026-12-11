@@ -654,7 +654,6 @@ _TRACKING_PAGE_06 = (
     "association clutter_map filters initiation lifecycle measurement metrics motion tracker"
 )
 NO_PAGE_BY_PAGE = {
-    "05-detection": ("detection", "pipeline"),
     "06-tracking": ("scan_tracker", *(f"tracking/{m}" for m in _TRACKING_PAGE_06.split())),
     "08 the data chip": ("datachip",),
     "10 the receive array": ("array",),
