@@ -20,10 +20,10 @@ scratch folder).
   the branch had) plus the vivid-voice clauses of `readability/write.md`. It was pushed with
   `--force-with-lease=refactor/readability-pass:4ddc6d9`. The old tip `4ddc6d9` differs from
   main only in one hunk of `signal.lfm_chirp`, where main's is newer.
-- **Unit branches** `docs/readability-page-05`, `-07` and `-09` hold each page as it stood when
-  the 5-hour limit stopped the run, rebased on the pass branch. A unit reaches the pass branch
-  only once its page, code and bug fixes are finished, by fast-forward after the pass lead
-  rebases it. Unit 07's branch sits on unit 09's.
+- **Unit branches** `docs/readability-page-05`, `-07` and `-09` are on the remote at each
+  unit's merged tip (`e2d1d58`, `b44fcf2`, `768ef90`), every one an ancestor of the pass branch.
+  A unit reaches the pass branch only once its page, code and bug fixes are finished, by
+  fast-forward after the pass lead rebases it.
 - **Commits stay apart** (page, refactor, each fix) until the pull request, which squashes.
 
 | Unit | Modules | Page | Left to do |
@@ -62,7 +62,8 @@ no stronger one lies within" (it compares only with those already kept, and so d
 docstring at `pipeline.py:423`); the 15 % noise shortfall booked to the seed (12.8 % at 1e-5,
 the rest hidden by the target's raised thresholds); "then step 9" unconditionally (pairing
 needs two bursts). Ten LOST, among them the bistatic range, the fold's arithmetic, what
-$-\ln P_{fa}$ is, and "CA" never expanded. Its eight proposed rule edits are under Proposals.
+$-\ln P_{fa}$ is, and "CA" never expanded. Its eight proposed rule edits are in the merged
+list below.
 
 The second lead (2026-12-11) had a fresh Opus writer fix every FALSE and LOST but one (the
 synthetic target; a second Fable judge ruled no reader needs it); that judge found 3 FALSE and
@@ -81,7 +82,7 @@ Merged at `e2d1d58`, rebased on `ba1a6e0` with no conflict: `check_text.py`, `ch
 `test_clutter.py`, `test_scenarios.py` and `test_migration.py` (47 passed, in 15 minutes at load
 about 2), and the clustering timing test alone (2 passed).
 
-**07 range migration.** A new page, 323 lines at round 1, 364 now.
+**07 range migration.** A new page, 323 lines at round 1, 378 at the merge.
 - round 1: whole 4/9/0/1, opening 3/5/0/1, segment 0/3/2/0; checker 8/1/10/10; trim -10;
 - round 2: whole 7/6/0/0, opening 3/6/0/0, segment 2/2/1/0; checker 2/2/4/7; trim -3.
 
@@ -95,13 +96,13 @@ variants, 25 output files, and a 60-call fingerprint byte-identical, rerun by wr
 and lead); code cold reads `migration` 0/6/0/0 before, 1/5/0/0 after, `verify/keystone`
 1/5/0/0 both; checker 2/0/6/4, every FALSE and RULE taken; trim −26 lines; the Fable code judge
 found 4 FALSE and 7 LOST, five LOST fixed and two reached by pointers. Left open: the page is
-375 lines against 323 at round 1; `migration.py` is 714 lines (R10 warns past 500); the page's
+378 lines against 323 at round 1; `migration.py` is 714 lines (R10 warns past 500); the page's
 steps are not numbered in the order the chain runs. Merged at `b44fcf2`, rebased on `1feca1e`
 with no code change: `make lint type`, `make test-fast` (1949 passed, 1 skipped), slow
 `test_migration.py` and `test_datachip.py` (12 passed, in 2 minutes on a quiet machine), the
 keystone working-set benchmark (4 passed).
 
-**09 leakage cancellation.** A new page, 330 lines at round 1, 344 now; opening 56 lines.
+**09 leakage cancellation.** A new page, 330 lines at round 1, 355 at the merge.
 - round 1: whole 8/5/0/0, opening 5/3/1/0, segment 3/2/0/0; checker 5/1/5/7; trim -4;
 - round 2: whole 7/5/0/0, opening 5/3/1/0, segment 3/2/0/0; checker 2/0/3/4; trim -4.
 
@@ -156,7 +157,6 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
   on noise-only bursts, 25 of 200 scenario-004 fold-factor seeds, which stops the
   range-Doppler stage. A fix changes what a refusal does (a flag, not an error); page 7's
   Limits say so.
-
 - **32, fixed** (`settings`; its lead numbered it 27): a NaN, infinite or negative
   `merge_range_bins` or `mean_shift_bandwidth_bins` loaded in silence (a NaN merge kept one
   detection a burst); `DetectionSettings` now refuses each. `cluster_detections` already
@@ -203,6 +203,15 @@ outcome moved.
 - **`verify/chain.py`'s Pfa measurement** still runs `cfar_detect(wrap=True)` on gated and noise
   maps, which the pipeline now clips. Both aim at the same Pfa; mirroring the pipeline would move
   K1 to K3's measured numbers. Left as is (the owner, 2026-12-11).
+- **The guide README's chain list** (the whole-set check): range migration is numbered step 7,
+  after tracks, though it runs inside step 4; leakage cancellation, also a branch, is an
+  unnumbered paragraph. Giving page 7 page 9's form keeps "pages 2 to 6 follow the chain" true.
+- **Two symbols with two meanings** (the whole-set check): $P$ is a cell's power on page 5 and
+  the count of basis columns on page 9; $k$ is Boltzmann's constant in the notation table and
+  the OS-CFAR rank on page 5.
+- **`tracking/motion.py`'s `Coordinate.period` docstring** says "unambiguous range" for the range
+  period (unit 05's lead; unit 06's file, wave 2). `CLAUDE.md`'s CFAR row has no page pointer,
+  where the migration and clutter rows have theirs.
 - **Guards written twice**, in `clutter` and `settings` (unit 09).
 - **Citations the code round dropped or coarsened** (unit 09): Colone's equation numbers,
   Haykin §9.8, Widrow §III, Kulpa, Bussgang eq. (20); for the owner, who has the texts.
@@ -287,6 +296,14 @@ judge; page 5's second page judge proposed none. Each group runs most-proposed f
 Opus checks the earlier ruling would have Fable re-check: every checker of rounds 1 and 2 of
 units 05, 07 and 09.
 
+**The whole-set check of wave 1** (Fable, 2026-12-11, at `776639f`) read these notes against git
+and the three pages together. Every link between pages resolves; no `unambiguous_range_m`, old
+function name or banned word (frame, dwell, scalloping) is left in the pages or `src/`; every
+`CLAUDE.md` maths-table name for the seven modules exists. One seam was tested: page 9's "12.37
+dB threshold factor" survives bug 23's clipping, since its aircraft sits 87 cells from the
+window's end. It found nothing false; its three findings are under Proposals. It did not
+re-judge each page or module, which the six unit judges did, nor rerun a gate.
+
 ## Usage
 
 The owner's reading on 2026-12-11, at the 5-hour reset: 5-hour 0 %, weekly 78 %, Fable 61 %.
@@ -314,7 +331,7 @@ with a test seen failing first. Merge each into refactor/readability-pass, run t
 (check_text.py, check_code.py, make lint type, make test-fast, the slow tests its checker
 names, with two numpy threads a process; never make test, make check, a bare uv run pytest
 or a CI dispatch), update these notes in a docs(readability) commit, push, and read the
-push's own output. Ask the owner first about the open proposals below that touch wave 2
+push's own output. Ask the owner first about the open proposals above that touch wave 2
 (unit 05's lead flagged tracking/motion.py's Coordinate.period docstring, which says
 "unambiguous range" for the range period).
 ```
