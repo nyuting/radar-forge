@@ -651,7 +651,7 @@ PAGE_PATH = re.compile(r"docs/user-guide/\d\d-[\w-]+\.md")
 # The modules whose page is still to write or to point at, by the page planned for each
 # ("none": the module follows from its name and says what it models instead).
 _TRACKING_PAGE_06 = (
-    "association bank clutter_map filters initiation lifecycle measurement metrics motion tracker"
+    "association bank clutter_map filters initiation lifecycle measurement metrics motion"
 )
 NO_PAGE_BY_PAGE = {
     "06-tracking": ("scenario_tracker", *(f"tracking/{m}" for m in _TRACKING_PAGE_06.split())),
