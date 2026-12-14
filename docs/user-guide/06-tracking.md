@@ -355,19 +355,28 @@ for row, track_id in enumerate(predicted.track_id):
     range_m, sigma_m = predicted.mean[row, 0], np.sqrt(predicted.covariance[row, 0, 0])
     half_m = np.sqrt(gate * innovation.innovation_covariance[row, 0, 0, 0])
     nis = "  ".join(f"{d2:5.2f}" if d2 <= gate else "  out" for d2 in innovation.nis[row])
-    print(f"track {track_id}: {range_m:.0f} +- {sigma_m:.1f} m, gate +-{half_m:.0f} m;"
-          f" NIS of a, b, c: {nis}")
+    print(
+        f"track {track_id}: {range_m:.0f} +- {sigma_m:.1f} m, gate +-{half_m:.0f} m;"
+        f" NIS of a, b, c: {nis}"
+    )
 
 bank = tracker.process(Scan(3.0, plots_m, noise_m2, "range"))
 for track in bank.snapshots():
     plot = "abc"[track.measurement_index]
-    print(f"track {track.track_id}: plot {plot}, {track.status.name.lower()}, {track.mean[0]:.0f}"
-          f" +- {np.sqrt(track.covariance[0, 0]):.1f} m, hits {track.n_hits}")
+    print(
+        f"track {track.track_id}: plot {plot}, {track.status.name.lower()}, {track.mean[0]:.0f}"
+        f" +- {np.sqrt(track.covariance[0, 0]):.1f} m, hits {track.n_hits}"
+    )
 
 # The same scan under JPDA, one false plot per km a scan: each row's weight on a, b, c, none.
 in_gate, clutter = innovation.nis <= gate, np.full(3, 1e-3)
-weights = jpda(innovation.log_likelihood, in_gate, clutter_density=clutter,
-               detection_probability=0.9, gate_probability=0.997).weights
+weights = jpda(
+    innovation.log_likelihood,
+    in_gate,
+    clutter_density=clutter,
+    detection_probability=0.9,
+    gate_probability=0.997,
+).weights
 print("JPDA weights:", weights.round(3).tolist())
 ```
 
