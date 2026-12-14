@@ -1,8 +1,8 @@
-# 7b. MHT in the code
+# 13b. MHT in the code
 
 Read this page with `tracking/hypotheses.py` open, beside `tracking/extension.py` for Cluster,
 Rank and Branch, and `tracking/global_hypotheses.py` for the global hypotheses. It assumes
-[page 7](07-many-targets.md): the tree, branch, leaf and global hypothesis of its opening, its
+[page 13](13-many-targets.md): the tree, branch, leaf and global hypothesis of its opening, its
 track score, and its four-scan example, whose scan numbers the steps below quote.
 
 ## Each step in detail
@@ -69,7 +69,7 @@ track score does the confirming and deleting.
 7. **Prune** (`hypotheses.py`: `_prune`). Every leaf branches on every scan, so the leaves would
    grow exponentially. Five cuts, in this order:
    - *Delete* (`_delete`) each leaf past `delete_drop`
-     ([page 7](07-many-targets.md#the-track-score-quantities-and-equations)); a hypothesis that
+     ([page 13](13-many-targets.md#the-track-score-quantities-and-equations)); a hypothesis that
      held it then holds no leaf of that tree. Each hypothesis is then re-scored as the sum of
      the scores of the leaves it still holds, so one that lost a leaf gives up that leaf's
      score, and rises if that score was negative. Without it, the tree of an aircraft that has
@@ -187,7 +187,7 @@ scans of deferral buy a little accuracy here and cannot save track 16; `delete_d
 - **`k_best`** (10): the hypotheses a cluster keeps, and the children ranked from each prior.
   Raise it and fewer good alternatives are cut before the next scan can vouch for them, at the
   cost of up to `k_best`² children per cluster per scan (step 4). Lower it and MHT commits
-  sooner; at 1, with `n_scan_depth = 1`, it is GNN ([page 7](07-many-targets.md#try-it)).
+  sooner; at 1, with `n_scan_depth = 1`, it is GNN ([page 13](13-many-targets.md#try-it)).
 - **`n_scan_depth`** (3): how many scans an association stays open. Raise it and later plots
   get more say in an old pairing, with more leaves in every tree to predict and gate. Lower it
   and each pairing is fixed on less evidence, in smaller trees.
@@ -205,10 +205,10 @@ scans of deferral buy a little accuracy here and cannot save track 16; `delete_d
   which is likelier.
 - **A reported track jumps, or its score falls by more than a miss costs.** When another
   hypothesis takes the lead, the report moves to another branch of the same tree, as on scan 3
-  of page 7's example. Track 16's fall from 66.17 to 61.28 is such a move, not a miss of 4.89.
+  of page 13's example. Track 16's fall from 66.17 to 61.28 is such a move, not a miss of 4.89.
 - **`tracker.bank` has fewer rows than `tracker.trees.bank`.** The first is the report; the
   second is every leaf of every tree.
-- **Two hypotheses list the same plots for the same tracks.** On scan 3 of page 7's example
+- **Two hypotheses list the same plots for the same tracks.** On scan 3 of page 13's example
   both leaders say that track 1 took +81. Their leaves differ in history, and so in state and
   score; `collapse` merges only hypotheses that hold the very same leaves.
 - **A new track and a false plot both score 0.** MHT keeps no "false plot" branch. A plot no
@@ -250,7 +250,7 @@ scans of deferral buy a little accuracy here and cannot save track 16; `delete_d
 
 ## References
 
-MHT's references are on [page 7](07-many-targets.md#references); PMBM's are these.
+MHT's references are on [page 13](13-many-targets.md#references); PMBM's are these.
 
 - Á. F. García-Fernández, J. L. Williams, K. Granström and L. Svensson, "Poisson
   multi-Bernoulli mixture filter: direct derivation and implementation," *IEEE Trans. Aerosp.

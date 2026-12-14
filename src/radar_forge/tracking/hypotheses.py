@@ -1,6 +1,6 @@
 r"""Track-oriented MHT: defer data association over trees of candidate measurement histories.
 
-Read it beside docs/user-guide/07b-mht-in-the-code.md. :class:`TrackOrientedMHT` is the
+Read it beside docs/user-guide/13b-mht-in-the-code.md. :class:`TrackOrientedMHT` is the
 associator a :class:`~radar_forge.tracking.tracker.Tracker` asks for a :class:`Branching`; its
 :meth:`~TrackOrientedMHT.hypothesise` runs the page's steps from Score the choices to Prune,
 and the functions after it follow them in order: ``_score_choices`` (Score the choices, by

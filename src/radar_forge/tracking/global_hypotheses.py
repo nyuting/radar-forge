@@ -1,6 +1,6 @@
 """Global hypotheses held as pairs over the leaves, and the two functions MHT and PMBM prune with.
 
-Read it beside docs/user-guide/07b-mht-in-the-code.md ("Why the data has its shape"). A pair is
+Read it beside docs/user-guide/13b-mht-in-the-code.md ("Why the data has its shape"). A pair is
 one hypothesis holding one leaf. A leaf lies only in its own cluster's hypotheses, at most
 ``k_best``, so the pairs grow with the leaves, not with leaves times hypotheses (tracker-001's
 D29). In the page's step Prune, :func:`collapse` makes the cuts "keep the best" and

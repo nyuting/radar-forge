@@ -1,6 +1,6 @@
 r"""One scan's extension of the global hypotheses, for MHT and PMBM: cluster, rank and branch.
 
-Read it beside docs/user-guide/07b-mht-in-the-code.md. :func:`extend` does the page's steps
+Read it beside docs/user-guide/13b-mht-in-the-code.md. :func:`extend` does the page's steps
 Cluster, Rank and Branch, and the functions after it follow them in order, each with its
 helpers: ``_cluster`` (Cluster), ``_rank`` (Rank, by Murty's method [1] [2]) and ``_branch``
 (Branch). It takes :class:`ScanTerms`, the terms of Score the choices, and a :class:`Ranking`,

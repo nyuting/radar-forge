@@ -66,7 +66,7 @@ flowchart LR
 
 GNN is one rule for step 3: joint probabilistic data association (JPDA) shares a plot among the
 tracks that could have made it, by probability, and multiple hypothesis tracking (MHT) keeps
-several answers open for a few scans ([page 7](07-many-targets.md)). **Where to go next:**
+several answers open for a few scans ([page 13](13-many-targets.md)). **Where to go next:**
 [equations](#quantities-and-equations), [the code](#how-it-works-step-by-step), [run it](#try-it).
 
 ## Quantities and equations
@@ -154,7 +154,7 @@ row and measurement at once, and returns the bank with this scan's deleted rows 
    `cost="nis"` a scan that mixes them raises.
 3. **Assign** (`tracker.py`: `Tracker._weigh`, then `Tracker._assign`). The tracker asks its
    associator (the `Associator` protocol in `association.py`) two questions, in order; MHT, an
-   associator with a `hypothesise` method, never gets here ([page 7b](07b-mht-in-the-code.md)).
+   associator with a `hypothesise` method, never gets here ([page 13b](13b-mht-in-the-code.md)).
    - `weights(log_likelihood, in_gate, ...)`: a rule that weighs,
      `JointProbabilisticDataAssociation`, answers with `AssociationWeights`, each row's weight on
      each measurement and on none; a rule that only assigns answers None.
@@ -251,7 +251,7 @@ per `Scan` it ran; `association` holds a weighting associator's clusters, None f
 | GNN | `association = "gnn"`, the default; with `detection_probability`, a pair costlier than ln(P_D / (1 − P_D P_G)) is left unassigned | yes | yes |
 | JPDA; JPDA* and set JPDA, which stop nearby tracks merging | `association = "jpda"`, `coalescence = "none"`, `"jpda_star"` or `"set"`, and `detection_probability` | with one measurement model a scan | yes |
 | JIPDA: JPDA that also weighs whether each target exists | as JPDA, with `existence = true` and `survival_probability` | as JPDA | yes |
-| MHT ([page 7](07-many-targets.md)) | `association = "mht"`, `detection_probability`, `k_best`, `n_scan_depth`, `confirm_score`, `delete_drop` | as JPDA | yes |
+| MHT ([page 13](13-many-targets.md)) | `association = "mht"`, `detection_probability`, `k_best`, `n_scan_depth`, `confirm_score`, `delete_drop` | as JPDA | yes |
 | PMBM: MHT's sets of possible tracks, plus a density of targets not yet seen | `trackers = [..., "pmbm"]` beside the configured tracker, or `ScenarioTracker(scenario, "pmbm")`; `detection_probability`, `birth_intensity_per_scan`, `survival_probability`, `prune_existence`, `prune_weight` | refused; `trackers` not read | yes, on one CV model |
 | IMM: several motion models per track, mixed by their probabilities | `motion = "imm"`: modes CV quiet, constant turn and CV agile, `mode_sigma_acceleration_mps2`, `sojourn_time_s`, `turn_rate_noise_density_rad2ps3`, `turn_rate_sigma_degps` | not read: the state is range and rate | yes, under GNN, JPDA or MHT; PMBM takes the agile mode alone |
 
@@ -301,7 +301,7 @@ scenario's truth and plots; the last five live outside `radar_forge.tracking`, w
 | `tracking/association.py` | tracker | Gating and assignment: which measurement belongs to which track, for a whole scan at once. `Associator`, `GlobalNearestNeighbour`, `JointProbabilisticDataAssociation`, `murty_k_best`. |
 | `tracking/lifecycle.py` | tracker | When a track is confirmed or deleted: M-of-N with miss counts, or by existence (JIPDA). `LifecyclePolicy`, `ExistencePolicy`. |
 | `tracking/imm.py` | tracker | The interacting multiple model (IMM): a track's estimate under several motion models at once. |
-| `tracking/hypotheses.py` | tracker | Track-oriented MHT: defer data association over trees of candidate measurement histories. [Page 7](07-many-targets.md). |
+| `tracking/hypotheses.py` | tracker | Track-oriented MHT: defer data association over trees of candidate measurement histories. [Page 13](13-many-targets.md). |
 | `tracking/extension.py` | tracker | One scan's extension of the global hypotheses, for MHT and PMBM: cluster, rank and branch. |
 | `tracking/global_hypotheses.py` | tracker | Global hypotheses held as pairs over the leaves, and the two functions MHT and PMBM prune with. |
 | `tracking/pmbm.py` | tracker | PMBM: undetected targets as a Poisson density, the detected as weighted sets of possible tracks. `PmbmTracker`. |
@@ -417,7 +417,7 @@ problems: [where does the tracker break?](../interns/tracker-breakpoint.md) and
 
 ## Limits
 
-**Built, not walked through:** scenario 011's IMM, PMBM (beyond [page 7](07-many-targets.md)),
+**Built, not walked through:** scenario 011's IMM, PMBM (beyond [page 13](13-many-targets.md)),
 existence and GOSPA, which their docstrings and `spec/tracker-001.md` describe. **Not yet
 supported:** an initiator for `BistaticMeasurement`: one bistatic measurement cannot fix a position,
 so `DirectStateInitiator` returns None for it. Add its tracks with `Tracker.seed`.

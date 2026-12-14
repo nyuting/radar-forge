@@ -6,7 +6,7 @@ Gate and cost, :class:`~radar_forge.tracking.filter_steps.FilterSteps`'s ``gate_
 ``_assign`` or, for an associator that weighs, ``_weigh`` (Assign); Update, ``FilterSteps``'s
 ``update`` or ``update_by_weights``; ``_confirm_or_delete`` (Confirm or delete, by M-of-N [1]
 or by existence, JIPDA [4]) and ``_start`` (Start). An associator that branches (MHT) takes
-``_grow_trees`` instead, which does docs/user-guide/07b-mht-in-the-code.md's Predict and gate
+``_grow_trees`` instead, which does docs/user-guide/13b-mht-in-the-code.md's Predict and gate
 (``_predict_and_gate``) and Update and report (``_update_and_report``) around the associator's
 own steps.
 
@@ -612,7 +612,7 @@ class Tracker:
             mode_probability=mode_probability,
         )
 
-    # MHT: docs/user-guide/07b-mht-in-the-code.md, around TrackOrientedMHT.hypothesise.
+    # MHT: docs/user-guide/13b-mht-in-the-code.md, around TrackOrientedMHT.hypothesise.
     def _grow_trees(
         self, scan: Scan, model: MeasurementModel, hypothesiser: Hypothesiser, trees: TrackTrees
     ) -> TrackBank:

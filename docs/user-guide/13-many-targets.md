@@ -1,4 +1,4 @@
-# 7. Many targets: multiple hypothesis tracking
+# 13. Many targets: multiple hypothesis tracking
 
 ## What this stage does
 
@@ -121,7 +121,7 @@ within 3 m of the truth; the clutter density is one false plot per 5 km of the a
 *tentative* until its score reaches `confirm_score`
 ([below](#the-track-score-quantities-and-equations)), then *confirmed*. `assignment="joint"`
 lets every track's gate join clusters; the default, `"confirmed_first"`, lets only confirmed
-tracks' gates join ([page 7b](07b-mht-in-the-code.md#things-that-look-like-bugs-and-arent)).
+tracks' gates join ([page 13b](13b-mht-in-the-code.md#things-that-look-like-bugs-and-arent)).
 
 ```python
 import numpy as np
@@ -357,7 +357,7 @@ one. At 2.3025, just more than one miss, a branch survives one miss but not two 
 
 ## Where next
 
-[7b. MHT in the code](07b-mht-in-the-code.md) walks each step through `tracking/hypotheses.py`,
+[13b. MHT in the code](13b-mht-in-the-code.md) walks each step through `tracking/hypotheses.py`,
 `tracking/extension.py` and `tracking/global_hypotheses.py`, runs MHT in scenario 011, and lists
 its knobs, its surprises and its limits.
 
@@ -378,4 +378,4 @@ its knobs, its surprises and its limits.
   Y. Bar-Shalom (ed.), *Multitarget-Multisensor Tracking: Advanced Applications*, Artech House,
   1990, pp. 43–83 (track-oriented MHT and N-scan pruning).
 
-PMBM's references are on [page 7b](07b-mht-in-the-code.md#references).
+PMBM's references are on [page 13b](13b-mht-in-the-code.md#references).

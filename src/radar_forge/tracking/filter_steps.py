@@ -4,7 +4,7 @@ Read it beside docs/user-guide/06-tracking.md. :class:`FilterSteps` does the fil
 the page's steps for :class:`~radar_forge.tracking.tracker.Tracker`, in order:
 ``predict_rows`` (Predict), ``gate_and_cost`` (Gate and cost) with its helpers
 ``measurements_through`` and ``innovations_through``, and ``update`` or ``update_by_weights``
-(Update) with ``update_through``. docs/user-guide/07b-mht-in-the-code.md's Predict and gate
+(Update) with ``update_through``. docs/user-guide/13b-mht-in-the-code.md's Predict and gate
 and Update and report run the same methods over MHT's leaves instead of tracks. The tracker
 builds one each scan from its own settings, which a caller may change between scans.
 

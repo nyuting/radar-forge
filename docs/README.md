@@ -12,7 +12,12 @@ equations with worked values, an example to run, and a scenario to try it in.
 4. [Range-Doppler processing](user-guide/04-range-doppler-processing.md)
 5. [Detection](user-guide/05-detection.md)
 6. [Tracking](user-guide/06-tracking.md)
-7. [Many targets: multiple hypothesis tracking](user-guide/07-many-targets.md)
+
+Three more pages cover what only some radars need, and crowded scenes:
+[7. Range migration](user-guide/07-range-migration.md),
+[9. Leakage cancellation](user-guide/09-leakage-cancellation.md) and
+[13. Many targets: multiple hypothesis tracking](user-guide/13-many-targets.md), with
+[13b, its code](user-guide/13b-mht-in-the-code.md).
 
 The guide's README holds the [notation and the glossary](user-guide/README.md#notation): one
 symbol and one word per concept, the standard term where one exists. The [scenarios](#scenarios)

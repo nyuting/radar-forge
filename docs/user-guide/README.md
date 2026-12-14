@@ -32,6 +32,8 @@ flowchart LR
 5. **Detections** ([page 5](05-detection.md)). A constant-false-alarm-rate (CFAR) test in
    `detection` keeps the cells that stand out from their noise; `pipeline.scan_plots` makes plots.
 6. **Tracks** ([page 6](06-tracking.md)). `tracking` links plots, scan after scan, into tracks.
+   Where targets crowd, multiple hypothesis tracking keeps several answers open for a few
+   scans ([page 13](13-many-targets.md); [page 13b](13b-mht-in-the-code.md) walks its code).
 
 Two more pages cover stages only some radars need, each inside the chain:
 
