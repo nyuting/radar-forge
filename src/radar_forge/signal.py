@@ -746,7 +746,8 @@ def thermal_noise(
     for size in shape:
         count("shape", size, minimum=0)
     generator("rng", rng)
-    standard_deviation = np.sqrt(noise_power_w / 2.0)
+    # + 0.0 turns -0.0, which passes the check, into the 0.0 NumPy's normal accepts as a scale.
+    standard_deviation = np.sqrt(noise_power_w / 2.0) + 0.0
     real_part = rng.normal(0.0, standard_deviation, size=shape)
     imaginary_part = rng.normal(0.0, standard_deviation, size=shape)
     return np.asarray(real_part + 1j * imaginary_part, dtype=np.complex128)

@@ -786,6 +786,11 @@ class TestThermalNoise:
         assert lower_w < float(np.mean(np.abs(noisy - clean) ** 2)) < upper_w
         assert not lower_w < radar.noise_power_in_band_w < upper_w
 
+    def test_a_negative_zero_power_is_a_zero_power(self) -> None:
+        """-0.0 W draws as 0.0 W does, silence, where NumPy refused it as a negative scale."""
+        silent = thermal_noise((4, 4), -0.0, rng=np.random.default_rng(1))
+        np.testing.assert_array_equal(silent, 0.0)
+
 
 # --- Scenario 005: the noise code and its continuous stream ---
 
