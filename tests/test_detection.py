@@ -394,6 +394,24 @@ def test_clipped_order_statistic_takes_the_shifted_rank_of_the_in_map_cells(rng,
     np.testing.assert_allclose(pfa, 1e-3, rtol=1e-9)
 
 
+@pytest.mark.parametrize("wrap", [True, False])
+def test_order_statistic_on_a_profile_ranks_only_its_reference_cells(rng, wrap):
+    """A 1-D profile gives the estimate it gives as one row of a map, and the sort's by hand.
+
+    SciPy's rank filter has a 1-D fast path that ranks the whole window, guard cells and the
+    cell under test included.
+    """
+    power_w = rng.exponential(1.0, size=80)
+    _, estimate_w, _ = _cfar(power_w, 1e-3, (4,), (2,), "os", None, (0,), (wrap,))
+    as_row = cfar_detect(power_w[None, :], 1e-3, n_train=4, n_guard=2, variant="os", wrap=wrap)
+    as_profile = cfar_detect(power_w, 1e-3, n_train=4, n_guard=2, variant="os", wrap=wrap)
+    np.testing.assert_array_equal(as_profile[0], as_row[0][0])
+    np.testing.assert_array_equal(as_profile[1], as_row[1][0])
+    cut = 40  # far from both ends: all 8 reference cells are in the map
+    reference_w = np.sort(np.r_[power_w[cut - 6 : cut - 2], power_w[cut + 3 : cut + 7]])
+    assert estimate_w[cut] == reference_w[default_os_rank(4) - 1]  # a selection, so exact
+
+
 def first_merged_engine_estimate_w(power_w, variant):
     """The ring's noise estimate as the engine first computed it, rebuilt from scipy alone.
 
