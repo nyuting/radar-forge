@@ -20,10 +20,26 @@ scratch folder).
   the branch had) plus the vivid-voice clauses of `readability/write.md`. It was pushed with
   `--force-with-lease=refactor/readability-pass:4ddc6d9`. The old tip `4ddc6d9` differs from
   main only in one hunk of `signal.lfm_chirp`, where main's is newer.
-- **Unit branches** `docs/readability-page-05`, `-07` and `-09` are on the remote at each
-  unit's merged tip (`e2d1d58`, `b44fcf2`, `768ef90`), every one an ancestor of the pass branch.
-  A unit reaches the pass branch only once its page, code and bug fixes are finished, by
-  fast-forward after the pass lead rebases it.
+- **Unit branches** `docs/readability-page-05`, `-07` and `-09` were deleted on 2026-12-14,
+  each an ancestor of the pass branch. A unit reaches the pass branch only once its page, code
+  and bug fixes are finished, by fast-forward after the pass lead rebases it.
+- **Carried in on 2026-12-14** (radar-forge-d7, from local branches of the Windows laptop, now
+  deleted; `pilot/readability` is kept whole as `pilot-readability.bundle` in that laptop's
+  scratch folder):
+  - the pages 1-4 follow-ups fix `d4cc1c3`, which pull request 17 missed;
+  - three fixes from `pilot/readability`, each with a test seen failing first: 1-D OS-CFAR
+    ranked its guard cells; `thermal_noise(-0.0)` raised; `matched_filter` lost the shape of a
+    cube with no rows. The rest of pilot's signal and dsp fixes were here already;
+  - **pilot's tracking rewrite**, eleven commits: the renames (`ScenarioTracker`,
+    `Trajectory`, `DirectStateMeasurement`, `SphericalMeasurement`, `BistaticMeasurement`,
+    `SphericalInitiator`, `DetectableTracks`, `TrackTrees`, `simulate_scans`), MHT split into
+    `extension.py` and `global_hypotheses.py`, `bank.py`, `filter_steps.py`, a fix that leaves
+    the tracker as it was when a scan or cue raises, page 6 rewritten, and the MHT pages as
+    page 13 and its code walk 13b. Outputs byte-identical: all 34 CSVs of scenario 003's five
+    variants (30 scans) and 011's six, before and after. One Fable judge read pages 6, 13 and
+    13b; its FALSE and LINK findings and the pointer-sized LOST ones are mended and confirmed.
+  Pilot's pages 1, 2 and 5, `docs/conventions/` and its dsp, detection and signal rewrites
+  stay out: the pass superseded them.
 - **Commits stay apart** (page, refactor, each fix) until the pull request, which squashes.
 
 | Unit | Modules | Page | Left to do |
@@ -31,12 +47,12 @@ scratch folder).
 | 05 detection | `detection`, `pipeline` | done and merged | nothing |
 | 07 range migration | `migration`, `verify/keystone`, `_fourier` | done and merged | nothing |
 | 09 leakage cancellation | `clutter`, `verify/leakage` | done and merged | nothing |
-| 06 tracking | `scan_tracker`, nine `tracking/` modules | as on `main` | wave 2 |
+| 06 tracking | `scenario_tracker`, eleven `tracking/` modules (with `bank`, `filter_steps`) | pilot's, judged once | wave 2: the full cycle; the judge's open items below |
 | 08 the data chip | `datachip` | new | wave 2 |
 | 10 the receive array | `array` | new | wave 2; the `_SYMMETRY_TOLERANCE` comment |
 | 11 direction of arrival | `doa`, `verify/doa` | new | wave 3 |
 | 12 the plot-level scene | `plot_simulator`, `trajectory` | new | wave 3; bugs 7 (its `trajectory` half) and 15 |
-| 13 many targets | `verify/multitarget`, `tracking/` imm, hypotheses, pmbm | new | wave 4, after 06 and 12 |
+| 13 many targets | `verify/multitarget`, `tracking/` imm, hypotheses, extension, global_hypotheses, pmbm | pilot's 13 and 13b, judged once | wave 4, after 06 and 12: the full cycle |
 
 ## Who does what
 
@@ -186,6 +202,19 @@ outcome moved.
   were added. The wave-1 pages were written before it, so their judges judge against it.
 
 ## Proposals
+
+- **Page 6's open items from the carry's Fable judge** (2026-12-14), for unit 06: the opening
+  runs 70 lines before "Where to go next"; `ExistencePolicy`, IMM, JIPDA, PDA/IPDA and PMBM are
+  used before the choice table defines them, and PDA, IPDA, KF, EKF and UKF are never expanded;
+  11 sentences over 40 words; the Try-it block is 60 lines; no block prints Q, 43.27 m, 6.63 or
+  9.21 any more; σ_a = 8 m/s² and τ = 1 s lost their source, the M-of-N worked sequence its
+  pointer (`Tracker._confirm_or_delete`). Its proposed rule edits: a fact cut to a docstring,
+  test or TOML comment leaves a clause naming that place; a cut block's table cells are cut or
+  printed by a block that stays; "after a cut" becomes "after a cut or a reorder"; a merge never
+  makes a sentence over 40 words; after a renumber or split, each pointer's target says what
+  the pointer promises.
+- **`spec/tracker-001.md` here still has main's old names** (`ScanTracker`, `Coverage`, ...);
+  the spec pass's branch renames them and merges separately, so it is left as main has it.
 
 - **Richards' section numbers** (CFAR, the √12 floor, the dual-PRF tolerance): only the 1st
   edition's contents could be opened; the 2nd edition's numbers need a reader with the book.
