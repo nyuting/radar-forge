@@ -2,9 +2,9 @@
 
 The unit tests hold the projection to closed forms on short streams: the Gram matrix against
 the explicit basis, the orthogonality of the residual, the degeneracy chain from sliding
-to batched to full-CPI to Wiener, and the Doppler notch. The slow tests run the
+to batched to whole-CPI to Wiener, and the Doppler notch. The slow tests run the
 scenario's own scans for the comparisons its configs cannot hold, one method each: Wiener-SMI,
-too few taps, a full-CPI fit of moving clutter and a linear fit of a distorted
+too few taps, a whole-CPI fit of moving clutter and a linear fit of a distorted
 transmitter, and the sliding fit against the batched one.
 """
 
@@ -34,9 +34,10 @@ from radar_forge.clutter import (
     wiener_smi,
 )
 from radar_forge.constants import SPEED_OF_LIGHT_MPS
-from radar_forge.pipeline import RangeDopplerProduct, range_doppler_product, scan_iq
+from radar_forge.pipeline import RangeDopplerProduct, range_doppler_product, scan_iq, scan_products
 from radar_forge.radar import TargetGeometry
 from radar_forge.scenario import load_scenario
+from radar_forge.settings import CancellationSettings
 from radar_forge.signal import cubic_amplifier, noise_waveform
 from radar_forge.verify.leakage import _truth_cell
 
@@ -107,7 +108,7 @@ def test_residual_is_orthogonal_to_every_batch_basis(code, received, odd_orders)
 
 
 @pytest.mark.parametrize("odd_orders", [(1,), (1, 3)], ids=["linear", "hammerstein"])
-def test_full_cpi_fit_equals_least_squares_on_the_explicit_basis(code, received, odd_orders):
+def test_whole_cpi_fit_equals_least_squares_on_the_explicit_basis(code, received, odd_orders):
     """The structured solve is lstsq on X; with (1,) it is the linear canceller, the last link."""
     expected, _ = _explicit_fit(code, received, N_TAPS, odd_orders, 0, N_SHORT)
     # Two solves of the same normal equations: rtol 1e-9.
@@ -126,13 +127,13 @@ def test_sliding_without_extension_is_the_batched_fit(code, received):
     np.testing.assert_allclose(sliding, batched, rtol=1e-9, atol=0)
 
 
-def test_one_batch_is_the_full_cpi_fit(code, received):
-    """A batch as long as the CPI is the full-CPI fit."""
+def test_one_batch_is_the_whole_cpi_fit(code, received):
+    """A batch as long as the CPI is the whole-CPI fit."""
     one_batch = ls_cancel_batched(code, received, N_TAPS, N_SHORT).residual
     np.testing.assert_allclose(one_batch, ls_cancel(code, received, N_TAPS).residual, rtol=1e-9)
 
 
-def test_full_cpi_fit_is_the_wiener_solution_of_the_exact_statistics(code, received):
+def test_whole_cpi_fit_is_the_wiener_solution_of_the_exact_statistics(code, received):
     """w = R^-1 r with R = X^H X / N and r = X^H s / N, the CPI's own statistics."""
     basis = parallel_hammerstein_basis(code, N_TAPS)
     weights = np.linalg.solve(basis.conj().T @ basis / N_SHORT, basis.conj().T @ received / N_SHORT)
@@ -202,7 +203,7 @@ def cpi_code():
 @pytest.mark.parametrize(
     ("doppler_hz", "n_samples_per_batch", "expected_db", "tolerance_db"),
     [
-        # Full CPI: 9.765625 Hz is the first null of D, so nothing is removed.
+        # Whole CPI: 9.765625 Hz is the first null of D, so nothing is removed.
         (9.765625, 819_200, 0.0, 0.1),
         (-9.765625, 819_200, 0.0, 0.1),
         # 6.4 ms batches: inside the notch, half way out, and on its first null.
@@ -233,6 +234,37 @@ def test_notch_is_total_at_zero_doppler_and_absent_at_a_null():
     np.testing.assert_allclose(
         doppler_notch_response_linear(np.array([156.25, 312.5]), 51_200, SAMPLE_RATE_HZ), 1.0
     )
+
+
+def test_the_fill_raises_an_empty_notch_and_keeps_what_rises_over_the_noise(rng):
+    """Round-off in the notch goes up to the noise level; a cell over it is left as it is."""
+    rd_map = (rng.standard_normal((16, 32)) + 1j * rng.standard_normal((16, 32))) / math.sqrt(2)
+    zero_doppler = rd_map.shape[0] // 2
+    rd_map[zero_doppler, :8] = 1e-12
+    rd_map[zero_doppler, 3] = 100.0
+    level = math.sqrt(np.median(np.abs(rd_map) ** 2) / math.log(2.0))
+    filled = clutter.fill_notch(rd_map, 8)
+    assert filled[zero_doppler, 3] == 100.0
+    np.testing.assert_allclose(filled[zero_doppler, [0, 1, 2, 4, 5, 6, 7]], level, rtol=1e-12)
+    rest = np.ones(rd_map.shape, dtype=bool)
+    rest[zero_doppler, :8] = False
+    np.testing.assert_array_equal(filled[rest], rd_map[rest])
+
+
+@pytest.mark.parametrize("n_taps", [0, -1])
+def test_a_notch_of_no_taps_is_refused(rng, n_taps):
+    """A notch spans lags 0 to K - 1, K >= 1: -1 must not fill every lag but the last."""
+    rd_map = rng.standard_normal((4, 8)) + 0j
+    with pytest.raises(ValueError, match="n_taps"):
+        clutter.fill_notch(rd_map, n_taps)
+
+
+def test_a_notch_past_the_maps_lags_fills_the_whole_zero_doppler_row():
+    """More taps than lags: every lag of the zero-Doppler row is raised."""
+    rd_map = np.ones((4, 8), dtype=complex)
+    rd_map[2] = 0.0
+    filled = clutter.fill_notch(rd_map, 20)
+    np.testing.assert_allclose(filled[2], math.sqrt(1.0 / math.log(2.0)))
 
 
 def test_cancellation_bound_with_taps_short_of_the_far_clutter():
@@ -280,6 +312,48 @@ def test_bad_orders_and_block_lengths_are_refused(code, received):
         ls_cancel_sliding(code, received, N_TAPS, 500, 250)
     with pytest.raises(ValueError, match="n_taps"):
         ls_cancel(code, received, N_SHORT + 1)
+
+
+@pytest.mark.parametrize("loading", [-1.0, math.nan, math.inf])
+def test_a_negative_nan_or_infinite_loading_is_refused_by_name(loading):
+    """Loading is a finite fraction of the mean diagonal, >= 0; each refusal names it."""
+    with pytest.raises(ValueError, match="diagonal_loading"):
+        ls_weights(np.eye(3), np.ones(3), diagonal_loading=loading)
+    with pytest.raises(ValueError, match="diagonal_loading"):
+        CancellationSettings(n_taps=8, diagonal_loading=loading)
+
+
+def test_a_misshapen_gram_is_refused_by_its_shapes():
+    """The shape fault names the shapes, not the loading."""
+    with pytest.raises(ValueError, match=r"square gram.*\(3, 3\).*\(2,\)"):
+        ls_weights(np.eye(3), np.ones(2))
+
+
+@pytest.mark.parametrize("ratio", [-1.0, math.nan, math.inf])
+def test_a_negative_nan_or_infinite_interference_ratio_is_refused(ratio):
+    """Each interference ratio is finite and >= 0: no nan or inf ceiling comes back."""
+    with pytest.raises(ValueError, match="inr_linear"):
+        expected_cancellation_depth_db(ratio, 192, 819_200)
+    with pytest.raises(ValueError, match="inr_uncancelled_linear"):
+        expected_cancellation_depth_db(1.0, 192, 819_200, ratio)
+
+
+@pytest.mark.parametrize("order", [1.5, 2.5, 3.0, True, math.nan])
+def test_an_order_that_is_not_an_integer_is_refused(code, received, order):
+    """An odd order is an integer: a fraction, a float, a bool or NaN is a TypeError."""
+    with pytest.raises(TypeError, match="odd_orders"):
+        ls_cancel(code, received, N_TAPS, odd_orders=(1, order))
+    with pytest.raises(TypeError, match="odd_orders"):
+        CancellationSettings(n_taps=8, odd_orders=(1, order))
+
+
+@pytest.mark.parametrize("orders", [(), (0,), (-1,), (1, 2), (3, 3)])
+def test_orders_that_are_not_distinct_odd_and_positive_are_refused(code, received, orders):
+    """Orders are distinct, odd and at least 1; integers outside that are a ValueError."""
+    with pytest.raises(ValueError, match="odd_orders"):
+        ls_cancel(code, received, N_TAPS, odd_orders=orders)
+    with pytest.raises(ValueError, match="odd_orders"):
+        CancellationSettings(n_taps=8, odd_orders=orders)
 
 
 # --- Slow: scenario 005's own scans, 819 200 samples each, through one other method. ---
@@ -349,7 +423,7 @@ def test_a_linear_basis_stops_at_the_amplifier_distortion(tmp_path):
 
 # Slow: five scans of the moving clutter through one fit over the whole CPI.
 @pytest.mark.slow
-def test_a_full_cpi_fit_lets_the_moving_clutter_through(tmp_path):
+def test_a_whole_cpi_fit_lets_the_moving_clutter_through(tmp_path):
     """A one-bin notch, 13 % of a 30 dB echo escapes: floor 21.19 dB up, at most one hit."""
     thresholds = {"floor_rise_db": 21.19, "floor_rise_tolerance_db": 1.0}
     scenario = _variant("scenario_005_varying_clutter.toml", thresholds, n_samples_per_batch=0)
@@ -416,6 +490,27 @@ def test_sliding_removes_the_batched_fits_parasitic_lines():
     assert clutter.cancellation_depth_db(stream, stream) == 0.0
 
 
+# Slow: one scan of P1, about 3 s here.
+@pytest.mark.slow
+def test_the_fill_never_lowers_a_cell_a_loaded_fit_left():
+    """A loaded fit leaves leakage in the notch, 39 dB over the fill; the map keeps it."""
+    p1 = load_scenario(REPO / "config" / "scenario_005_static_leakage.toml")
+    loaded = dataclasses.replace(
+        p1, cancellation=dataclasses.replace(p1.cancellation, diagonal_loading=1e-3)
+    )
+    scan = next(scan_iq(loaded, n_scans=1))
+    code, stream = scan.references[0], scan.cubes[0]
+    result = clutter.cancel(code, stream, loaded.cancellation)
+    unfilled = range_doppler_product(
+        result.residual.reshape(stream.shape),
+        loaded.radar,
+        reference=code,
+        n_range_lags=loaded.n_range_lags[0],
+    ).rd_map
+    filled = scan_products(loaded, scan, cancellation=result)[0].rd_map
+    assert np.all(np.abs(filled) >= np.abs(unfilled))
+
+
 def test_cancellation_depth_is_infinite_for_a_silent_residual_and_refused_without_input():
     """A residual of zero power is complete cancellation; a silent stream has none to measure."""
     stream = np.ones(4, dtype=complex)
@@ -442,8 +537,10 @@ def test_a_target_past_the_lag_window_has_no_truth_cell():
     """Off the window, or within half a lag of its end, the target has no cell (no IndexError)."""
     lags = SPEED_OF_LIGHT_MPS * np.arange(8) / SAMPLE_RATE_HZ
     rates = np.linspace(4.0, -4.0, 6, endpoint=False)
-    product = RangeDopplerProduct(np.zeros((6, 8), dtype=complex), lags, rates, range_wraps=False)
     lag_m = SPEED_OF_LIGHT_MPS / SAMPLE_RATE_HZ
+    product = RangeDopplerProduct(
+        np.zeros((6, 8), dtype=complex), lags, rates, 8 * lag_m, range_wraps=False
+    )
 
     def cell(range_lags: float):
         return _truth_cell(product, TargetGeometry.monostatic(range_lags * lag_m / 2.0, 0.0))

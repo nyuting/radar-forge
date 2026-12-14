@@ -152,8 +152,28 @@ class Scenario:
                 "pair unfolds the rate itself, so a track has nothing to unfold."
             )
             raise ValueError(msg)
+        self._check_pair()
         self._check_noise_bursts()
         self._check_array()
+
+    def _check_pair(self) -> None:
+        """Refuse two bursts that cannot unfold a rate here, not after their maps are made.
+
+        The pair needs two different rate periods λ PRF, half the smaller below
+        ``max_bistatic_range_rate_mps``, or :func:`~radar_forge.dsp.unfold_doppler_dual_prf`
+        stops at the first scan's detections.
+        """
+        if len(self.radars) != 2:
+            return
+        periods_mps = [radar.rate_period_mps for radar in self.radars]
+        max_rate_mps = self.detection.max_bistatic_range_rate_mps
+        if periods_mps[0] == periods_mps[1] or min(periods_mps) / 2.0 >= max_rate_mps:
+            msg = (
+                "two bursts cannot unfold a rate unless their rate periods λ PRF differ and half "
+                f"the smaller is below [detection] max_bistatic_range_rate_mps = {max_rate_mps}; "
+                f"got {periods_mps[0]:.6g} and {periods_mps[1]:.6g} m/s."
+            )
+            raise ValueError(msg)
 
     def _check_noise_bursts(self) -> None:
         """Give each burst its lag count; refuse noise tables without a noise burst to read them."""
