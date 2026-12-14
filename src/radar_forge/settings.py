@@ -11,6 +11,7 @@ aircraft built from the first, and the DOA estimators.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -18,6 +19,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import NDArray
 
+from radar_forge import _validation
 from radar_forge.detection import CfarVariant
 from radar_forge.doa import label_parts
 from radar_forge.plot_simulator import ClutterComponent, FixedDiscretes
@@ -77,14 +79,15 @@ class Target:
 
 @dataclass(frozen=True)
 class DetectionSettings:
-    """``[detection]``: CFAR along each map's range axis, which wraps, then sidelobe merging.
+    """``[detection]``: CFAR along each map's range axis, then sidelobe merging.
 
-    A cluster within ``merge_range_bins`` range bins of a stronger one is taken for its Doppler
-    sidelobe and dropped, a single-target simplification for an untapered map; 0 keeps every
-    cluster. ``max_bistatic_range_rate_mps`` is the fastest a target may open or close: the
-    dual-PRF search bound and a new track's prior rate spread. Crossings are grouped as
-    connected cells, or, with ``mean_shift_bandwidth_bins`` above 0, by the mode of the power
-    each climbs to within that many bins, which separates two peaks that touch.
+    Taken strongest first, a detection within ``merge_range_bins`` range bins of one already
+    kept is taken for its Doppler sidelobe and dropped, a single-target simplification for an
+    untapered map; 0 keeps every detection. ``max_bistatic_range_rate_mps`` is the fastest a
+    target may open or close: the dual-PRF search bound and a new track's prior rate spread.
+    Crossings are grouped as connected cells, or, with ``mean_shift_bandwidth_bins`` above 0, by
+    the mode of the power each climbs to within that many bins, which separates two peaks that
+    touch.
     """
 
     pfa: float = 1e-5
@@ -94,6 +97,16 @@ class DetectionSettings:
     merge_range_bins: float = 1.0
     mean_shift_bandwidth_bins: float = 0.0
     max_bistatic_range_rate_mps: float = 400.0
+
+    def __post_init__(self) -> None:
+        """Refuse a NaN, infinite or negative width: each would change the plots in silence."""
+        for name, width in (
+            ("merge_range_bins", self.merge_range_bins),
+            ("mean_shift_bandwidth_bins", self.mean_shift_bandwidth_bins),
+        ):
+            if not 0.0 <= width < math.inf:
+                msg = f"[detection] {name} must be finite and >= 0 (0 turns it off); got {width}."
+                raise ValueError(msg)
 
 
 @dataclass(frozen=True)
@@ -275,11 +288,14 @@ class CancellationSettings:
         if min(counts) < 0 or (self.n_samples_extension and not self.n_samples_per_batch):
             msg = "[cancellation] needs n_taps >= 1, and an extension only around a batch."
             raise ValueError(msg)
-        if not self.diagonal_loading >= 0.0:
-            msg = "[cancellation] diagonal_loading is a fraction of the mean diagonal, >= 0."
+        if not 0.0 <= self.diagonal_loading < math.inf:
+            msg = "[cancellation] diagonal_loading is a finite fraction of the mean diagonal, >= 0."
             raise ValueError(msg)
-        orders = self.odd_orders
-        if not orders or len(set(orders)) < len(orders) or any(p < 1 or p % 2 == 0 for p in orders):
+        orders = tuple(
+            _validation.count(f"[cancellation] odd_orders[{i}]", order)
+            for i, order in enumerate(self.odd_orders)
+        )
+        if not orders or len(set(orders)) < len(orders) or any(p % 2 == 0 for p in orders):
             msg = (
                 f"[cancellation] odd_orders must be distinct odd orders, such as [1, 3]; {orders}."
             )

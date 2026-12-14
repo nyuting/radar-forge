@@ -1,15 +1,10 @@
 r"""The chain from a scenario to plots: each scan's IQ, range-Doppler maps and plots.
 
-:func:`scan_iq` plays a :class:`~radar_forge.scenario.Scenario` back one scan at a time, each
-burst's cube synthesised from line-of-sight paths; a noise burst's stream also carries its
-leakage and near clutter, beside the code it sent. :func:`range_doppler_product` makes each
-cube a :class:`RangeDopplerProduct`, a pulsed cube through its range gate and ``[migration]``
-(:mod:`radar_forge.migration`), a noise stream once :func:`~radar_forge.clutter.cancel` has
-cleaned it; :func:`scan_plots` runs CFAR along range, clusters, and pairs two bursts by dual
-PRF into :class:`Plots`, whose accepted plots :class:`~radar_forge.scan_tracker.ScanTracker`
-tracks. The map axes carry bistatic range :math:`R_T + R_R` and its rate, positive receding;
-nothing here halves them. An FMCW scenario with a receive array synthesises a channel axis; its
-map keeps each channel's beside the boresight beam's, which detection sees.
+The guide pages are ``docs/user-guide/03-waveforms-and-signals.md`` for the IQ
+(:func:`synthesise`, :func:`scan_iq`), ``docs/user-guide/04-range-doppler-processing.md`` for
+the maps (:func:`map_axes`, :func:`range_doppler_product`, :func:`scan_products`) and
+``docs/user-guide/05-detection.md`` for the plots (:func:`scan_plots`). The map axes carry
+bistatic range :math:`R_T + R_R` and its rate, positive receding; nothing here halves them.
 
 References
 ----------
@@ -150,7 +145,8 @@ class ScanIq:
 def scan_iq(scenario: Scenario, *, n_scans: int | None = None) -> Iterator[ScanIq]:
     """Play a scenario back one scan at a time, every burst drawing noise from one generator.
 
-    A generator, so a run holds one scan's cubes at a time. Consumed in order it replays bit
+    A noise burst's stream also carries the scenario's leakage and near clutter. A generator, so
+    a run holds one scan's cubes at a time. Consumed in order it replays bit
     for bit; skipping a scan changes the noise of every scan after it.
     """
     truths = truth_geometry(scenario)[:n_scans]
@@ -236,18 +232,22 @@ class RangeDopplerProduct:
 
     Both axes are circles: a fractional index converts by the axis's own uniform formula, so an
     index past the last bin lies across the wrap, and a rate folds into
-    ``(-period/2, +period/2]``, period = :attr:`rate_period_mps`. A noise burst's range axis is
-    a window of lags instead, which does not wrap: ``range_wraps`` is ``False``.
+    ``(-period/2, +period/2]``, period = :attr:`rate_period_mps`. Two range axes are windows
+    instead. A range-gated map's ends are not neighbours, though ``range_wraps`` stays ``True``:
+    a range still folds into its index by the period (:meth:`index_of`). A noise burst's lags do
+    not wrap: ``range_wraps`` is ``False``.
     The rate axis falls with index, its sign from :func:`~radar_forge.dsp.doppler_bin_centres_mps`.
-    A range-gated map is a window on its range circle, ``unambiguous_range_m`` round. A cube
-    with a channel axis keeps each channel's map, ``channels`` ``(n_doppler_bins, n_range_bins,
-    n_rx)``, and ``rd_map`` is their conventional beam at boresight.
+    ``range_period_m`` is the range circle's circumference, m: the axis's span, except that a
+    range-gated map is a window on a circle c times the PRI round
+    (:attr:`~radar_forge.radar.Radar.range_period_m`); a noise map's is its lag window's width.
+    A cube with a channel axis keeps each channel's map, ``channels`` ``(n_doppler_bins,
+    n_range_bins, n_rx)``, and ``rd_map`` is their conventional beam at boresight.
     """
 
     rd_map: NDArray[np.complex128]
     range_axis_m: NDArray[np.float64]
     rate_axis_mps: NDArray[np.float64]
-    unambiguous_range_m: float | None = None
+    range_period_m: float
     range_wraps: bool = True
     channels: NDArray[np.complex128] | None = None
 
@@ -260,13 +260,6 @@ class RangeDopplerProduct:
     def rate_bin_mps(self) -> float:
         """Rate step from one Doppler bin to the next, m/s: negative."""
         return float(self.rate_axis_mps[1] - self.rate_axis_mps[0])
-
-    @property
-    def range_period_m(self) -> float:
-        """Circumference of the range circle, m: the axis's span unless the map is gated."""
-        if self.unambiguous_range_m is not None:
-            return self.unambiguous_range_m
-        return self.range_axis_m.size * self.range_bin_m
 
     @property
     def rate_period_mps(self) -> float:
@@ -329,7 +322,7 @@ def range_doppler_product(
         n_pulses = correlation.shape[0]
         rd_map = doppler_fft(correlation, axis=0)
         axes = map_axes(radar, n_pulses, n_range_lags=n_range_lags)
-        return RangeDopplerProduct(rd_map, *axes, range_wraps=False)
+        return RangeDopplerProduct(rd_map, *axes, _span_m(axes[0]), range_wraps=False)
     if radar.transmitter.waveform == "pulsed":
         data_rfst = pulse_compress(samples, radar, gate=gate)
         if migration is not None:
@@ -354,14 +347,19 @@ def range_doppler_product(
                 )
         else:
             rd_map = range_doppler_map(chirp, fast_time_axis=1, slow_time_axis=0)
-    windowed = gate is not None and not gate.is_whole_pri(radar)
-    circle_m = radar.range_period_m if windowed else None
     axes = map_axes(radar, samples.shape[0], gate=gate)
+    windowed = gate is not None and not gate.is_whole_pri(radar)
+    period_m = radar.range_period_m if windowed else _span_m(axes[0])
     if rd_map.ndim == 3:
         # Broadside every steering element is 1: the boresight beam is the channels' mean.
         beam = apply_weights(conventional_weights(np.ones(rd_map.shape[-1])), rd_map)
-        return RangeDopplerProduct(beam, *axes, circle_m, channels=rd_map)
-    return RangeDopplerProduct(rd_map, *axes, circle_m)
+        return RangeDopplerProduct(beam, *axes, period_m, channels=rd_map)
+    return RangeDopplerProduct(rd_map, *axes, period_m)
+
+
+def _span_m(range_axis_m: NDArray[np.float64]) -> float:
+    """Return a uniform range axis's whole width, m: its bin count times its bin width."""
+    return range_axis_m.size * float(range_axis_m[1] - range_axis_m[0])
 
 
 def scan_products(
@@ -370,8 +368,8 @@ def scan_products(
     """Return each burst's map of one scan, through its range gate and ``[migration]``.
 
     A noise stream is cancelled first, by ``[cancellation]`` unless ``cancellation`` is given,
-    and the canceller's notch, exactly empty, is set to the map's noise level before CFAR sees
-    it (:func:`~radar_forge.clutter.fill_notch`).
+    and each cell of the canceller's notch under the map's noise level is raised to it before
+    CFAR sees it (:func:`~radar_forge.clutter.fill_notch`).
     """
     if not scan.references:
         return [
@@ -391,7 +389,7 @@ def scan_products(
 
 @dataclass(frozen=True)
 class Plots:
-    """Every detection of one scan, every burst's, as columns ``(n_plots,)``.
+    """One scan's plots, every burst's, as columns ``(n_plots,)``.
 
     ``bistatic_range_m`` and ``folded_rate_mps`` are as the burst's map shows them;
     ``bistatic_range_rate_mps`` is the unfolded rate, nan until a fold is known. The sigmas are
@@ -417,26 +415,28 @@ class Plots:
         return np.flatnonzero(accepted & (self.burst_index == 0))
 
 
-def _merge_sidelobes(
-    clusters: list[Detection], merge_range_bins: float, n_range_bins: int
-) -> list[Detection]:
-    """Keep each cluster unless a stronger one lies within ``merge_range_bins`` round the circle."""
-    if merge_range_bins <= 0.0:
-        return clusters
-    kept: list[Detection] = []
-    # Each cluster is kept or dropped against those already kept, strongest first: sequential.
-    for cluster in clusters:
-        gaps = [abs(cluster.centroid_index[1] - k.centroid_index[1]) for k in kept]
-        if all(min(gap, n_range_bins - gap) > merge_range_bins for gap in gaps):
-            kept.append(cluster)
-    return kept
+def scan_plots(products: Sequence[RangeDopplerProduct], settings: DetectionSettings) -> Plots:
+    """Return one scan's plots from each burst's ``rd_map``; two bursts are paired and unfolded."""
+    plots = [_burst_plots(product, settings, k) for k, product in enumerate(products)]
+    if len(plots) == 1:
+        return plots[0]
+    return _pair(plots[0], plots[1], products, settings.max_bistatic_range_rate_mps)
 
 
-def _detect(
-    product: RangeDopplerProduct, settings: DetectionSettings, burst_index: int, max_rate_mps: float
+def _burst_plots(
+    product: RangeDopplerProduct, settings: DetectionSettings, burst_index: int
 ) -> Plots:
-    """Run CFAR along range, cluster on the circle of both axes, merge sidelobes, convert."""
+    """Return one burst's plots: CFAR along range, crossings grouped, sidelobes dropped.
+
+    Range wraps only on a map whose axis is its whole range circle; a range-gated window or a
+    noise map's lags clip at their ends.
+    """
     power_w = np.abs(product.rd_map) ** 2
+    n_range_bins = power_w.shape[1]
+    # The cells past a window's ends were never recorded: the far end is not a neighbour.
+    circular = (
+        product.range_wraps and round(product.range_period_m / product.range_bin_m) == n_range_bins
+    )
     detected, threshold_w = cfar_detect(
         power_w,
         settings.pfa,
@@ -444,76 +444,98 @@ def _detect(
         n_guard=settings.n_guard,
         variant=settings.variant,
         axis=-1,
-        wrap=True,
+        wrap=circular,
     )
     bandwidth = settings.mean_shift_bandwidth_bins
-    clusters = cluster_detections(
+    detections = cluster_detections(
         detected,
         power_w,
         threshold_w=threshold_w,
-        wrap_axes=(0, 1),
+        wrap_axes=(0, 1) if circular else (0,),
         bandwidth_bins=bandwidth if bandwidth > 0.0 else None,
     )
-    kept = tuple(_merge_sidelobes(clusters, settings.merge_range_bins, power_w.shape[1]))
-    rate_index, range_index = np.array([d.centroid_index for d in kept]).reshape(-1, 2).T
+    kept = _drop_sidelobes(detections, settings.merge_range_bins, n_range_bins, circular=circular)
+    return _make_plots(product, kept, burst_index, settings.max_bistatic_range_rate_mps)
+
+
+def _drop_sidelobes(
+    detections: list[Detection], merge_range_bins: float, n_range_bins: int, *, circular: bool
+) -> list[Detection]:
+    """Keep each detection unless one already kept lies within ``merge_range_bins`` range bins.
+
+    The gap is measured round the range circle when ``circular``, else straight; 0 keeps all.
+    It relies on :func:`~radar_forge.detection.cluster_detections`' order, strongest first, and
+    reads the range index, ``centroid_index[1]``.
+    """
+    if merge_range_bins <= 0.0:
+        return detections
+    kept: list[Detection] = []
+    # A loop, because each detection is kept or dropped against those already kept.
+    for detection in detections:
+        gaps = [abs(detection.centroid_index[1] - other.centroid_index[1]) for other in kept]
+        if circular:
+            gaps = [min(gap, n_range_bins - gap) for gap in gaps]
+        if all(gap > merge_range_bins for gap in gaps):
+            kept.append(detection)
+    return kept
+
+
+def _make_plots(
+    product: RangeDopplerProduct, detections: list[Detection], burst_index: int, max_rate_mps: float
+) -> Plots:
+    """Read each detection's centroid off the map's axes: a plot."""
+    rate_index, range_index = np.array([d.centroid_index for d in detections]).reshape(-1, 2).T
     folded_mps = product.rate_at_index_mps(rate_index)
     # One burst wider than any rate the target can have cannot fold: its reading is the rate.
     unfolded_mps = folded_mps if product.rate_period_mps / 2.0 > max_rate_mps else np.nan
-    ones = np.ones(len(kept))
+    ones = np.ones(len(detections))
     return Plots(
-        kept,
-        np.full(len(kept), burst_index, dtype=np.int64),
+        tuple(detections),
+        np.full(len(detections), burst_index, dtype=np.int64),
         product.range_at_index_m(range_index),
         folded_mps,
         unfolded_mps * ones,
         ones * abs(product.range_bin_m) / math.sqrt(12.0),
         ones * abs(product.rate_bin_mps) / math.sqrt(12.0),
-        ("accepted",) * len(kept),
-        np.full(len(kept), -1, dtype=np.int64),
-        np.full(len(kept), np.nan),
+        ("accepted",) * len(detections),
+        np.full(len(detections), -1, dtype=np.int64),
+        np.full(len(detections), np.nan),
     )
-
-
-def _strictly_nearest(gap_m: NDArray[np.float64], axis: int) -> NDArray[np.bool_]:
-    """Mark the one smallest entry of each line along ``axis``; a tie marks none."""
-    if gap_m.shape[axis] == 0:
-        return np.zeros(gap_m.shape, dtype=bool)
-    smallest = gap_m == gap_m.min(axis=axis, keepdims=True)
-    return np.asarray(smallest & (smallest.sum(axis=axis, keepdims=True) == 1), dtype=bool)
 
 
 def _pair(
     first: Plots, second: Plots, products: Sequence[RangeDopplerProduct], max_rate_mps: float
 ) -> Plots:
-    """Pair two bursts' plots by mutual nearest range, then unfold each pair's rate.
+    """Pair two bursts' plots by mutual strictly nearest range, then unfold each pair's rate.
 
     Ranges are unfolded as rates are, so maps of different periods still pair; a pair must agree
-    within two bins of the coarser map in each (Richards [1] §5.5.4). A plot with no partner in
-    range is ``missing_pair``, one whose partner is nearer another ``ambiguous_pair``, and a pair
-    whose rates agree on no value ``unresolved_rate``.
+    within two bins of the coarser map in each (Richards [1] §5.5.4). A plot with no plot of the
+    other burst within that range is ``missing_pair``; one with some, none of them a mutual
+    strictly nearest partner, ``ambiguous_pair``; a pair whose rates agree on no value
+    ``unresolved_rate``.
     """
-    a, b = products
-    range_tolerance_m = 2.0 * max(abs(a.range_bin_m), abs(b.range_bin_m))
+    first_map, second_map = products
+    range_tolerance_m = 2.0 * max(abs(first_map.range_bin_m), abs(second_map.range_bin_m))
     unfolded_m, mismatch_m = unfold_range_dual_prf(
         first.bistatic_range_m[:, None],
         second.bistatic_range_m[None, :],
-        a.range_period_m,
-        b.range_period_m,
-        max_range_m=max(a.range_period_m, b.range_period_m),
+        first_map.range_period_m,
+        second_map.range_period_m,
+        max_range_m=max(first_map.range_period_m, second_map.range_period_m),
         tolerance_m=range_tolerance_m,
     )
     compatible = mismatch_m <= range_tolerance_m
     mutual = compatible & _strictly_nearest(mismatch_m, 1) & _strictly_nearest(mismatch_m, 0)
-    i, j = np.nonzero(mutual)
+    first_indices, second_indices = np.nonzero(mutual)
     rate_mps, _ = unfold_doppler_dual_prf(
-        first.folded_rate_mps[i],
-        second.folded_rate_mps[j],
-        a.rate_period_mps,
-        b.rate_period_mps,
+        first.folded_rate_mps[first_indices],
+        second.folded_rate_mps[second_indices],
+        first_map.rate_period_mps,
+        second_map.rate_period_mps,
         max_range_rate_mps=max_rate_mps,
-        tolerance_mps=2.0 * max(abs(a.rate_bin_mps), abs(b.rate_bin_mps)),
+        tolerance_mps=2.0 * max(abs(first_map.rate_bin_mps), abs(second_map.rate_bin_mps)),
     )
-    members = np.concatenate([i, first.burst_index.size + j])
+    members = np.concatenate([first_indices, first.burst_index.size + second_indices])
     both_mps = np.concatenate([rate_mps, rate_mps])
     status = np.array(["missing_pair"] * (len(first.status) + len(second.status)), dtype=object)
     status[np.concatenate([compatible.any(axis=1), compatible.any(axis=0)])] = "ambiguous_pair"
@@ -523,14 +545,16 @@ def _pair(
         for f in fields(Plots)
         if f.name not in ("detections", "status")
     }
-    columns["pair_id"][members] = np.concatenate([np.arange(i.size)] * 2)
+    columns["pair_id"][members] = np.concatenate([np.arange(first_indices.size)] * 2)
     columns["bistatic_range_rate_mps"][members] = both_mps
-    columns["unfolded_range_m"][members] = np.concatenate([unfolded_m[i, j]] * 2)
+    pair_range_m = unfolded_m[first_indices, second_indices]
+    columns["unfolded_range_m"][members] = np.concatenate([pair_range_m] * 2)
     return Plots(detections=first.detections + second.detections, status=tuple(status), **columns)
 
 
-def scan_plots(products: Sequence[RangeDopplerProduct], settings: DetectionSettings) -> Plots:
-    """Return one scan's plots from each burst's map, a dual-PRF pair paired and unfolded."""
-    max_rate_mps = settings.max_bistatic_range_rate_mps
-    plots = [_detect(p, settings, k, max_rate_mps) for k, p in enumerate(products)]
-    return plots[0] if len(plots) == 1 else _pair(plots[0], plots[1], products, max_rate_mps)
+def _strictly_nearest(gap_m: NDArray[np.float64], axis: int) -> NDArray[np.bool_]:
+    """Mark the one smallest entry of each line along ``axis``; a tie marks none."""
+    if gap_m.shape[axis] == 0:
+        return np.zeros(gap_m.shape, dtype=bool)
+    smallest = gap_m == gap_m.min(axis=axis, keepdims=True)
+    return np.asarray(smallest & (smallest.sum(axis=axis, keepdims=True) == 1), dtype=bool)

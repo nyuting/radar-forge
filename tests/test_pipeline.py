@@ -35,7 +35,7 @@ from radar_forge.pipeline import (
 )
 from radar_forge.radar import Radar, Receiver, Site, TargetGeometry, Transmitter
 from radar_forge.scenario import RangeGate, load_scenario, truth_geometry
-from radar_forge.settings import CancellationSettings, Target
+from radar_forge.settings import CancellationSettings, DetectionSettings, Target
 from radar_forge.signal import noise_waveform, thermal_noise
 from radar_forge.verify import chain
 
@@ -438,6 +438,42 @@ def test_noise_tables_need_a_noise_burst(tmp_path):
         load_scenario(path)
 
 
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        # Burst B at burst A's sweep and PRF: equal rate periods, 152.955 m/s each.
+        (
+            "chirp_duration_s = 1.6666666666666667e-4\nprf_hz = 6.0e3\n",
+            "chirp_duration_s = 200.0e-6\nprf_hz = 5.0e3\n",
+        ),
+        # Half the smaller rate period, 76.478 m/s, reaches the search bound: nothing folds.
+        ("max_bistatic_range_rate_mps = 400.0", "max_bistatic_range_rate_mps = 76.0"),
+    ],
+)
+def test_two_bursts_that_cannot_unfold_a_rate_are_refused_at_load(tmp_path, old, new):
+    """A pair whose rate periods are equal, or fold nothing within the bound, fails at load."""
+    text = (REPO / "config" / "scenario_001_fmcw_dual_prf.toml").read_text(encoding="utf-8")
+    assert old in text
+    path = tmp_path / "pair.toml"
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="cannot unfold a rate"):
+        load_scenario(path)
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-1.0"])
+@pytest.mark.parametrize("key", ["merge_range_bins", "mean_shift_bandwidth_bins"])
+def test_a_nan_infinite_or_negative_detection_width_is_refused_at_load(tmp_path, key, value):
+    """A NaN merge width once kept one detection a burst; a NaN bandwidth fell back unsaid."""
+    text = (REPO / "config" / "scenario_001_fmcw_low_prf.toml").read_text(encoding="utf-8")
+    old = "\nmerge_range_bins = 1.0\n"
+    assert old in text
+    new = f"\n{key} = {value}\n" if key == "merge_range_bins" else f"{old}{key} = {value}\n"
+    path = tmp_path / "detection.toml"
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    with pytest.raises(ValueError, match=rf"\[detection\] {key} must be finite and >= 0"):
+        load_scenario(path)
+
+
 def test_cancellation_settings_refuse_what_wiener_smi_cannot_do():
     """Wiener-SMI fits the whole CPI on the linear basis; an extension needs a batch."""
     with pytest.raises(ValueError, match="wiener"):
@@ -472,6 +508,33 @@ def test_a_noise_maps_lags_do_not_wrap():
     np.testing.assert_allclose(range_index[0], 10.5, rtol=1e-12)
     assert np.isnan(range_index[1:]).all()
     assert not product.range_wraps
+
+
+@pytest.mark.parametrize(
+    ("range_period_m", "range_wraps", "n_plots"),
+    [
+        (15_000.0, True, 1),  # the axis is its whole circle: bins 0 and 399 are neighbours
+        (30_000.0, True, 2),  # a range-gated window, half its circle
+        (15_000.0, False, 2),  # a noise map's lags
+    ],
+)
+def test_only_a_map_spanning_its_range_circle_joins_its_two_ends(
+    range_period_m, range_wraps, n_plots
+):
+    """Echoes in the first and last range bins join across the wrap only on a whole circle.
+
+    On a window each stays in its own bin: no plot past the last bin's 14 962.5 m.
+    """
+    rd_map = np.ones((64, 400), dtype=complex)
+    rd_map[20, [0, 399]] = 100.0
+    rate_axis_mps = -np.arange(64) * 30.0 / 64
+    product = RangeDopplerProduct(
+        rd_map, 37.5 * np.arange(400), rate_axis_mps, range_period_m, range_wraps
+    )
+    plots = scan_plots([product], DetectionSettings())
+    assert plots.bistatic_range_m.size == n_plots
+    if n_plots == 2:
+        np.testing.assert_allclose(np.sort(plots.bistatic_range_m), [0.0, 14_962.5])
 
 
 def test_the_cancellers_notch_holds_the_maps_noise_level_not_round_off():
@@ -648,7 +711,7 @@ def test_a_detection_across_a_gated_window_is_not_a_hit_on_its_far_side():
         np.zeros((8, 100), complex),
         1000.0 + 0.5 * np.arange(100),
         np.arange(8.0)[::-1],
-        unambiguous_range_m=6000.0,
+        range_period_m=6000.0,
     )
     truth = TargetGeometry.monostatic(500.075, 1.5)  # bistatic 1000.15 m, 3 m/s: Doppler bin 4
     for range_index, expected in ((99.6, False), (0.5, True)):
