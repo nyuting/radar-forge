@@ -74,7 +74,8 @@ several answers open for a few scans ([page 13](13-many-targets.md)). **Where to
 The state is $[R_b, \dot R_b]$, $R_b = R_T + R_R$; every rate and acceleration in `[tracking]`
 is of $R_b$, and only a figure or a CSV halves it (`figures.display_axes`). The worked values
 are for [scenario 003's UKF on S1](../../config/scenario_003_ukf_fmcw_low_prf.toml), whose scans
-come once a second and which measures range alone.
+come once a second and which measures range alone: S1's rate folds at ±15.30 m/s, against
+targets of up to 200 m/s, so the filter infers the rate from the ranges.
 
 | Quantity | Symbol | Equation | In the code | Scenario 003, UKF on S1 |
 | :-- | :-- | :-- | :-- | --: |
@@ -124,7 +125,8 @@ Kalman path, 9.21 on scenario 011's range and azimuth). So the gate is never har
 that starts on range alone and later measures the rate changes $m$ mid-run.
 
 A consistent filter, one whose $P$ matches its real errors, has a NEES that is $\chi^2$ with as
-many degrees of freedom as the state has (and a NIS with $m$). Below that it is *underconfident*:
+many degrees of freedom as the state has (and a NIS with $m$; `tests/tracking/test_filters.py`
+checks both over independent runs). Below its interval it is *underconfident*:
 $P$ too large, a wide gate that lets in false plots. Above, *overconfident*: true plots fall
 outside its gate and the track breaks ([the knob](#try-it-in-a-scenario)). `nees_fraction` is
 the share of confirmed scans whose NEES lies in $\chi^2_2$'s two-sided 95 % interval, 0.051 to 7.38.
@@ -212,7 +214,7 @@ row and measurement at once, and returns the bank with this scan's deleted rows 
    and azimuth: an angle error swings the measured point along an arc about the radar, so the seed
    is the mean of where the target can be given the plot, a little inside the arc, with its
    covariance (`spherical_to_enu_moments`, after Jiao et al.). For a plot 20 km out it moves 0.07 m
-   at scenario 011's errors (33.4 m, 0.15°), and 99.75 m at 10 m and 0.1 rad. There its mean NEES
+   at scenario 011's errors (33.4 m, 0.15°), and 99.75 m at 10 m and 0.1 rad. At both, its mean NEES
    over 20,000 plots lies inside the 99.9 % interval of a mean of 20,000 χ² draws
    (`consistency_interval`); at 0.1 rad its NEES spreads more, and the test widens the interval to
    match. For a fixed target it is not unbiased, but beats the unbiased conversion's mean squared
@@ -232,7 +234,8 @@ per `Scan` it ran; `association` holds a weighting associator's clusters, None f
   state stays continuous. The rate is measured only where it cannot fold: after dual-PRF pairing,
   from one burst whose rate interval covers `max_bistatic_range_rate_mps`, or, with
   `rate_unfolding = "track_aided"`, once a track holds enough ranges for their least-squares
-  slope to fix the fold (ten on S1); otherwise range alone.
+  slope to fix the fold (ten on S1; the rule and its numbers are in `ScenarioTracker`'s
+  docstring); otherwise range alone.
 - **Rotating**, a *plot-level scenario* (the four 011 variants with a `[sensor]`):
   `process(scan_plots)` takes a `PlotScan`, one rotation's plots, each at the time the beam
   crossed its azimuth, drawn from the truth by `simulate_scans` to spare the IQ chain's cost.
@@ -269,7 +272,8 @@ per `Scan` it ran; `association` holds a weighting associator's clusters, None f
 
 `uv run python scripts/run_scenario.py config/scenario_011_terminal_dense.toml --scans 10` runs
 an IMM under JIPDA with a clutter map, and GNN, MHT and PMBM beside it on the same plots, in
-about a minute, and passes the checks a ten-scan run can make.
+a minute or two, and passes the checks a ten-scan run can make: a run shorter than twice
+`n_confirm_scans` skips the tracker's checks (`verify/chain.py`).
 
 ### Choosing the process noise
 
@@ -426,7 +430,7 @@ problems: [where does the tracker break?](../interns/tracker-breakpoint.md) and
 
 ## Limits
 
-**Built, not walked through:** scenario 011's IMM, PMBM (beyond [page 13](13-many-targets.md)),
+**Built, not walked through:** scenario 011's IMM, PMBM (beyond [page 13b](13b-mht-in-the-code.md#what-pmbm-shares-and-where-it-differs)),
 existence and GOSPA, which their docstrings and `spec/tracker-001.md` describe. **Not yet
 supported:** an initiator for `BistaticMeasurement`: one bistatic measurement cannot fix a position,
 so `DirectStateInitiator` returns None for it. Add its tracks with `Tracker.seed`.

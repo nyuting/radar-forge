@@ -214,7 +214,7 @@ scans of deferral buy a little accuracy here and cannot save track 16; `delete_d
 - **A new track and a false plot both score 0.** MHT keeps no "false plot" branch. A plot no
   leaf takes costs nothing and may start a tree at 0; its next hits and misses say which it was.
 - **Two tentative tracks take the same plot.** Under `"confirmed_first"`, the default and
-  scenario 011's, only confirmed leaves' gates join clusters. A cluster with no confirmed leaf
+  that of every scenario 011 variant but the sweep, only confirmed leaves' gates join clusters. A cluster with no confirmed leaf
   is ranked alone, so two tentative tracks in different clusters may take one plot, and a plot
   starts a tree only outside every confirmed gate, if no group's best child took it. `"joint"`
   clusters every tree.
