@@ -234,8 +234,7 @@ per `Scan` it ran; `association` holds a weighting associator's clusters, None f
   state stays continuous. The rate is measured only where it cannot fold: after dual-PRF pairing,
   from one burst whose rate interval covers `max_bistatic_range_rate_mps`, or, with
   `rate_unfolding = "track_aided"`, once a track holds enough ranges for their least-squares
-  slope to fix the fold (ten on S1; the rule and its numbers are in `ScenarioTracker`'s
-  docstring); otherwise range alone.
+  slope to fix the fold (ten on S1; the rule is in `ScenarioTracker`'s docstring); otherwise range alone.
 - **Rotating**, a *plot-level scenario* (the four 011 variants with a `[sensor]`):
   `process(scan_plots)` takes a `PlotScan`, one rotation's plots, each at the time the beam
   crossed its azimuth, drawn from the truth by `simulate_scans` to spare the IQ chain's cost.
@@ -272,8 +271,8 @@ per `Scan` it ran; `association` holds a weighting associator's clusters, None f
 
 `uv run python scripts/run_scenario.py config/scenario_011_terminal_dense.toml --scans 10` runs
 an IMM under JIPDA with a clutter map, and GNN, MHT and PMBM beside it on the same plots, in
-a minute or two, and passes the checks a ten-scan run can make: a run shorter than twice
-`n_confirm_scans` skips the tracker's checks (`verify/chain.py`).
+a minute or two, and passes the checks a ten-scan run can make; one, `measured_pd`, needs more
+scans.
 
 ### Choosing the process noise
 
@@ -406,7 +405,8 @@ uv run python scripts/run_scenario.py config/scenario_003_ukf_fmcw_low_prf.toml
 Over 120 scans `[track]` scores the target's primary track: `range_rmse_m = 15.1152`,
 `range_rate_rmse_mps = 12.0151`, `nees_fraction = 0.889831`, `confirmation_latency_scans = 2`,
 `n_confirmed_tracks = 1`; all 11 checks pass, and the track is confirmed in 118 of the 120 scans.
-`runs/scenario_003_ukf_fmcw_low_prf/` holds `tracks.csv`, `metrics.csv` and `track.png`.
+`runs/scenario_003_ukf_fmcw_low_prf/` holds `tracks.csv`, `metrics.csv` and `track.png`. A run
+shorter than twice `n_confirm_scans` skips the `[track]` checks (`verify/chain.py`).
 
 **Knob:** in a copy of the TOML in `config/`, set `sigma_acceleration_mps2 = 0.6` in
 `[tracking]` (0.3 m/s² radial: the filter now believes the aircraft barely accelerates). The
@@ -430,7 +430,8 @@ problems: [where does the tracker break?](../interns/tracker-breakpoint.md) and
 
 ## Limits
 
-**Built, not walked through:** scenario 011's IMM, PMBM (beyond [page 13b](13b-mht-in-the-code.md#what-pmbm-shares-and-where-it-differs)),
+**Built, not walked through:** scenario 011's IMM, PMBM
+(beyond [page 13b](13b-mht-in-the-code.md#what-pmbm-shares-and-where-it-differs)),
 existence and GOSPA, which their docstrings and `spec/tracker-001.md` describe. **Not yet
 supported:** an initiator for `BistaticMeasurement`: one bistatic measurement cannot fix a position,
 so `DirectStateInitiator` returns None for it. Add its tracks with `Tracker.seed`.
