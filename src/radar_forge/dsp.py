@@ -364,6 +364,10 @@ def matched_filter(
         msg = f"samples must hold at least one sample along axis {axis}; got shape {moved.shape}."
         raise ValueError(msg)
 
+    if moved.size == 0:  # no rows: fftconvolve would return a bare (0,)
+        n_lags = moved.shape[-1] + reference_arr.size - 1
+        return np.moveaxis(np.zeros((*moved.shape[:-1], n_lags), dtype=np.complex128), -1, axis)
+
     # Correlation is convolution with the conjugate time-reverse of the reference.
     template = np.conjugate(reference_arr[::-1]).reshape((1,) * (moved.ndim - 1) + (-1,))
     compressed = np.asarray(fftconvolve(moved, template, axes=-1), dtype=np.complex128)

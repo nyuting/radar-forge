@@ -334,6 +334,18 @@ class TestMatchedFilter:
         with pytest.raises(ValueError, match="one-dimensional and non-empty"):
             matched_filter(np.ones(8), reference)
 
+    @pytest.mark.parametrize(
+        ("shape", "axis", "expected_shape"),
+        [((0, 8), -1, (0, 11)), ((0, 8, 3), 1, (0, 11, 3))],
+        ids=["no-rows", "no-rows-middle-axis"],
+    )
+    def test_a_cube_with_no_rows_keeps_its_shape(self, shape, axis, expected_shape) -> None:
+        """The axis is n_samples + n_reference - 1 long, the rest as given.
+
+        fftconvolve returns a bare (0,) for any empty input.
+        """
+        assert matched_filter(np.zeros(shape), np.ones(4), axis=axis).shape == expected_shape
+
 
 class TestRangeFft:
     @pytest.mark.parametrize("bin_index", [1, 7, 31])
