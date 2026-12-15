@@ -49,7 +49,7 @@ scratch folder).
 | 09 leakage cancellation | `clutter`, `verify/leakage` | done and merged | nothing |
 | 06 tracking | `scenario_tracker`, eleven `tracking/` modules (with `bank`, `filter_steps`) | pilot's, judged once | wave 2: the full cycle; the judge's open items below |
 | 08 the data chip | `datachip` | new | wave 2 |
-| 10 the receive array | `array` | new | wave 2; the `_SYMMETRY_TOLERANCE` comment |
+| 10 the receive array | `array` | new | wave 2; the `_SYMMETRY_TOLERANCE` comment; elevation by atan2, as `coordinates.py` (owner's pages 1-3 ruling, 2026-12-09: `array.py` still uses `arcsin`) |
 | 11 direction of arrival | `doa`, `verify/doa` | new | wave 3 |
 | 12 the plot-level scene | `plot_simulator`, `trajectory` | new | wave 3; bugs 7 (its `trajectory` half) and 15 |
 | 13 many targets | `verify/multitarget`, `tracking/` imm, hypotheses, extension, global_hypotheses, pmbm | pilot's 13 and 13b, judged once | wave 4, after 06 and 12: the full cycle |
