@@ -49,7 +49,7 @@ scratch folder).
 | 07 range migration | `migration`, `verify/keystone`, `_fourier` | done and merged | nothing |
 | 09 leakage cancellation | `clutter`, `verify/leakage` | done and merged | nothing |
 | 06 tracking | `scenario_tracker`, eleven `tracking/` modules (with `bank`, `filter_steps`) | pilot's, judged once | wave 2: the full cycle; the judge's open items below |
-| 08 the data chip | `datachip` | new | wave 2 |
+| 08 the data chip | `datachip` | done on `docs/readability-page-08`, unpushed | the owner's choice on bug 39; rebase onto the pass branch |
 | 10 the receive array | `array` | new | wave 2; the `_SYMMETRY_TOLERANCE` comment; elevation by atan2, as `coordinates.py` (owner's pages 1-3 ruling, 2026-12-09: `array.py` still uses `arcsin`) |
 | 11 direction of arrival | `doa`, `verify/doa` | new | wave 3 |
 | 12 the plot-level scene | `plot_simulator`, `trajectory` | new | wave 3; bugs 7 (its `trajectory` half) and 15 |
@@ -136,7 +136,35 @@ text true; its fixes are the last commit. Merged at `768ef90`: `make lint type`,
 test-fast` (1934 passed, 1 skipped), slow `test_clutter.py` and `test_pipeline.py` (8 passed, in
 89 minutes at load 150). The opening is 57 lines against write.md's 40.
 
-## Bugs
+## Wave 2 by unit
+
+**08 the data chip** (2026-12-16, the Windows laptop, session "Datachip readability page 8": the
+first unit under the readability plugin 0.1.0, one Opus 5.5 lead, no pass lead). Branch
+`docs/readability-page-08` from `e10234a`: the page, a rule fix, the refactor, then 16 test,
+fix and docs commits. The
+scratch folder is that laptop's session scratchpad, `page-08/`.
+- The method check (Opus, fresh) agrees on the crops, the five tone interpolators, HAF and the
+  bound; CPF partly (O'Shea's slices, and |Ω| ≤ 4π/N is the module's prior); alternation partly
+  (two fixed passes); `"grft"` is phase-only maximum likelihood, Xu et al.'s GFT, not their
+  generalised Radon-Fourier transform. The page says so in its Limits.
+- Page rounds, reads as stated/pieced/elsewhere/missing, checker as false/lost: round 1, whole
+  6/6/0/0, opening 5/4/1/0, segment 3/4/1/6, checker 8/5; round 2, whole 8/4/0/0, opening
+  6/3/0/0, segment 3/4/1/2, checker 3/2; round 3 clause-sized, the lead read its diff. The
+  Fable page judge: better for both readers, 3 FALSE and 2 LOST, fixed; its confirm found 2 new
+  harms (a cut qualifier, a range claim), mended by the lead.
+- Code round: the Opus xhigh writer split `estimate_fine` into the page's steps (`_into_band`,
+  `_focus_range`, `_estimate_delay`, `_fit_polynomial_phase`), 41 statements to 25. Its
+  Horner-form unification of the slow-time phase moved `haf`, `cpf` and `grft` rates by up to
+  2e-5 of a bound on chips with tens of radians of phase; the fingerprint and its 540 cases
+  missed it, the Fable checker found it, the lead reverted it. Code cold reads 1/4/0/2 before,
+  3/3/0/2 after, misleading names 20 to 8. The Fable code judge: better for both, nothing
+  moved; a false name (`dechirped`), three lost reasons and a stale summary, fixed by hand.
+  Proof: the fingerprint of every public call and all 12 files of scenarios 004 K1-K3 and 006
+  resolved byte-identical, on the refactor and again after every fix.
+- Fixes (Opus high), then a Fable fix check that found a 7-pulse guard refusing working phase
+  chips, two self-contradicting order messages and two tests that passed on the old code; all
+  fixed in follow-up commits. `datachip.py` is 755 lines (the check fails at 800).
+
 
 Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05); 7
 `trajectory._starts`' shape (unit 12; its `figures` half is out of scope); 11
@@ -178,6 +206,20 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
   `merge_range_bins` or `mean_shift_bandwidth_bins` loaded in silence (a NaN merge kept one
   detection a burst); `DetectionSettings` now refuses each. `cluster_detections` already
   refuses a bad bandwidth for direct callers.
+
+- **33 to 38, fixed** (unit 08, `datachip`): `estimate_tone` returned N for a tone just
+  below bin 0 and took 2-D, empty or `n_iterations < 1` input; `cramer_rao_bounds` returned
+  nan or -0.0 for an infinite SNR, a zero PRF, a bandwidth not positive or a fractional pulse
+  count, one message for three faults; the crops raised numpy's errors on a float centre or an
+  empty axis and named `centre_bin`; `ChipProcessing` checked no field; a tone method took any
+  `polynomial_order`; a one-bin chip or a band with no FFT bins failed inside numpy. Each now
+  refuses by the caller's name, and each phase method has its own pulse floor (CPF and GRFT 3
+  and 5 at orders 2 and 3, HAF 5 and 7).
+- **39, left for the owner** (unit 08). The measured SNR divides the in-band signal by the
+  full-band noise: 0.058 dB low on scenario 004, each bound about 0.7 % loose. The exact noise
+  depends on its spectrum across range, which `ChipProcessing` does not carry. Either a field
+  for it, filled by `verify/keystone` and `verify/doa`, or a flat-band limit on page 8; the
+  lead recommends the limit.
 
 Each fix has a test seen failing first (`work/page-NN/bugs/`). No scenario 005 `[verify]`
 outcome moved.
@@ -257,6 +299,13 @@ outcome moved.
     installed copy may not update, and `uv.lock` pins a commit a force push orphans.
   - **`python.md` on `rng`**: say a project may define `rng=None`, so `own-rules.md`'s
     "no noise" reads as allowed, not as a conflict.
+
+- **Unit 08's proposals**: `ChipProcessing.keystone_applied` is never read; HAF aliases in
+  silence past one PRF of sweep; rename `"grft"` (to `"phase_ml"` or `"gft"`) and
+  `noise_power_w` (to `noise_power_per_cell_w`).
+- **Unit 08's plugin issues** (writer, checker, judges, code and fix rounds, each marked
+  "holds anywhere" or "only here") are under
+  [Plugin issues from unit 08](#plugin-issues-from-unit-08).
 
 ## Rule edits proposed by wave 1
 

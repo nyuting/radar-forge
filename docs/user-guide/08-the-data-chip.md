@@ -102,19 +102,22 @@ the chip and `doppler_index` on the parent's shifted Doppler axis.
    `(n_pulses, 2h + 1[, n_rx])`, a copy with any channel axis whole; `range_offset`, its first
    column in the parent; the parent's bin values; and `processing`. That `ChipProcessing` records
    what the parent's processing did: carrier, band, sample rate, PRF, the noise $P_n$ in one
-   cell, and page 7's fold factor and acceleration. [Try it](#try-it)'s first block builds the
-   axes and the `ChipProcessing`. `parent_index` maps a chip cell back to the parent's, exactly,
+   cell, and page 7's fold factor and acceleration. A carrier, bandwidth, sample rate, PRF, noise
+   or band extent not positive and finite, or a band centre not finite, raises `ValueError`; a
+   fold factor not an integer, or `keystone_applied` not a bool, `TypeError`. [Try
+   it](#try-it)'s first block builds the axes and the `ChipProcessing`. `parent_index` maps a chip cell back to the parent's, exactly,
    and `range_at_m` a fractional column to metres. Cropping is bookkeeping, with no method to
    choose.
    - **Width.** Sixteen bins either side keep all but 0.05 dB of a compressed echo's energy; at 4
      the chip loses 0.144 dB (`test_a_sixteen_bin_chip_keeps_the_target_energy`).
    - **Edges.** A chip past either end of the range axis is clipped there, and shorter. A centre
-     outside the axis, or `half_width_bins` below 1, raises `ValueError`; a float centre, such as
-     `integrated_peak`'s `range_bin`, raises `TypeError`, so cast it with `int`.
+     outside the axis, `half_width_bins` below 1, or an axis not one value a parent bin raises
+     `ValueError`; a float centre or half-width, even a whole one such as `integrated_peak`'s
+     `range_bin`, raises `TypeError`, so cast it with `int`.
    - **A Doppler crop.** `crop_range_doppler` crops a shifted map instead and checks its range
      centre the same way. Its $2h + 1$ rows go round the Doppler circle: a chip across the edge
      carries the parent's rates as they are, jump included, and a Doppler centre past the axis
-     wraps; a float Doppler centre raises `IndexError`. A chip wider than the axis is cut to its
+     wraps; a float Doppler centre raises `TypeError`. A chip wider than the axis is cut to its
      rows. Scenario 006's `doa` stage takes an array's snapshot from it.
 2. **Into the band.** `estimate_fine(chip, method="aboutanios_mulgrew", polynomial_order=2)`
    first calls `_into_band`, which pads each pulse to $M$ range bins, four times the chip or
@@ -123,7 +126,10 @@ the chip and `doppler_index` on the parent's shifted Doppler axis.
    $(-f_s, 0]$, and `ChipProcessing(band_centre_hz=-f_s/2, band_extent_hz=f_s)` says so: read
    as centred, its delay's phase ramp would wrap inside the band, and a range off a bin centre
    lands up to 0.75 of a bin out (`test_an_fmcw_chip_is_ranged_where_its_one_sided_band_lies`).
-   A Doppler chip, a chip with channels, or an unknown method raises `ValueError`.
+   A Doppler chip, a chip with channels or an infinite sample, an unknown method, a chip of one
+   range bin, fewer pulses than the method needs, or a band holding fewer than 3 of the $M$ bins
+   raises `ValueError`. A tone needs 3 pulses; at orders 2 and 3, `"cpf"` and `"grft"` need 3
+   and 5, `"haf"` 5 and 7. A NaN sample, a missing one, makes every estimate and bound NaN.
 3. **Start** (`estimate_fine`). The first delay is the column of the brightest cell of the chip's
    own map, the FFT over its pulses, not the centre column. The target may sit off that column,
    and every pulse adds in phase at its cell, so noise rarely moves it.
@@ -154,8 +160,8 @@ the chip and `doppler_index` on the parent's shifted Doppler axis.
 7. **Polynomial phase** (`method="haf"`, `"cpf"` or `"grft"`). Steps 4 to 6 run with the
    Aboutanios-Mulgrew tone. Then, once, `_fit_polynomial_phase` fits $c_2$, and with
    `polynomial_order=3` also $c_3$, to the focused slow time, then $c_1$ by that tone on what is
-   left, and range is focused again by that polynomial; any other `polynomial_order` raises
-   `ValueError`. A tone method ignores `polynomial_order` and fits constant rate: its
+   left, and range is focused again by that polynomial. Whatever the method, any other integer
+   `polynomial_order` raises `ValueError`, and one not an integer, such as `2.0`, `TypeError`. A tone method fits constant rate at either order: its
    acceleration and jerk are nan, and on an accelerating target its rate falls near the burst's
    middle.
    - `"haf"`, the baseline: the **high-order ambiguity function** multiplies slow time by
@@ -188,8 +194,10 @@ the chip and `doppler_index` on the parent's shifted Doppler axis.
    Boorstyn's tone bound, 1.1 parts in $10^4$ tighter, and its range bound the delay bound,
    3.2 parts in $10^4$ looser
    (`test_constant_rate_bound_is_the_closed_form_of_range_rate_and_phase`). `estimate_fine`
-   gives it at the SNR it measured, to the order it fitted. An order outside 1 to 3, an SNR not
-   positive (NaN included), or fewer pulses than the order plus 1 raises `ValueError`.
+   gives it at the SNR it measured, to the order it fitted. An order outside 1 to 3, fewer
+   pulses than the order plus 1, or an SNR, carrier, bandwidth or PRF that is not positive and
+   finite (NaN included) raises `ValueError`, each naming its argument; an order or a pulse count
+   that is not an integer raises `TypeError`.
 
 ## Try it
 
@@ -219,8 +227,13 @@ rd_map = np.fft.fftshift(np.fft.fft(data_rfst, axis=0), axes=0)  # page 4's map
 row, column = np.unravel_index(np.abs(rd_map).argmax(), rd_map.shape)
 print(f"map:  {range_axis_m[column]:.4f} m, {rate_axis_mps[row]:.4f} m/s")
 processing = ChipProcessing(carrier_hz, 500e6, sample_rate_hz, prf_hz, noise_power_w=1.0)
-chip = crop_slow_time(data_rfst, int(column), range_bin_centres_m=range_axis_m,
-                      rate_bin_centres_mps=rate_axis_mps, processing=processing)
+chip = crop_slow_time(
+    data_rfst,
+    int(column),
+    range_bin_centres_m=range_axis_m,
+    rate_bin_centres_mps=rate_axis_mps,
+    processing=processing,
+)
 fine = estimate_fine(chip)
 print(f"chip: {fine.bistatic_range_m:.4f} m, {fine.bistatic_range_rate_mps:.4f} m/s")
 crb = fine.crb
@@ -287,8 +300,10 @@ chip = crop_slow_time(data_rfst, 60, **axes, processing=processing)  # axes not 
 for method in ("aboutanios_mulgrew", "haf", "cpf", "grft"):
     fine = estimate_fine(chip, method=method)
     rate, acceleration = fine.bistatic_range_rate_mps, fine.bistatic_range_acceleration_mps2
-    print(f"{method:<18} {rate:9.3f} m/s, {acceleration:8.2f} m/s2, "
-          f"Doppler bin {fine.doppler_index:.2f}")
+    print(
+        f"{method:<18} {rate:9.3f} m/s, {acceleration:8.2f} m/s2, "
+        f"Doppler bin {fine.doppler_index:.2f}"
+    )
 ```
 
 ```text
@@ -372,8 +387,6 @@ Compare a phase method with the truth at pulse 0, as K2's `[verify]` does.
   not the burst's mean, 4993.04 m; noiseless, the chip reads 4992.86 m.
   `ChipProcessing.keystone_applied` records whether the keystone ran, but nothing reads it, so
   nothing guards against such a chip.
-- **Unchecked inputs.** `ChipProcessing` checks nothing: `noise_power_w = 0` gives an infinite
-  SNR and nan bounds.
 
 ## References
 

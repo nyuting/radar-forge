@@ -10,6 +10,7 @@ Doppler-rate filter resample slow time near-unitarily); the chain itself runs on
 from __future__ import annotations
 
 import dataclasses
+import re
 from pathlib import Path
 
 import numpy as np
@@ -150,6 +151,115 @@ class TestChip:
         np.testing.assert_array_equal(parent[parent_rows, parent_cols], chip.data)
         np.testing.assert_array_equal(chip.rate_bin_centres_mps, rate_mps[parent_rows[:, 0]])
 
+    @pytest.mark.parametrize(
+        ("crop", "name", "value", "error"),
+        [
+            *(
+                (crop, name, value, error)
+                for crop in ("slow_time", "range_doppler")
+                for name, value, error in (
+                    ("centre_range_bin", 20.0, TypeError),
+                    ("centre_range_bin", 20.5, TypeError),
+                    ("centre_range_bin", -1, ValueError),
+                    ("centre_range_bin", 40, ValueError),
+                    ("half_width_bins", 0, ValueError),
+                    ("half_width_bins", np.nan, TypeError),
+                    ("half_width_bins", 4.0, TypeError),
+                )
+            ),
+            ("range_doppler", "centre_doppler_bin", 3.0, TypeError),
+        ],
+    )
+    def test_a_bad_centre_or_half_width_is_refused_by_the_callers_name(
+        self, crop: str, name: str, value: object, error: type[Exception]
+    ) -> None:
+        """The error names the argument at fault and the value it got, never another's."""
+        arguments: dict[str, object] = {
+            "centre_range_bin": 20,
+            "range_bin_centres_m": np.arange(40.0),
+            "rate_bin_centres_mps": np.arange(16.0),
+            "processing": _processing(),
+            "half_width_bins": 4,
+        }
+        if crop == "range_doppler":
+            arguments["centre_doppler_bin"] = 3
+        arguments[name] = value
+        with pytest.raises(error, match=f"^{name} must.*got {value}"):
+            if crop == "slow_time":
+                crop_slow_time(np.ones((16, 40), complex), **arguments)  # type: ignore[arg-type]
+            else:
+                crop_range_doppler(np.ones((16, 40), complex), **arguments)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        ("name", "value", "error"),
+        [
+            ("noise_power_w", 0.0, ValueError),
+            ("noise_power_w", -1.0, ValueError),
+            ("noise_power_w", np.inf, ValueError),
+            ("noise_power_w", np.nan, ValueError),
+            ("carrier_frequency_hz", 0.0, ValueError),
+            ("bandwidth_hz", -1.0, ValueError),
+            ("sample_rate_hz", np.inf, ValueError),
+            ("prf_hz", np.nan, ValueError),
+            ("keystone_applied", 1, TypeError),
+            ("fold_factor", 1.0, TypeError),
+            ("compensated_acceleration_mps2", np.inf, ValueError),
+            ("compensated_jerk_mps3", np.nan, ValueError),
+            ("band_centre_hz", -np.inf, ValueError),
+            ("band_extent_hz", 0.0, ValueError),
+            ("band_extent_hz", np.nan, ValueError),
+        ],
+    )
+    def test_chip_processing_refuses_each_bad_field_by_name(
+        self, name: str, value: object, error: type[Exception]
+    ) -> None:
+        """noise_power_w = 0 gave an infinite SNR and nan bounds; each field is now checked."""
+        with pytest.raises(error, match=f"^{name} must"):
+            dataclasses.replace(_processing(), **{name: value})
+
+    @pytest.mark.parametrize(
+        ("crop", "parent", "range_axis", "rate_axis", "name"),
+        [
+            (crop, parent, range_axis, rate_axis, name)
+            for crop, data_name in (("slow_time", "data_rfst"), ("range_doppler", "data_rv"))
+            for parent, range_axis, rate_axis, name in (
+                (np.ones(40, complex), 40, 16, data_name),
+                (np.ones((16, 40, 2, 2), complex), 40, 16, data_name),
+                (np.ones((0, 40), complex), 40, 0, data_name),
+                (np.ones((16, 0), complex), 0, 16, data_name),
+                (np.ones((16, 40), complex), 39, 16, "range_bin_centres_m"),
+                (np.ones((16, 40), complex), 40, 17, "rate_bin_centres_mps"),
+            )
+        ],
+    )
+    def test_a_parent_not_2d_or_3d_or_an_axis_not_its_length_is_refused(
+        self, crop: str, parent: np.ndarray, range_axis: int, rate_axis: int, name: str
+    ) -> None:
+        """A range axis one short cut the chip's metres short in silence; 0 pulses made a chip."""
+        arguments: dict[str, object] = {
+            "range_bin_centres_m": np.arange(float(range_axis)),
+            "rate_bin_centres_mps": np.arange(float(rate_axis)),
+            "processing": _processing(),
+        }
+        with pytest.raises(ValueError, match=rf"^{name} must"):
+            if crop == "slow_time":
+                crop_slow_time(parent, 20, **arguments)  # type: ignore[arg-type]
+            else:
+                crop_range_doppler(parent, 3, 20, **arguments)  # type: ignore[arg-type]
+
+    def test_a_0d_integer_array_is_an_integer_as_count_takes_it(self) -> None:
+        """_integer refused np.array(20) where _validation.count, its sibling, takes one."""
+        chip = crop_range_doppler(
+            np.ones((16, 40), complex),
+            np.array(3),
+            np.array(20),
+            range_bin_centres_m=np.arange(40.0),
+            rate_bin_centres_mps=np.arange(16.0),
+            processing=dataclasses.replace(_processing(), fold_factor=np.array(1)),
+            half_width_bins=np.array(4),
+        )
+        assert (chip.axis0_offset, chip.range_offset) == (15, 16)
+
     def test_a_sixteen_bin_chip_keeps_the_target_energy(self) -> None:
         """+-16 range bins keep all but 0.05 dB of a compressed echo, worst offset.
 
@@ -198,6 +308,37 @@ class TestTone:
             for o in np.linspace(-0.5, 0.5, 101)
         ]
         assert 0.23 < max(errors) < 0.24
+
+    @pytest.mark.parametrize("method", TONE_METHODS)
+    def test_a_tone_just_below_bin_zero_folds_into_zero_to_n(self, method: str) -> None:
+        """A tone 1e-16 bins below bin 0 returns a value in [0, N), not N itself."""
+        tone = np.exp(2j * np.pi * -1e-16 * np.arange(64) / 64)
+        assert 0.0 <= estimate_tone(tone, method=method) < 64.0
+
+    @pytest.mark.parametrize(
+        "samples",
+        [np.array(1 + 0j), np.ones((4, 4), complex), np.array([], complex), np.ones(2, complex)],
+        ids=["0-d", "2-D", "empty", "two samples"],
+    )
+    def test_samples_not_one_tone_of_three_or_more_are_refused(self, samples: np.ndarray) -> None:
+        with pytest.raises(ValueError, match="samples"):
+            estimate_tone(samples)
+
+    def test_an_infinite_sample_is_refused(self) -> None:
+        samples = _tone(0.3)
+        samples[5] = np.inf
+        with pytest.raises(ValueError, match="samples"):
+            estimate_tone(samples)
+
+    @pytest.mark.parametrize(
+        ("n_iterations", "error"),
+        [(0, ValueError), (-1, ValueError), (2.0, TypeError), (np.nan, TypeError)],
+    )
+    def test_n_iterations_must_be_a_positive_integer(
+        self, n_iterations: object, error: type[Exception]
+    ) -> None:
+        with pytest.raises(error, match="n_iterations"):
+            estimate_tone(_tone(0.3), n_iterations=n_iterations)  # type: ignore[arg-type]
 
     def test_parabolic_is_bias_limited_while_aboutanios_mulgrew_reaches_the_bound(self) -> None:
         """At 28.89 dB integrated SNR, parabolic RMSE exceeds 3 CRB; A&M stays <= 1.15.
@@ -268,6 +409,62 @@ class TestBound:
             bound.sigma_bistatic_range_acceleration_mps2, expected, rtol=1e-2
         )
 
+    @pytest.mark.parametrize(
+        ("order", "error"), [(0, ValueError), (4, ValueError), (2.0, TypeError)]
+    )
+    def test_an_order_outside_one_to_three_gives_the_whole_range(
+        self, order: object, error: type[Exception]
+    ) -> None:
+        """Order 0 said "1 <= polynomial_order" and 4 "1, 2 or 3": one message, the true range."""
+        expected = (
+            rf"^polynomial_order must be an integer, 1, 2 or 3; got {re.escape(repr(order))}\.$"
+        )
+        with pytest.raises(error, match=expected):
+            cramer_rao_bounds(
+                NOMINAL_SNR,
+                n_pulses=N_PULSES,
+                carrier_frequency_hz=CARRIER_HZ,
+                bandwidth_hz=BANDWIDTH_HZ,
+                prf_hz=PRF_HZ,
+                polynomial_order=order,  # type: ignore[arg-type]
+            )
+
+    @pytest.mark.parametrize(
+        ("name", "value", "error"),
+        [
+            ("snr_linear", np.inf, ValueError),
+            ("snr_linear", 0.0, ValueError),
+            ("snr_linear", np.nan, ValueError),
+            ("prf_hz", 0.0, ValueError),
+            ("prf_hz", np.inf, ValueError),
+            ("prf_hz", np.nan, ValueError),
+            ("bandwidth_hz", 0.0, ValueError),
+            ("bandwidth_hz", -1.0, ValueError),
+            ("carrier_frequency_hz", 0.0, ValueError),
+            ("carrier_frequency_hz", -CARRIER_HZ, ValueError),
+            ("n_pulses", 10.5, TypeError),
+            ("n_pulses", 3, ValueError),
+            ("polynomial_order", 0, ValueError),
+            ("polynomial_order", 4, ValueError),
+            ("polynomial_order", 2.0, TypeError),
+        ],
+    )
+    def test_each_bad_argument_is_refused_by_its_own_name(
+        self, name: str, value: object, error: type[Exception]
+    ) -> None:
+        """One fault, one message naming it; before, these returned nan or -0.0 bounds."""
+        arguments: dict[str, object] = {
+            "snr_linear": NOMINAL_SNR,
+            "n_pulses": N_PULSES,
+            "carrier_frequency_hz": CARRIER_HZ,
+            "bandwidth_hz": BANDWIDTH_HZ,
+            "prf_hz": PRF_HZ,
+            "polynomial_order": 3,
+        }
+        arguments[name] = value
+        with pytest.raises(error, match=rf"^{name} must.*; got {re.escape(repr(value))}\.$"):
+            cramer_rao_bounds(**arguments)  # type: ignore[arg-type]
+
 
 class TestEstimate:
     @pytest.mark.parametrize("method", ["aboutanios_mulgrew", "grft"])
@@ -315,6 +512,175 @@ class TestEstimate:
         np.testing.assert_allclose(
             found.bistatic_range_rate_mps, folded_mps - WAVELENGTH_M * PRF_HZ, atol=1e-3
         )
+
+    @pytest.mark.parametrize(
+        ("method", "order", "error"),
+        [
+            *((method, order, ValueError) for method in FINE_METHODS for order in (0, 1, 4, 7)),
+            ("aboutanios_mulgrew", 2.0, TypeError),
+        ],
+    )
+    def test_polynomial_order_other_than_two_or_three_is_refused_by_every_method(
+        self, method: str, order: object, error: type[Exception]
+    ) -> None:
+        """A tone method returned with polynomial_order 7; it fits constant rate whatever."""
+        chip = crop_slow_time(
+            np.ones((16, 40), complex),
+            20,
+            range_bin_centres_m=np.arange(40.0),
+            rate_bin_centres_mps=np.arange(16.0),
+            processing=_processing(),
+        )
+        expected = rf"^polynomial_order must be an integer, 2 or 3; got {re.escape(repr(order))}\.$"
+        with pytest.raises(error, match=expected):
+            estimate_fine(chip, method=method, polynomial_order=order)  # type: ignore[arg-type]
+
+    def test_a_chip_of_one_range_bin_is_refused(self) -> None:
+        """range_at_m needs two bins for its spacing; it raised IndexError past the estimate."""
+        chip = DataChip(
+            np.ones((16, 1), complex),
+            "slow_time",
+            0,
+            0,
+            (16, 1),
+            np.zeros(1),
+            np.zeros(16),
+            _processing(),
+        )
+        with pytest.raises(ValueError, match=r"^chip must have 2 range bins"):
+            estimate_fine(chip)
+        with pytest.raises(ValueError, match="2 range bins"):
+            chip.range_at_m(0.0)
+
+    @pytest.mark.parametrize(
+        ("method", "order", "n_pulses"), [("aboutanios_mulgrew", 2, 2), ("haf", 3, 6)]
+    )
+    def test_a_chip_too_short_for_its_method_is_refused(
+        self, method: str, order: int, n_pulses: int
+    ) -> None:
+        """A tone needs 3 pulses; HAF's order-3 product at 6 pulses holds only 2."""
+        chip = crop_slow_time(
+            np.ones((n_pulses, 40), complex),
+            20,
+            range_bin_centres_m=np.arange(40.0),
+            rate_bin_centres_mps=np.arange(float(n_pulses)),
+            processing=_processing(),
+        )
+        with pytest.raises(ValueError, match=r"^chip must have"):
+            estimate_fine(chip, method=method, polynomial_order=order)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        ("method", "order", "fewest"),
+        [
+            ("haf", 2, 5),
+            ("haf", 3, 7),
+            ("cpf", 2, 3),
+            ("cpf", 3, 5),
+            ("grft", 2, 3),
+            ("grft", 3, 5),
+        ],
+    )
+    def test_a_phase_method_fits_from_its_fewest_pulses_and_refuses_one_fewer(
+        self, method: str, order: int, fewest: int
+    ) -> None:
+        """A 7-pulse floor for every phase method refused CPF and GRFT chips of 3 to 6 that fit.
+
+        Noiseless, c1 = 0.11 and c2 = 0.004 cycles. At its fewest pulses each fit's phase lies
+        within 1e-2 cycles of the truth at every pulse: the Aboutanios-Mulgrew tone's own bias
+        at 3 pulses is 5.3e-3, while a broken fit (CPF at order 3 on 4 pulses) misses by cycles.
+        """
+
+        def chip(n_pulses: int) -> DataChip:
+            pulse = np.exp(
+                2j * np.pi * (0.11 * np.arange(n_pulses) + 0.004 * np.arange(n_pulses) ** 2)
+            )
+            return DataChip(
+                pulse[:, None] * _model_chip(16.3, 0.0, n_range=33)[:1],
+                "slow_time",
+                0,
+                0,
+                (n_pulses, 33),
+                np.arange(33) * BIN_M,
+                np.zeros(n_pulses),
+                _processing(),
+            )
+
+        found = estimate_fine(chip(fewest), method=method, polynomial_order=order)  # type: ignore[arg-type]
+        pulse = np.arange(fewest)
+        c1 = -found.bistatic_range_rate_mps / (WAVELENGTH_M * PRF_HZ) - 0.11
+        c2 = -found.bistatic_range_acceleration_mps2 / (2 * WAVELENGTH_M * PRF_HZ**2) - 0.004
+        c3 = 0.0 if order == 2 else -found.bistatic_range_jerk_mps3 / (6 * WAVELENGTH_M * PRF_HZ**3)
+        assert np.max(np.abs(c1 * pulse + c2 * pulse**2 + c3 * pulse**3)) < 1e-2
+        with pytest.raises(ValueError, match=rf"^chip must have {fewest} pulses or more"):
+            estimate_fine(chip(fewest - 1), method=method, polynomial_order=order)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        ("centre_hz", "extent_hz", "names"),
+        [
+            (1.0e5, 1.0, "band_extent_hz and band_centre_hz"),
+            (0.0, SAMPLE_RATE_HZ / 512, "band_extent_hz"),
+        ],
+    )
+    def test_a_band_holding_fewer_than_three_fft_bins_is_refused(
+        self, centre_hz: float, extent_hz: float, names: str
+    ) -> None:
+        """A band with no bins failed in numpy's FFT, one with a bin or two inside estimate_tone.
+
+        1 Hz about 0 Hz holds one bin, about 100 kHz none: a centre given is named too.
+        """
+        processing = dataclasses.replace(
+            _processing(), band_centre_hz=centre_hz, band_extent_hz=extent_hz
+        )
+        chip = crop_slow_time(
+            np.ones((16, 40), complex),
+            20,
+            range_bin_centres_m=np.arange(40.0),
+            rate_bin_centres_mps=np.arange(16.0),
+            processing=processing,
+        )
+        with pytest.raises(ValueError, match=rf"^{names} must"):
+            estimate_fine(chip)
+
+    def test_a_bandwidth_holding_fewer_than_three_fft_bins_is_refused_by_name(self) -> None:
+        """With no band_extent_hz the band is bandwidth_hz wide, and the error names it."""
+        processing = dataclasses.replace(_processing(), bandwidth_hz=SAMPLE_RATE_HZ / 512)
+        chip = crop_slow_time(
+            np.ones((16, 40), complex),
+            20,
+            range_bin_centres_m=np.arange(40.0),
+            rate_bin_centres_mps=np.arange(16.0),
+            processing=processing,
+        )
+        with pytest.raises(ValueError, match=r"^bandwidth_hz must"):
+            estimate_fine(chip)
+
+    def _small_chip(self, bad_sample: complex | None = None) -> DataChip:
+        data = _model_chip(16.3, -10.0)[:64]
+        if bad_sample is not None:
+            data[5, 7] = bad_sample
+        return DataChip(
+            data,
+            "slow_time",
+            0,
+            0,
+            (64, 33),
+            np.arange(33) * BIN_M,
+            np.zeros(64),
+            _processing(),
+        )
+
+    def test_an_infinite_sample_in_the_chip_is_refused_by_name(self) -> None:
+        """It raised snr_linear's error from inside, an argument the caller never wrote."""
+        with pytest.raises(ValueError, match=r"^chip must hold finite samples.*; got \(inf\+0j\)"):
+            estimate_fine(self._small_chip(np.inf))
+
+    @pytest.mark.parametrize("method", ["aboutanios_mulgrew", "grft"])
+    def test_a_missing_sample_leaves_every_estimate_missing(self, method: str) -> None:
+        """A NaN sample raised cramer_rao_bounds' snr_linear error; nothing fills it in now."""
+        found = estimate_fine(self._small_chip(complex(np.nan, 0.0)), method=method)  # type: ignore[arg-type]
+        values = [v for k, v in dataclasses.asdict(found).items() if k not in ("method", "crb")]
+        assert found.method == method
+        assert np.all(np.isnan(values + list(dataclasses.asdict(found.crb).values())))
 
     def test_a_doppler_chip_is_refused(self) -> None:
         chip = crop_range_doppler(

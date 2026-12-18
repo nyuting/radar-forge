@@ -33,6 +33,7 @@ References
 from __future__ import annotations
 
 import math
+import operator
 from dataclasses import dataclass
 from typing import Literal, get_args
 
@@ -41,6 +42,8 @@ from numpy.typing import ArrayLike, NDArray
 from scipy.optimize import minimize, minimize_scalar
 
 from radar_forge._fourier import aboutanios_mulgrew, next_power_of_two, signed_cycles
+from radar_forge._periodic import fold
+from radar_forge._validation import count, instance, real
 from radar_forge.constants import SPEED_OF_LIGHT_MPS
 from radar_forge.propagation import bistatic_range_rate_from_doppler_mps, wavenumber_radpm
 
@@ -68,6 +71,11 @@ FINE_METHODS: tuple[FineMethod, ...] = get_args(FineMethod)
 
 _TONE_METHODS = FINE_METHODS[:5]
 
+# The fewest pulses a phase method fits from, at order 2 and 3: below them HAF's lag products
+# hold under 3 samples and CPF's order-3 side slices hold no lag (GRFT starts from CPF). HAF at
+# order 3 fits 5 pulses but not 6, so its floor is 7.
+_FEWEST_PULSES = {"haf": (5, 7), "cpf": (3, 5), "grft": (3, 5)}
+
 
 @dataclass(frozen=True)
 class ChipProcessing:
@@ -78,7 +86,8 @@ class ChipProcessing:
     ``band_centre_hz`` and ``band_extent_hz`` place the echo's band in the chip's range spectrum.
     A compressed pulse's band is ``bandwidth_hz`` wide about zero, the default. A deramped FMCW
     profile's is one-sided: from 0 Hz, the sweep's start, to a whole sample rate below it, so
-    ``band_centre_hz = -f_s/2`` and ``band_extent_hz = f_s``.
+    ``band_centre_hz = -f_s/2`` and ``band_extent_hz = f_s``. Every frequency, rate and power is
+    positive and finite, the band's centre and the compensated terms finite.
     """
 
     carrier_frequency_hz: float
@@ -92,6 +101,18 @@ class ChipProcessing:
     compensated_jerk_mps3: float = 0.0
     band_centre_hz: float = 0.0
     band_extent_hz: float | None = None
+
+    def __post_init__(self) -> None:
+        """Refuse a field out of its range, each by name."""
+        for name in ("carrier_frequency_hz", "bandwidth_hz", "sample_rate_hz", "prf_hz"):
+            real(name, getattr(self, name), lower=0.0)
+        real("noise_power_w", self.noise_power_w, lower=0.0)
+        if self.band_extent_hz is not None:
+            real("band_extent_hz", self.band_extent_hz, lower=0.0)
+        for name in ("compensated_acceleration_mps2", "compensated_jerk_mps3", "band_centre_hz"):
+            real(name, getattr(self, name))
+        instance("keystone_applied", self.keystone_applied, bool | np.bool_, "True or False")
+        _integer("fold_factor", self.fold_factor, "any, in PRFs")
 
 
 @dataclass(frozen=True)
@@ -122,6 +143,9 @@ class DataChip:
 
     def range_at_m(self, fractional_bin: ArrayLike) -> NDArray[np.float64]:
         """Return the bistatic range at fractional chip range indices, by the uniform spacing."""
+        if not self.range_bin_centres_m.size >= 2:
+            msg = f"chip must have 2 range bins or more, for the spacing; got {self.data.shape}."
+            raise ValueError(msg)
         spacing_m = self.range_bin_centres_m[1] - self.range_bin_centres_m[0]
         result: NDArray[np.float64] = (
             self.range_bin_centres_m[0] + np.asarray(fractional_bin, dtype=np.float64) * spacing_m
@@ -174,7 +198,9 @@ def crop_slow_time(
 
     A crop past either end of the range axis is clipped there; the chip is then shorter.
     """
-    data = np.asarray(data_rfst, dtype=np.complex128)
+    data, range_axis_m, rate_axis_mps = _parent(
+        "data_rfst", data_rfst, range_bin_centres_m, rate_bin_centres_mps
+    )
     first, stop = _clipped_range_bins(centre_range_bin, half_width_bins, data.shape[1])
     return DataChip(
         data[:, first:stop].copy(),
@@ -182,8 +208,8 @@ def crop_slow_time(
         0,
         first,
         (data.shape[0], data.shape[1]),
-        np.asarray(range_bin_centres_m, dtype=np.float64)[first:stop].copy(),
-        np.asarray(rate_bin_centres_mps, dtype=np.float64).copy(),
+        range_axis_m[first:stop].copy(),
+        rate_axis_mps.copy(),
         processing,
     )
 
@@ -202,29 +228,70 @@ def crop_range_doppler(
 
     A chip across the fold carries the parent's rates as they are, jump included.
     """
-    data = np.asarray(data_rv, dtype=np.complex128)
+    data, range_axis_m, rate_axis_mps = _parent(
+        "data_rv", data_rv, range_bin_centres_m, rate_bin_centres_mps
+    )
     first, stop = _clipped_range_bins(centre_range_bin, half_width_bins, data.shape[1])
+    centre_doppler = _integer("centre_doppler_bin", centre_doppler_bin, "any, as Doppler wraps")
     n_doppler = data.shape[0]
     n_rows = min(2 * half_width_bins + 1, n_doppler)
-    rows = (centre_doppler_bin - half_width_bins + np.arange(n_rows)) % n_doppler
+    rows = (centre_doppler - half_width_bins + np.arange(n_rows)) % n_doppler
     return DataChip(
         data[rows, first:stop],
         "doppler",
         int(rows[0]),
         first,
         (n_doppler, data.shape[1]),
-        np.asarray(range_bin_centres_m, dtype=np.float64)[first:stop].copy(),
-        np.asarray(rate_bin_centres_mps, dtype=np.float64)[rows],
+        range_axis_m[first:stop].copy(),
+        rate_axis_mps[rows],
         processing,
     )
 
 
-def _clipped_range_bins(centre_bin: int, half_width_bins: int, n_range: int) -> tuple[int, int]:
-    """Return a crop's ``[first, stop)`` range bins, clipped to ``[0, n_range)``."""
-    if half_width_bins < 1 or not 0 <= centre_bin < n_range:
-        msg = f"need half_width_bins >= 1 and centre_bin in [0, {n_range}); got {centre_bin}."
+def _parent(
+    name: str, data: ArrayLike, range_bin_centres_m: ArrayLike, rate_bin_centres_mps: ArrayLike
+) -> tuple[NDArray[np.complex128], NDArray[np.float64], NDArray[np.float64]]:
+    """Return a parent and its axes as arrays, each axis as long as the parent's."""
+    data_arr = np.asarray(data, dtype=np.complex128)
+    if not (data_arr.ndim in (2, 3) and data_arr.size >= 1):
+        msg = f"{name} must be (n_axis0, n_range[, n_rx]), none 0; got shape {data_arr.shape}."
         raise ValueError(msg)
-    return max(0, centre_bin - half_width_bins), min(n_range, centre_bin + half_width_bins + 1)
+    range_axis_m = np.asarray(range_bin_centres_m, dtype=np.float64)
+    rate_axis_mps = np.asarray(rate_bin_centres_mps, dtype=np.float64)
+    for axis_name, axis, length in (
+        ("range_bin_centres_m", range_axis_m, data_arr.shape[1]),
+        ("rate_bin_centres_mps", rate_axis_mps, data_arr.shape[0]),
+    ):
+        if axis.shape != (length,):
+            msg = (
+                f"{axis_name} must be 1-D, a value a bin of {name}, ({length},); got {axis.shape}."
+            )
+            raise ValueError(msg)
+    return data_arr, range_axis_m, rate_axis_mps
+
+
+def _clipped_range_bins(
+    centre_range_bin: object, half_width_bins: object, n_range: int
+) -> tuple[int, int]:
+    """Return a crop's ``[first, stop)`` range bins, clipped to ``[0, n_range)``."""
+    half = count("half_width_bins", half_width_bins)
+    accepted = f"in [0, {n_range})"
+    centre = _integer("centre_range_bin", centre_range_bin, accepted)
+    if not 0 <= centre < n_range:
+        msg = f"centre_range_bin must be an integer, {accepted}; got {centre_range_bin!r}."
+        raise ValueError(msg)
+    return max(0, centre - half), min(n_range, centre + half + 1)
+
+
+def _integer(name: str, value: object, accepted: str) -> int:
+    """Return ``value`` as an ``int`` as ``_validation.count`` does: ``16.0`` or a bool is not."""
+    msg = f"{name} must be an integer, {accepted}; got {value!r}."
+    if isinstance(value, bool | np.bool_):
+        raise TypeError(msg)
+    try:
+        return operator.index(value)  # type: ignore[arg-type]  # the TypeError is the check
+    except TypeError as error:
+        raise TypeError(msg) from error
 
 
 # Two passes: the second reads slow time at the estimated delay, not the start column; a third
@@ -246,14 +313,36 @@ def estimate_fine(
     reads near the burst's mean only while the walk stays under about a bin; past that, range and
     rate land many bounds out.
     """
-    if method not in FINE_METHODS or chip.domain != "slow_time" or chip.data.ndim != 2:
-        msg = "estimate_fine needs a one-channel slow-time chip and a method in FINE_METHODS."
+    if method not in FINE_METHODS:
+        msg = f"method must be one of FINE_METHODS, {FINE_METHODS}; got {method!r}."
         raise ValueError(msg)
-    if method not in _TONE_METHODS and polynomial_order not in (2, 3):
-        msg = f"polynomial_order must be 2 or 3 for {method!r}; got {polynomial_order}."
+    # Checked for a tone method too, which fits constant rate whatever the order.
+    if _integer("polynomial_order", polynomial_order, "2 or 3") not in (2, 3):
+        msg = f"polynomial_order must be an integer, 2 or 3; got {polynomial_order!r}."
         raise ValueError(msg)
-    n_pulses = chip.data.shape[0]
+    if not (chip.domain == "slow_time" and chip.data.ndim == 2):
+        msg = f"chip must be a one-channel slow-time chip; got {chip.domain}, {chip.data.shape}."
+        raise ValueError(msg)
+    finite = np.isfinite(chip.data)
+    if not np.all(finite | np.isnan(chip.data)):
+        bad = chip.data[~(finite | np.isnan(chip.data))][0].item()
+        msg = f"chip must hold finite samples, or NaN where missing; got {bad!r}."
+        raise ValueError(msg)
+    n_pulses, n_range = chip.data.shape
+    if not n_range >= 2:
+        msg = f"chip must have 2 range bins or more, for the spacing; got {chip.data.shape}."
+        raise ValueError(msg)
+    # A tone needs 3 samples.
+    min_pulses = 3 if method in _TONE_METHODS else _FEWEST_PULSES[method][polynomial_order - 2]
+    if not n_pulses >= min_pulses:
+        msg = f"chip must have {min_pulses} pulses or more for {method!r}; got {chip.data.shape}."
+        raise ValueError(msg)
     band = _into_band(chip)
+    if not np.all(finite):
+        # A missing sample leaves every estimate missing: nothing fills it in.
+        nan = float("nan")
+        missing = CramerRaoBounds(nan, nan, nan, nan, nan)
+        return FineEstimate(method, nan, nan, nan, nan, nan, nan, nan, missing)
     # A phase method reads its tones by Aboutanios-Mulgrew, the interpolator that reaches the
     # bound, and fits its polynomial once, after the loop.
     tone_method: FineMethod = method if method in _TONE_METHODS else "aboutanios_mulgrew"
@@ -308,6 +397,17 @@ def _into_band(chip: DataChip) -> _BandSpectrum:
     by_frequency = np.argsort(frequency_hz)
     in_band = np.abs(frequency_hz[by_frequency] - centre_hz) <= width_hz / 2.0
     band_bins = by_frequency[in_band]
+    if not band_bins.size >= 3:
+        name = "bandwidth_hz" if extent_hz is None else "band_extent_hz"
+        if centre_hz != 0.0:
+            # A centre off zero moves the band against the bins: it shares the fault.
+            name += " and band_centre_hz"
+        spacing_hz = processing.sample_rate_hz / n_range_fft
+        msg = (
+            f"{name} must hold 3 or more of the chip's range-FFT bins, {spacing_hz:g} Hz apart; "
+            f"got {width_hz:g} Hz about {centre_hz:g} Hz, holding {band_bins.size}."
+        )
+        raise ValueError(msg)
     spectrum = np.fft.fft(chip.data, n=n_range_fft, axis=1)
     return _BandSpectrum(
         spectrum[:, band_bins], frequency_hz[band_bins], n_range_fft, processing.sample_rate_hz
@@ -336,7 +436,8 @@ def estimate_tone(
     ``"jacobsen"``, :math:`\mathrm{Re}[(X_{k-1} - X_{k+1})/(2X_k - X_{k-1} - X_{k+1})]` [3]_; or
     ``"candan"``, that times :math:`\tan(\pi/N)/(\pi/N)` [4]_. All assume a rectangular window.
     On a noiseless tone none is exact: Aboutanios-Mulgrew's bias is the least and falls fastest
-    with :math:`N`; the parabola's reaches 0.23 of a bin.
+    with :math:`N`; the parabola's reaches 0.23 of a bin. ``samples`` is one tone of at least
+    three samples, a peak and two neighbours; a NaN sample, a missing one, returns NaN.
 
     Examples
     --------
@@ -347,26 +448,38 @@ def estimate_tone(
     if method not in _TONE_METHODS:
         msg = f"method must be one of {_TONE_METHODS}; got {method!r}."
         raise ValueError(msg)
+    count("n_iterations", n_iterations)
     samples_arr = np.asarray(samples, dtype=np.complex128)
+    if not (samples_arr.ndim == 1 and samples_arr.size >= 3):
+        msg = f"samples must be one tone, 1-D, of 3 samples or more; got shape {samples_arr.shape}."
+        raise ValueError(msg)
+    finite_or_missing = np.isfinite(samples_arr) | np.isnan(samples_arr)
+    if not np.all(finite_or_missing):
+        bad = samples_arr[~finite_or_missing][0].item()
+        msg = f"every entry of samples must be finite, or NaN where missing; got {bad!r}."
+        raise ValueError(msg)
     n_samples = samples_arr.size
     spectrum = np.fft.fft(samples_arr)
     k = int(np.argmax(np.abs(spectrum)))
     before, peak, after = spectrum[(k - 1) % n_samples], spectrum[k], spectrum[(k + 1) % n_samples]
     if method == "aboutanios_mulgrew":
-        return aboutanios_mulgrew(samples_arr, float(k), n_iterations) % n_samples
-    if method == "parabolic":
+        estimate_bins = aboutanios_mulgrew(samples_arr, float(k), n_iterations)
+    elif method == "parabolic":
         low, middle, high = np.abs(before), np.abs(peak), np.abs(after)
-        offset = 0.5 * (low - high) / (low - 2.0 * middle + high)
+        estimate_bins = k + 0.5 * (low - high) / (low - 2.0 * middle + high)
     elif method == "quinn":
         ratio_before, ratio_after = np.real(before / peak), np.real(after / peak)
         offset_before = ratio_before / (1.0 - ratio_before)
         offset_after = -ratio_after / (1.0 - ratio_after)
-        offset = offset_after if offset_before > 0.0 and offset_after > 0.0 else offset_before
+        both_positive = offset_before > 0.0 and offset_after > 0.0
+        estimate_bins = k + (offset_after if both_positive else offset_before)
     else:
         offset = np.real((before - after) / (2.0 * peak - before - after))
         if method == "candan":
             offset *= np.tan(np.pi / n_samples) / (np.pi / n_samples)
-    return float((k + offset) % n_samples)
+        estimate_bins = k + offset
+    # Half-open: % N would round a tone just below bin 0 up to N itself.
+    return float(fold(estimate_bins, n_samples, lower=0))
 
 
 def _tone_rad(samples: NDArray[np.complex128], method: FineMethod = "aboutanios_mulgrew") -> float:
@@ -609,9 +722,18 @@ def cramer_rao_bounds(
     :math:`\mathrm{var}(\hat\omega) \ge 6/(\rho (N^2 - 1))` (Rife and Boorstyn [1]_), and the
     range's near the delay bound: the band's spread couples range to the motion terms.
     """
-    if polynomial_order not in (1, 2, 3) or not snr_linear > 0.0 or n_pulses < polynomial_order + 1:
-        msg = "polynomial_order must be 1, 2 or 3, snr_linear positive, with enough pulses."
+    if _integer("polynomial_order", polynomial_order, "1, 2 or 3") not in (1, 2, 3):
+        msg = f"polynomial_order must be an integer, 1, 2 or 3; got {polynomial_order!r}."
         raise ValueError(msg)
+    # A polynomial of that order in time needs a pulse more than the order.
+    count("n_pulses", n_pulses, minimum=polynomial_order + 1)
+    for name, value in (
+        ("snr_linear", snr_linear),
+        ("carrier_frequency_hz", carrier_frequency_hz),
+        ("bandwidth_hz", bandwidth_hz),
+        ("prf_hz", prf_hz),
+    ):
+        real(name, value, lower=0.0)
     time_s = np.arange(n_pulses, dtype=np.float64) / prf_hz
     # Each motion term's time factor t^p / p!: R_0's, then the rate's, acceleration's and jerk's.
     factors = np.stack([time_s**p / math.factorial(p) for p in range(polynomial_order + 1)])
