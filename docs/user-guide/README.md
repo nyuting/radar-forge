@@ -35,11 +35,14 @@ flowchart LR
    Where targets crowd, multiple hypothesis tracking keeps several answers open for a few
    scans ([page 13](13-many-targets.md); [page 13b](13b-mht-in-the-code.md) walks its code).
 
-Two more pages cover stages only some radars need, each inside the chain:
+Three more pages cover stages only some radars need, each inside the chain:
 
 - **Range migration** ([page 7](07-range-migration.md)) sits inside step 4, for a pulsed burst
   whose target crosses range bins: `migration` holds the echo in one bin, between pulse
   compression and the Doppler FFT.
+- **The data chip** ([page 8](08-the-data-chip.md)) sits after step 4, on a target's peak (in
+  scenario 004, the map's brightest cell): `datachip` crops every pulse of a few range bins about
+  it and estimates its range, rate and acceleration between the map's bins.
 - **Leakage cancellation** ([page 9](09-leakage-cancellation.md)) sits between steps 3 and 4, on
   a noise radar's stream: `clutter` subtracts the radar's own leaked code and near clutter before
   correlation.
@@ -210,7 +213,7 @@ Set up once with `uv sync --extra dev --extra visualisation`. A run writes `runs
 | [001, X-band](../../config/scenario_001_fmcw_low_prf.toml): one site; this file is S1, one of three waveforms | 1, 2, 3, 4 | `uv run python scripts/run_scenario.py config/scenario_001_fmcw_low_prf.toml --scans 3` |
 | [002, bistatic](../../config/scenario_002_bistatic_xband.toml): two sites | 1, 2, 3 | `uv run python scripts/run_scenario.py config/scenario_002_bistatic_xband.toml --scans 3` |
 | [003, tracking](../../config/scenario_003_tracking.toml): detection and tracking | 5, 6 | `uv run python scripts/run_scenario.py config/scenario_003_tracking.toml --scans 3` |
-| [004, keystone](../../config/scenario_004_keystone_k1.toml): a rocket that walks across range bins; this file is K1, one of three variants | 7 | `uv run python scripts/run_scenario.py config/scenario_004_keystone_k1.toml --scans 3` |
+| [004, keystone](../../config/scenario_004_keystone_k1.toml): a rocket that walks across range bins; this file is K1, one of three variants | 7, 8 | `uv run python scripts/run_scenario.py config/scenario_004_keystone_k1.toml --scans 3` |
 | [005, leakage](../../config/scenario_005_static_leakage.toml): a noise radar that hears its own transmitter; this file is P1, one of three variants | 3, 4, 9 | `uv run python scripts/run_scenario.py config/scenario_005_static_leakage.toml --scans 3` |
 | [011, terminal area](../../config/scenario_011_manoeuvre.toml): five manoeuvring aircraft, as a rotating radar's plots, tracked by an IMM | 6 | `uv run python scripts/run_scenario.py config/scenario_011_manoeuvre.toml --scans 3` |
 

@@ -38,7 +38,7 @@ from typing import Any, Literal, get_args
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from radar_forge._fourier import aboutanios_mulgrew, signed_cycles
+from radar_forge._fourier import aboutanios_mulgrew, next_power_of_two, signed_cycles
 from radar_forge.dsp import matched_filter
 from radar_forge.propagation import wavenumber_radpm
 from radar_forge.radar import Radar
@@ -146,7 +146,7 @@ def _as_data_rfst(data_rfst: ArrayLike) -> NDArray[np.complex128]:
 
 def _default_n_range_fft(n_range: int) -> int:
     """Return the next power of two at least ``2 n_range``."""
-    return int(2 ** np.ceil(np.log2(2 * n_range)))
+    return next_power_of_two(2 * n_range)
 
 
 @dataclass(frozen=True)
@@ -300,7 +300,7 @@ def _chirp_z_plan(
     pre_chirp = np.asarray(
         np.exp(1j * np.pi * slow_time_scale * index**2 / n_pulses), dtype=np.complex128
     )
-    n_convolution_fft = int(2 ** np.ceil(np.log2(2 * n_pulses - 1)))
+    n_convolution_fft = next_power_of_two(2 * n_pulses - 1)
     lag = np.arange(n_convolution_fft, dtype=np.float64)
     # Lags L - N + 1 to L - 1 are the negative lags -(N - 1) to -1 of the circular convolution.
     lag_squared = np.where(lag < n_pulses, lag, lag - n_convolution_fft) ** 2

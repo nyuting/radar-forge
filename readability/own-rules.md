@@ -135,7 +135,7 @@ what exists; the last list says what is wanted.
 
 ### Sub-bin estimates and direction of arrival (`test_datachip.py`, `test_doa.py`)
 
-- **Sub-bin:** parabolic interpolation is biased by up to a fifth of a bin; Aboutanios-Mulgrew
+- **Sub-bin:** parabolic interpolation is biased by up to 0.23 of a bin; Aboutanios-Mulgrew
   reaches the Cramér-Rao bound (CRB).
 - **DOA:** the one-source CRB is its closed form; subspace estimates are unbiased and near it;
   root-MUSIC and ESPRIT find one noiseless source exactly; Smith's resolution limit holds at

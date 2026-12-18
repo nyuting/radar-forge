@@ -36,8 +36,8 @@ Walk needs many pulses and a band that is a fair fraction of the carrier. With i
 along range, then the keystone. A Doppler folded past ±PRF/2 needs its **fold factor**, the whole
 PRFs it lost, put back (K3). The keystone leaves an accelerating target's Doppler changing, which a
 **Doppler-rate filter** takes out (K2). The fold factor and the filter's acceleration are found by
-trying values and keeping the brightest map peak. Then back to range for the Doppler FFT. Page 8
-(to come) estimates range, rate and acceleration from the result.
+trying values and keeping the brightest map peak. Then back to range for the Doppler FFT.
+[Page 8](08-the-data-chip.md) estimates range, rate and acceleration from the result.
 
 ## Quantities and equations
 
@@ -285,9 +285,9 @@ uv run python scripts/run_scenario.py config/scenario_004_keystone_k1.toml
 
 On scan 0 with no noise, the `keystone` stage prints `walk_bins = 27.8777` (a line fitted through
 each pulse's peak), `uncompensated_loss_db = -25.791`, `compensated_loss_db = -0.0791613` and
-`residual_walk_bins = 0.053341`. Its `fine_*` and `*_crb` lines are for page 8, still to come. All
-11 checks pass. It writes `migration.csv` and `keystone.png`, range against pulse, compressed and
-keystoned.
+`residual_walk_bins = 0.053341`. Its `fine_*` and `*_crb` lines are
+[page 8](08-the-data-chip.md)'s. All 11 checks pass. It writes `migration.csv` and `keystone.png`,
+range against pulse, compressed and keystoned.
 
 **Knob:** in a copy of the TOML, set `method = "none"` in `[migration]`, and run it with
 `--out runs/k1_none`.
@@ -348,7 +348,7 @@ the whole −400 to −200 grid, and −290 costs under 0.001 dB against the tru
   another scenario or the second-order keystone, replaces it.
 - **No Radon-Fourier transform over the map.** The other established route sums the cells along
   each trial walk, a search over velocity in place of the rescaling (Xu et al., *unverified*).
-  `datachip`'s local one, on a chip, is page 8's (to come).
+  `datachip`'s `"grft"` searches the phase alone, on a chip ([page 8](08-the-data-chip.md#limits)).
 
 ## References
 

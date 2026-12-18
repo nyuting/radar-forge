@@ -191,13 +191,13 @@ class TestTone:
         ]
         assert max(errors) <= bound
 
-    def test_parabolic_interpolation_is_biased_by_a_fifth_of_a_bin(self) -> None:
+    def test_parabolic_interpolation_is_biased_by_nearly_a_quarter_of_a_bin(self) -> None:
         """The vertex through |X| misses a rectangular-window tone by up to 0.234 bins."""
         errors = [
             abs(estimate_tone(_tone(o), method="parabolic") - 100 - o)
             for o in np.linspace(-0.5, 0.5, 101)
         ]
-        assert max(errors) > 0.1
+        assert 0.23 < max(errors) < 0.24
 
     def test_parabolic_is_bias_limited_while_aboutanios_mulgrew_reaches_the_bound(self) -> None:
         """At 28.89 dB integrated SNR, parabolic RMSE exceeds 3 CRB; A&M stays <= 1.15.

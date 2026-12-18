@@ -13,8 +13,9 @@ equations with worked values, an example to run, and a scenario to try it in.
 5. [Detection](user-guide/05-detection.md)
 6. [Tracking](user-guide/06-tracking.md)
 
-Three more pages cover what only some radars need, and crowded scenes:
+Four more pages cover what only some radars need, and crowded scenes:
 [7. Range migration](user-guide/07-range-migration.md),
+[8. The data chip](user-guide/08-the-data-chip.md),
 [9. Leakage cancellation](user-guide/09-leakage-cancellation.md) and
 [13. Many targets: multiple hypothesis tracking](user-guide/13-many-targets.md), with
 [13b, its code](user-guide/13b-mht-in-the-code.md).
