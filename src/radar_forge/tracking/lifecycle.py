@@ -1,7 +1,6 @@
 r"""When a track is confirmed or deleted: M-of-N with miss counts, or by existence (JIPDA).
 
-The guide page is ``docs/user-guide/06-tracking.md``. :func:`m_of_n` and :func:`by_existence`
-move a bank's statuses by a :class:`LifecyclePolicy` or an :class:`ExistencePolicy`.
+The guide page is ``docs/user-guide/06-tracking.md``.
 
 References
 ----------
@@ -26,18 +25,18 @@ __all__ = ["ExistencePolicy", "LifecyclePolicy", "by_existence", "m_of_n"]
 
 @dataclass(frozen=True)
 class LifecyclePolicy:
-    """When a track is confirmed (M hits in its first N scans) or deleted.
+    """When a track is confirmed or deleted.
 
     A tentative track is confirmed on its ``n_confirm_hits``-th hit (M) within its first
     ``n_confirm_scans`` (N) scans, and deleted once M is out of reach. Any track is deleted on
     its ``n_delete_misses``-th miss in a row, a confirmed one only ``n_reacquire_misses``
-    misses later. A confirmed track that survives its ``n_delete_misses``-th miss has, on it,
-    the variances of its ``reacquire_reset`` coordinates returned to the initiator's prior and
-    their cross-covariances set to zero (tracker-001 §5.4). A covered track whose last hit is
-    more than ``max_coast_time_s`` old is deleted. ``max_position_sigma_m`` deletes a confirmed
-    track once the square root of the largest eigenvalue of its ENU position covariance
-    exceeds it after the update; None never does. A tentative track is spared: under PDA its
-    covariance is wide until it has a velocity.
+    misses later. On the ``n_delete_misses``-th miss of a confirmed track that survives it, the
+    variances of its ``reacquire_reset`` coordinates return to the initiator's prior and their
+    cross-covariances go to zero (tracker-001 §5.4). A covered track whose last hit is more
+    than ``max_coast_time_s`` old is deleted (not under MHT, whose branch scores delete leaves).
+    ``max_position_sigma_m`` deletes a confirmed track once the square root of the largest
+    eigenvalue of its ENU position covariance exceeds it after the update; None never does. A
+    tentative track is spared: under PDA its covariance is wide until it has a velocity.
 
     References
     ----------

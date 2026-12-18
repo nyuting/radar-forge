@@ -385,7 +385,9 @@ class ConstantTurn:
 
     References
     ----------
-    Li and Jilkov [3], §V (the coordinated turn with unknown turn rate); Bar-Shalom [1], §6.2.2.
+    Li and Jilkov [3], §V (the coordinated turn with unknown turn rate); Bar-Shalom [1], §6.2.2
+    (Q's continuous white-noise acceleration blocks) and §11.7 (the turn rate in the state;
+    *unverified*).
     """
 
     def __init__(

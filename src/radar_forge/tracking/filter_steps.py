@@ -1,15 +1,7 @@
 r"""The filter's steps over a bank of rows: predict, gate and cost, and update.
 
 The guide page is ``docs/user-guide/06-tracking.md``; MHT runs the same steps over its leaves
-(``docs/user-guide/13b-mht-in-the-code.md``). The tracker builds a :class:`FilterSteps` each
-scan from its own settings, which a caller may change between scans.
-
-References
-----------
-.. [1] Y. Bar-Shalom and X. R. Li, *Multitarget-Multisensor Tracking: Principles and
-       Techniques*, YBS Publishing, 1995.
-.. [2] Y. Bar-Shalom, X. R. Li and T. Kirubarajan, *Estimation with Applications to Tracking
-       and Navigation*, Wiley, 2001.
+(``docs/user-guide/13b-mht-in-the-code.md``).
 """
 
 from __future__ import annotations
@@ -88,15 +80,10 @@ class GatedPairs:
 class FilterSteps:
     """The filter's part of one scan's steps, with the tracker's settings it reads.
 
-    ``cost_kind``, the tracker's ``cost``, is how a gated pair is costed, by its NIS or its
-    negative log-likelihood ratio; ``clutter_density`` the ratio's λ per model ID;
-    ``model_selector`` offers each row its models, None the scan's own;
+    ``cost_kind`` is the tracker's ``cost``; ``clutter_density`` the likelihood ratio's λ per
+    model ID; ``model_selector`` offers each row its models, None the scan's own;
     ``survival_probability`` multiplies each predicted row's existence, None without an
     existence policy.
-
-    References
-    ----------
-    Bar-Shalom and Li [1], §2.3.2 (the gate); Bar-Shalom [2], §5.2.4 (predict and update).
     """
 
     models: Mapping[str, MeasurementModel]
@@ -109,10 +96,7 @@ class FilterSteps:
     survival_probability: float | None = None
 
     def predict_rows(self, bank: TrackBank, time_s: float) -> TrackBank:
-        """Return every row predicted to ``time_s``, by its one model or its IMM, existence too.
-
-        A predicted row has taken no measurement yet: its NIS is NaN, its measurement index -1.
-        """
+        """Return every row predicted to ``time_s``, by its one model or its IMM, existence too."""
         if isinstance(self.motion, InteractingMultipleModel):
             bank = imm_predict(bank, self.motion, self.linearisation, time_s)
         else:
@@ -150,7 +134,6 @@ class FilterSteps:
             model_innovations = self.innovations_through(bank, model, measurements, noise)
             threshold = chi_square_gate_threshold(self.gate_probability, measurements.shape[1])
             in_this_gate = gate(model_innovations.innovation.nis, threshold)
-            # Only a live row the selector allows the model can pass.
             not_yet_passed = offered_index < 0
             row_may_pass = live_rows & allowed
             passed = in_this_gate & not_yet_passed & row_may_pass[:, None]
@@ -238,8 +221,9 @@ class FilterSteps:
         """Correct every row by its association weights; return the bank and each row's hit.
 
         ``weights`` is ``(n_tracks, n_meas + 1)``, the last column on no measurement. A row has
-        a hit when its weights on the measurements sum to over one half (a rule of this
-        package's), and records the likeliest as the measurement it took, with that pair's NIS.
+        a hit when its weights on the measurements sum to over one half, so a measurement is
+        likelier than none (a rule of this package's), and records the likeliest as the
+        measurement it took, with that pair's NIS.
         ``existence``, the association's posterior, replaces each row's; None leaves it.
         """
         row_weights = np.asarray(weights, dtype=np.float64)
@@ -250,8 +234,8 @@ class FilterSteps:
             bank = imm_update(bank, innovation, modes, row_weights)
         on_measurements = row_weights[:, :-1]
         hit = np.asarray(on_measurements.sum(axis=1) > 0.5, dtype=bool)
-        measurement_index = np.full(bank.n_tracks, -1, dtype=np.int64)
-        nis = np.full(bank.n_tracks, np.nan)
+        bank = self.without_measurement(bank)
+        measurement_index, nis = bank.measurement_index.copy(), bank.nis.copy()
         if on_measurements.shape[1]:
             likeliest = on_measurements.argmax(axis=1)
             measurement_index[hit] = likeliest[hit]

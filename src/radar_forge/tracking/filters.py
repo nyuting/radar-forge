@@ -19,6 +19,8 @@ References
        Symposium*, 2000, pp. 153-158.
 .. [4] Y. Bar-Shalom, F. Daum and J. Huang, "The probabilistic data association filter,"
        *IEEE Control Syst. Mag.*, vol. 29, no. 6, pp. 82-100, 2009.
+.. [5] S. J. Julier, "The scaled unscented transformation," *Proc. American Control
+       Conference*, 2002, pp. 4555-4559.
 """
 
 from __future__ import annotations
@@ -143,7 +145,7 @@ def _unscented_weights(
 
 @dataclass(frozen=True)
 class UnscentedTransform:
-    r"""The unscented transform, the UKF's linearisation; sigma points ``(n_tracks, 2n+1, n)``.
+    r"""The scaled unscented transform [5], the UKF's linearisation; points ``(n_tracks, 2n+1, n)``.
 
     :math:`\chi_{\pm i} = \hat{x} \pm \sqrt{c} L_i`, :math:`c = \alpha^2 (n + \kappa)`, with
     weights :math:`W^{(m)}_0 = 1 - n/c`, :math:`W^{(c)}_0 = W^{(m)}_0 + 1 - \alpha^2 + \beta`,
@@ -159,7 +161,7 @@ class UnscentedTransform:
 
     References
     ----------
-    Wan and van der Merwe [3], §3; Särkkä [2], ch. 5.
+    Julier [5] (the scaled points and weights); Wan and van der Merwe [3], §3; Särkkä [2], ch. 5.
     """
 
     alpha: float = 1.0
@@ -235,6 +237,8 @@ class Innovation:
     ``innovation_covariance`` S ``(n_tracks, n_meas, m, m)``, since each measurement has its
     own R; ``nis``, the normalised innovation squared :math:`\nu^T S^{-1} \nu`, and
     ``log_likelihood`` ``(n_tracks, n_meas)``; ``measurement_noise`` R ``(n_meas, m, m)``.
+    The gate compares ``nis`` with a χ² threshold
+    (:func:`~radar_forge.tracking.association.gate`).
 
     References
     ----------

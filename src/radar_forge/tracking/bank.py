@@ -138,7 +138,7 @@ class TrackBank:
         existence: ArrayLike | None = None,
         mode_probability: ArrayLike | None = None,
     ) -> TrackBank:
-        """Return the bank with new rows ``(n_new, n_state)``, validated: the API boundary.
+        """Return the bank with new rows ``(n_new, n_state)``.
 
         Every IMM mode starts at the row's mean and covariance, weighted by
         ``mode_probability`` ``(n_modes,)`` or ``(n_new, n_modes)``; ``existence`` defaults

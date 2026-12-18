@@ -12,6 +12,11 @@ References
 .. [2] L. Jiao, Q. Pan, Y. Liang and F. Yang, "A nonlinear tracking algorithm with range-rate
        measurements based on unbiased measurement conversion," *Proc. 15th Int. Conf. Inf.
        Fusion (FUSION)*, 2012; arXiv:1412.5524.
+.. [3] L. Mo, X. Song, Y. Zhou, Z. K. Sun and Y. Bar-Shalom, "Unbiased converted measurements
+       for tracking," *IEEE Trans. Aerosp. Electron. Syst.*, vol. 34, no. 3, pp. 1023-1027,
+       1998.
+.. [4] Z. Duan, C. Han and X. R. Li, "Comments on 'Unbiased converted measurements for
+       tracking'," *IEEE Trans. Aerosp. Electron. Syst.*, vol. 40, no. 4, pp. 1374-1377, 2004.
 """
 
 from __future__ import annotations
@@ -168,9 +173,10 @@ def spherical_to_enu_moments(
 
     References
     ----------
-    Jiao, Pan, Liang and Yang [2], eqs. (8)-(14), position rows; their bearing runs from x.
-    The mean here is the measurement-conditioned one, λ times the measured point; their
-    unbiased conversion divides by λ instead (Mo et al., 1998).
+    The mean here is the measurement-conditioned one, λ times the measured point, with its
+    covariance: Duan, Han and Li [4] (*unverified*); Jiao, Pan, Liang and Yang [2], eqs.
+    (8)-(14), position rows, their bearing from x (*unverified*). The unbiased conversion it
+    beats divides by λ instead: Mo et al. [3].
     """
     given = (range_m, azimuth_rad, elevation_rad, sigma_range_m, sigma_azimuth_rad)
     values = np.broadcast_arrays(
@@ -202,11 +208,8 @@ class SphericalInitiator(_PriorInitiator):
 
     Needs a :class:`~radar_forge.tracking.measurement.SphericalMeasurement` model that
     reports range and azimuth, with independent errors; the height keeps the prior when no
-    elevation is reported. Every later update uses the spherical model itself.
-
-    References
-    ----------
-    Jiao, Pan, Liang and Yang [2], eqs. (8)-(14).
+    elevation is reported (:func:`spherical_to_enu_moments`). Every later update uses the
+    spherical model itself.
     """
 
     def initiate(

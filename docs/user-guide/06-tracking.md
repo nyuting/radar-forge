@@ -194,9 +194,10 @@ every row and measurement at once and returns the bank, this scan's deleted rows
      (`_confirm_or_delete`'s docstring also works a confirmation).
    - Any track is deleted after `n_delete_misses` misses in a row; a confirmed one only after
      `n_reacquire_misses` more (5 and 0 by default; 3 and 5 on scenario 003's Kalman path). When
-     that allows more, on a confirmed track's `n_delete_misses`-th miss in a row the coordinates in
-     `reacquire_reset` go back to the initiator's prior variance: its gate widens, and it can find
-     its target again under the same ID.
+     a confirmed track survives its `n_delete_misses`-th miss in a row (`n_reacquire_misses`
+     allows more, or an existence policy keeps it), the coordinates in `reacquire_reset` go back
+     to the initiator's prior variance: its gate widens, and it can find its target again under
+     the same ID.
    - An `ExistencePolicy` (JIPDA) replaces M-of-N and `n_delete_misses`: a track is confirmed
      when its target's probability of existing reaches `confirm`, and deleted below `delete`;
      coasting and `reacquire_reset` are unchanged.
