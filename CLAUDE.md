@@ -6,21 +6,21 @@ practitioners, interns and students. Neither half is traded for the other.
 
 ## Non-negotiables (and what enforces each)
 
-Each failure prints its fix; the R-rules are listed once, in the docstrings of
-`readability/check_text.py` and `check_code.py`.
+Each failure prints its fix; the checks are listed once, in `readability-text --help` and
+`readability-code --help`.
 
 **Before you code**
 - Python ≥ 3.11, src layout, all configuration in `pyproject.toml`, everything through `uv`
-  (`uv run pytest`), never `pip install` — R1, R2, the hooks.
+  (`uv run pytest`), never `pip install` — `toml-config`, `package-layout`, the hooks.
 
 **While you code**
-- SI units with the unit in the name (`range_m`, `gain_tx_dbi`, never `gain_tx`) — R5.
-- Physical constants only from `radar_forge.constants`; never `3e8` — R4, mypy `Final`.
-- Broadcast, don't tile — R6. Only `scenario`, `pipeline`, `figures` and `verify/` do I/O,
-  logging or timing — R11. Modules warn past 500 lines, fail past 800 — R10.
+- SI units with the unit in the name (`range_m`, `gain_tx_dbi`, never `gain_tx`) — `unit-suffix`.
+- Physical constants only from `radar_forge.constants`; never `3e8` — `constants`, mypy `Final`.
+- Broadcast, don't tile — `broadcast`. Only `scenario`, `pipeline`, `figures` and `verify/` do I/O,
+  logging or timing — `no-io`. Modules warn past 500 lines, fail past 800 — `module-length`.
 - No generated arrays committed; golden data only in `tests/data/golden/` — pre-commit hook.
-- Docstrings, annotations, `__all__` and errors:
-  [`readability/code.md`](readability/code.md#4-docstrings) — ruff, `mypy --strict`,
+- Docstrings, annotations, `__all__` and errors: the readability plugin's `python.md`
+  ([the plugin's rules](readability/project.md#the-plugins-rules)) — ruff, `mypy --strict`,
   `tests/test_conventions.py`.
 
 **Before you say done**
@@ -34,10 +34,12 @@ Each failure prints its fix; the R-rules are listed once, in the docstrings of
 - Prefer analytic ground truth in tests. A Python loop that must stay says why in a comment.
 - A new dependency says in the PR what it buys over numpy/scipy; optional backends go in an extra.
 - Check a spec before implementing it: re-derive its numbers, fix it first in a `docs(spec)` commit.
-- A module a newcomer cannot follow from its name gets its guide page first. Writing or
-  checking a page, a spec, or code that follows a page: follow `readability/write.md`
-  and `check.md` (`/readability-write`, `/readability-check`); a brief adds only the task's
-  facts. A readability lesson goes only in `readability/` (its README says where).
+- A module a newcomer cannot follow from its name gets its guide page first. Writing,
+  checking or reviewing a page, a spec, or code that follows a page: follow the readability
+  plugin (`/readability:write`, `/readability:check`, `/readability:review`) and
+  [`readability/project.md`](readability/project.md), which wins where the two differ; a
+  brief adds only the task's facts. A lesson that holds only here goes in the project file;
+  one that holds anywhere goes to the plugin.
 
 ## Presenting your plan
 
@@ -45,7 +47,7 @@ Each failure prints its fix; the R-rules are listed once, in the docstrings of
 - Name things in words the first time (the page, the rule, the session), not by label alone.
 - Name the files to review, each linked from the repo root, substance before path-only edits.
 - Quote, word for word, any rule or CLAUDE.md text the owner must approve.
-- Give each gate you ran (`check_text.py`, `check_code.py`, `make test-fast`) with its result,
+- Give each gate you ran (`readability-text`, `readability-code`, `make test-fast`) with its result,
   and say what you did not run.
 
 ## Local machine
@@ -54,6 +56,8 @@ Windows: run `make` and the hooks from Git Bash (`bash -c "make test-fast"`). Us
 never a bare `python3`. Sync with `uv sync --extra dev --extra visualisation` (add
 `--extra notebooks` for Jupyter): `uv sync` uninstalls every extra not named, and never use
 `--all-extras` (it pulls in torch). `make test-fast` is the inner loop and the pre-push gate.
+`uv sync` also installs the `dev` group, the readability checkers from GitHub: a machine
+that cannot reach GitHub adds `--no-dev`, and runs no checker.
 
 ## Spec lifecycle
 
@@ -73,8 +77,8 @@ plus `spec/data-001-formats.md` (file formats) and `spec/tracker-001.md` (tracki
   (a picture), range rate, period (span in prose; `*_period_*` in names), clutter density.
 - The FMCW generator relies on a down-sweep ([page 3](docs/user-guide/03-waveforms-and-signals.md)).
 - British spelling (`normalise`, `visualisation`) except where mirroring an outside API
-  (code.md's [spelling](readability/code.md#32-spelling)). SI units internally; dB only at API
-  boundaries, named `_db*`, converted by `radar_forge.units` ([units](readability/code.md#2-units)).
+  ([spelling](readability/own-rules.md#spelling)). SI units internally; dB only at API
+  boundaries, named `_db*`, converted by `radar_forge.units` ([units](readability/own-rules.md#units)).
 
 ## Where things are: maths
 
@@ -121,7 +125,7 @@ No function yet: Pd (Swerling detection curves).
 | `src/radar_forge/coordinates.py` | Geodetic, ECEF, ENU and range-azimuth conversions |
 | `src/radar_forge/constants.py` | Every physical constant, defined once |
 | `docs/user-guide/` | One page a stage, each example run by the tests; its README holds the notation and the glossary |
-| `readability/` | Readability rules, checks and skills; start at its `README.md` |
-| `.githooks/`,`Makefile`, `readability/check_text.py`, `check_code.py` | Hooks; every gate defined once; the R-rules |
+| `readability/project.md` | This repo's part of the readability rules: reader, owner, glossary, gates, its own rules |
+| `.githooks/`, `Makefile` | Hooks; every gate defined once; the checkers are `uv run readability-text` and `readability-code` |
 | `config/*.toml`, `scripts/run_scenario.py` | Scenarios with their `[verify]` numbers; the stepper (`radar_forge.verify`, `verify/stepper.py`) runs them |
 | `spec/` | Unimplemented scenarios, data-001 formats, tracker-001 architecture |

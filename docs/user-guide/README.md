@@ -219,5 +219,5 @@ Set up once with `uv sync --extra dev --extra visualisation`. A run writes `runs
 - Each function's docstring says what it takes and returns: `help(radar_forge.dsp)`.
 - [`spec/`](../../spec/) holds the file formats (data-001), the tracking architecture
   (tracker-001) and the scenarios not yet built; where a page and a spec disagree, the spec wins.
-- [`readability/code.md`](../../readability/code.md) explains the naming rules used above.
+- [`readability/own-rules.md`](../../readability/own-rules.md) explains the naming rules used above.
 - Want an open problem? The [intern research tasks](../interns/README.md) build on these pages.

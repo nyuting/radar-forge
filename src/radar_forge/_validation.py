@@ -1,8 +1,8 @@
 """Argument checks several modules share: a count, a real number in a range, a type.
 
 Private. Each check names the argument its caller was passed and the range it accepts, and
-raises ``ValueError`` for a bad value, ``TypeError`` for a bad type (``readability/code.md``,
-"Errors").
+raises ``ValueError`` for a bad value, ``TypeError`` for a bad type (the readability
+plugin's ``python.md``, "Errors").
 """
 
 from __future__ import annotations

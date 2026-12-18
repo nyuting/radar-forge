@@ -1,6 +1,6 @@
 r"""Package-wide conventions: the import is light, the API explicit, the docs run.
 
-Five rules from ``CLAUDE.md`` and ``readability/code.md`` that hold for the whole
+Five rules from ``CLAUDE.md`` and the readability plugin's ``python.md`` that hold for the whole
 library and no module can test of itself:
 
 * ``import radar_forge`` needs no extra: matplotlib, the ``visualisation`` extra, is imported

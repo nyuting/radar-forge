@@ -27,7 +27,7 @@ problems that build on these pages.
 ## Conventions
 
 The rules for writing, code, tests, review and commits, and the checks that enforce them,
-are in [`readability/`](../readability/README.md); [CLAUDE.md](../CLAUDE.md) summarises them.
+are the [readability plugin](https://github.com/nyuting/readability)'s, with this repo's [project file](../readability/project.md); [CLAUDE.md](../CLAUDE.md) summarises them.
 
 ## Getting started
 

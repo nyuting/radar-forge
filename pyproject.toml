@@ -3,7 +3,7 @@
 # This file is the single source of truth for build, dependency, lint, type and
 # test configuration. Do not add setup.py, setup.cfg, .flake8, tox.ini or a
 # standalone ruff/mypy config: the library is Python, the configuration is TOML,
-# and `readability/check_code.py` enforces that.
+# and the readability plugin's `toml-config` check enforces that.
 
 [build-system]
 requires = ["hatchling"]
@@ -41,6 +41,11 @@ dev = [
     "pytest-cov>=5.0",
     "hypothesis>=6.100",
 ]
+
+[dependency-groups]
+# uv installs the `dev` group on every `uv sync`. It is kept out of the `dev` extra because a
+# git URL may not appear in a published package's metadata; uv.lock pins its commit.
+dev = ["readability-checks @ git+https://github.com/nyuting/readability"]
 
 [project.urls]
 Homepage = "https://github.com/nyuting/radar-forge"
@@ -95,7 +100,6 @@ convention = "numpy"
 # notebooks and scripts are tools.
 "tests/**" = ["D", "ANN", "EM", "S101"]
 "scripts/**" = ["D", "ANN", "T201"]
-"readability/**" = ["D", "ANN", "T201"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["radar_forge"]
@@ -104,7 +108,7 @@ known-first-party = ["radar_forge"]
 # Types
 # --------------------------------------------------------------------------- #
 [tool.mypy]
-files = ["src", "scripts", "readability"]
+files = ["src", "scripts"]
 strict = true
 warn_unreachable = true
 plugins = []
@@ -133,7 +137,7 @@ ignore_missing_imports = true
 # --------------------------------------------------------------------------- #
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# importlib import mode: tests mirror src/ (readability/test.md §1),
+# importlib import mode: tests mirror src/,
 # so two modules may share a basename (tests/core/test_tracking.py and
 # tests/pipelines/test_tracking.py). The default prepend mode derives a module
 # name from the basename alone and refuses the collision.
@@ -152,3 +156,60 @@ branch = true
 
 [tool.coverage.report]
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]
+
+# --------------------------------------------------------------------------- #
+# Readability checkers (`readability-code --help` lists each check)
+# --------------------------------------------------------------------------- #
+[tool.readability.code]
+checks = [
+    "toml-config", "package-layout", "constants", "unit-suffix", "broadcast", "no-io",
+    "errstate", "page-named",
+]
+package = "src/radar_forge"
+length-paths = ["src", "scripts"]
+allowed-suffixes = [".py", ".pyi", ".typed", ".json", ".toml", ".csv"]
+
+[tool.readability.code.constants]
+module = "src/radar_forge/constants.py"
+import-from = "radar_forge.constants"
+literals = [
+    { value = 299792458.0, name = "SPEED_OF_LIGHT_MPS" },
+    { value = 3e8, name = "SPEED_OF_LIGHT_MPS" },
+    { value = 2.998e8, name = "SPEED_OF_LIGHT_MPS" },
+    { value = 2.997e8, name = "SPEED_OF_LIGHT_MPS" },
+    { value = 1.380649e-23, name = "BOLTZMANN_JPK" },
+    { value = 1.38e-23, name = "BOLTZMANN_JPK" },
+    { value = 1.381e-23, name = "BOLTZMANN_JPK" },
+    { value = 6371000.0, name = "EARTH_RADIUS_M" },
+    { value = 6378137.0, name = "WGS84_SEMI_MAJOR_AXIS_M" },
+    { value = 298.257223563, name = "WGS84_FLATTENING" },
+]
+
+[tool.readability.code.no-io]
+# These run a scenario or draw it; the library modules return values.
+allowed = [
+    "src/radar_forge/scenario.py", "src/radar_forge/pipeline.py", "src/radar_forge/figures.py",
+    "src/radar_forge/verify",
+]
+
+[tool.readability.code.page-named]
+pattern = 'docs/user-guide/\d\d-[\w-]+\.md'
+
+# The readability pass's to-do list: done when only `none` is left.
+[tool.readability.code.page-named.planned]
+"06-tracking" = [
+    "scenario_tracker", "tracking/association", "tracking/bank", "tracking/clutter_map",
+    "tracking/filters", "tracking/initiation", "tracking/lifecycle", "tracking/measurement",
+    "tracking/metrics", "tracking/motion",
+]
+"08 the data chip" = ["datachip"]
+"10 the receive array" = ["array"]
+"11 direction of arrival" = ["doa", "verify/doa"]
+"12 the plot-level scene" = ["plot_simulator", "trajectory"]
+"13 many targets" = [
+    "verify/multitarget", "tracking/imm", "tracking/hypotheses", "tracking/pmbm",
+    "tracking/extension", "tracking/global_hypotheses",
+]
+"none" = [
+    "clustering", "figures", "scenario", "settings", "verify/chain", "verify/stepper",
+]

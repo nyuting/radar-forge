@@ -2,7 +2,8 @@
 
 Ground truth is analytic where it can be: tabulated chi-square quantiles, and small cost
 matrices with one known optimum. The gate's acceptance rate is a Monte Carlo statistic, judged
-by a Clopper-Pearson interval rather than a tolerance (readability/test.md §3).
+by a Clopper-Pearson interval rather than a tolerance (the readability plugin's test.md,
+"Writing a test").
 """
 
 from __future__ import annotations

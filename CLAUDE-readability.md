@@ -1,8 +1,9 @@
 # Readability pass, pages 05 to 13: running notes
 
 The hand-over for this run, kept in the repo so the owner can follow it from any computer. The
-cycle is `readability/check.md`'s; the to-do list is `NO_PAGE_BY_PAGE` in
-`readability/check_code.py` (rule R13), done when only its `none` row is left. The briefs,
+cycle is the readability plugin's `check.md`; the to-do list is
+`[tool.readability.code.page-named.planned]` in `pyproject.toml` (the `page-named` check), done
+when only its `none` row is left. The briefs,
 scripts and every report live on the owner's Mac in
 `/Users/yuting/repos/radar-forge-readability-scratch` (`work/page-NN/`, each unit's
 `lead-handback.md`); these notes say what they found. The notes of pages 1 to 4 are
@@ -244,6 +245,18 @@ outcome moved.
 - **Rule edits** from wave 1's judges: 59 proposals merged into 32, under "Rule edits
   proposed by wave 1" below. None is applied. Page 7's code judge left open which order wins
   when the page's order splits a group of related functions; the list says the page's.
+  Since 2026-12-16 the rules are the readability plugin's (`nyuting/readability`): an edit
+  that holds anywhere is a proposal to the plugin, one that holds only here goes to
+  `readability/project.md` or `own-rules.md`.
+- **For the plugin, from the swap** (2026-12-16), none filed:
+  - **The GitHub maths rule** (`\mathrm{atan2}`, not `\operatorname{atan2}`) holds in any repo
+    and belongs in `write.md`; it then leaves `own-rules.md`.
+  - **The unit-suffix check's built-in tables are radar-forge's** (`rcs`, `prf`, `doppler`):
+    move them to configuration, and this repo carries them in `pyproject.toml`.
+  - **A tag per release, and no force push after one**: `plugin.json` stays at 0.1.0, so an
+    installed copy may not update, and `uv.lock` pins a commit a force push orphans.
+  - **`python.md` on `rng`**: say a project may define `rng=None`, so `own-rules.md`'s
+    "no noise" reads as allowed, not as a conflict.
 
 ## Rule edits proposed by wave 1
 
@@ -317,6 +330,97 @@ judge; page 5's second page judge proposed none. Each group runs most-proposed f
 - code.md: "one symbol per quantity" (code 7); "no … list of callers" (code 5); "One word per
   concept" (code 9); "a private signature is not a contract" (code 5, `_cfar` by position).
 
+## Plugin issues from unit 08
+
+The page 8 trial's list (session "Datachip readability page 8", 2026-12-16), kept here
+because its scratchpad copy does not last. **anywhere** is a gap in the plugin, a proposal to
+`nyuting/readability`, none filed; **only here** is this repo's project file, own rules or
+machine.
+
+### Harness and set-up
+- **anywhere** A Fable subagent's Write of its report file is refused ("subagents return
+  findings as text"), so check.md's "write the report to <out>" fails; the lead saves it.
+  Opus agents could write files.
+- **anywhere** project.md links the rules on GitHub main; the cache is 0.1.0; nothing pins a
+  version, so a brief can cite rules that differ from those loaded.
+- **only here** own-rules.md said parabolic bias is "a fifth of a bin"; it is 0.234 (fixed in
+  b4ff1f3).
+
+### Writer (write.md)
+- **anywhere** The opening's "list the method in order" clashes with write.md letting the
+  opening drop the summary.
+- **anywhere** A new page has no "before" and no length table: the judge and the trim lack a
+  baseline. Suggest: for a new page, "before" is the module's docstrings.
+- **anywhere** "One home a fact" clashes with "a table gives full precision, an example
+  rounds": which is the home?
+- **anywhere** Is a source another agent opened (the method check) "opened" for the writer?
+- **anywhere** The README says "a test compares each output"; write.md says "a run".
+- **anywhere** A "partly" verdict of the method check has no home on the page (Limits? a
+  note?).
+- **anywhere** Do imports count in a code block's 20 lines?
+- **only here** "Headings tell the story" clashes with project.md's fixed section names.
+- **anywhere** A field symbol that clashes with the glossary (f_0 for f_c) has no rule.
+- **anywhere** Writer step 4 should include docstrings that contradict the page.
+
+### Checker (check.md)
+- **anywhere** May the checker cite the method check as opened?
+- **anywhere** No tag for a missing edge (an input the page never mentions).
+- **anywhere** "A step's first line names its function" fails when steps are lines of one
+  function, or one step spans two functions.
+- **anywhere** Run lines quoted on a page drift untested.
+- **only here** own-rules Units 1's scope.
+- **anywhere** The checker has no tag list of its own.
+- **anywhere** Who may make a cut the trim refused?
+- **anywhere** A rounded setting (28.89 dB) beside results computed at 28.886.
+- **anywhere** The checker should check chain placement and "returns" claims, and flag
+  undefined acronyms.
+
+### Judge (from the page judge and the code judge)
+- **anywhere** Edges past two move to Limits; a proposal goes in the hand-back, not the page.
+- **only here** project.md: a new page's index list (which README rows to add).
+- **anywhere** A second form that differs only in rounding: code.md asks for a comment, and
+  the judge found three such comments describe the rewrite, not the method. Suggest: keep it
+  and say so once, at the function that owns the formula; unify in its own commit.
+- **anywhere** "Spell names out" never checks that the new name is true: `dechirped` for a
+  removed cubic collided with page 7's dechirp. Suggest: search the glossary and pages first.
+- **anywhere** Cutting a docstring to the page dropped reasons (why the CPF search is
+  limited, why an FMCW band is one-sided, the unit of c_p). Suggest: a reason counts as a
+  statement when the checker finds where each removed statement lives.
+- **anywhere** A measured threshold in a docstring ("under about a bin") names its test or
+  goes to the page's Limits.
+- **anywhere** When a helper moves into a shared module, re-read that module's summary line.
+
+### Code round
+- **anywhere** "Top-down" clashes with "defined before use" for public helpers called by
+  private ones.
+- **anywhere** No ruling on unifying two formulas identical on saved cases but not provably:
+  here the unification moved public output by up to 2e-5 of a bound, unseen by the fingerprint
+  and 540 writer cases, found by the checker on large-phase chips. Suggest: the fingerprint
+  must include rounding-stress inputs (large phase, large N).
+- **anywhere** "Reach every branch" doesn't ask for rounding-stress inputs.
+- **anywhere** "Each revision shorter" clashes with one function a step (592 -> 633 lines).
+- **anywhere** How to cite an implementation that lives in a private shared module.
+
+### Fix round
+- **anywhere** No rule says whether a bin index is a count (TypeError for a float) or a value
+  (ValueError).
+- **only here** `_validation` has no "any integer" guard (a fold factor, a wrapping bin), so
+  the fix writer wrote `datachip._integer`, which at first disagreed with `count` on 0-d arrays.
+- **anywhere** "Guards first" does not cover a guard that needs a computed quantity (the band's
+  FFT bins, known only inside the band step).
+- **anywhere** "Infinite refused, NaN missing" is ambiguous for complex values (1j*inf is
+  nan+infj).
+- **anywhere** A minimum-size guard was set where the output was finite, not where it was
+  right, and stated on the page as the method's need: a 7-pulse floor refused chips CPF fits
+  exactly. Suggest: a floor is set where the estimate matches the truth, per method and order.
+- **anywhere** A test whose regex matched the old message passed on the old code: test.md's
+  "seen failing first" should say the match must be the new message's own words.
+- **only here** `make lint` runs `ruff format --check .`, which formats Markdown code blocks;
+  the commit hook formats only `.py`, so a page's unformatted block passes the hook and fails
+  the gate.
+- **only here** (Windows) Python's `write_text` writes CRLF; `.gitattributes` normalises the
+  blob, but the working copy diffs. Use `write_bytes` or `newline=""`.
+
 ## Checks owed
 
 Opus checks the earlier ruling would have Fable re-check: every checker of rounds 1 and 2 of
@@ -350,14 +454,15 @@ not there, so work from these notes.
 ```text
 You lead the readability pass over radar-forge, wave 2: pages 06 (tracking), 08 (the data
 chip) and 10 (the receive array). Read CLAUDE.md, then CLAUDE-readability.md (all of it),
-then readability/README.md, check.md, write.md and code.md "Reading the code". You plan,
+then the readability plugin's rules/README.md, check.md, write.md and code.md "Reading the
+code", and readability/project.md with own-rules.md. You plan,
 brief, rule, rebase, merge and push; you write no page and no code. Fetch first. Start one
 worktree and branch per unit (docs/readability-page-NN) from refactor/readability-pass, and
 one unit lead each, as wave 1 did; the briefs it used are in the scratch folder on the
 owner's Mac (unit-lead.md, unit-lead-0513.md), or rebuild them from these notes. Take each
 unit to a finished pair: page, Fable judge, code round, Fable code judge, bug fixes each
 with a test seen failing first. Merge each into refactor/readability-pass, run the gates
-(check_text.py, check_code.py, make lint type, make test-fast, the slow tests its checker
+(readability-text, readability-code, make lint type, make test-fast, the slow tests its checker
 names, with two numpy threads a process; never make test, make check, a bare uv run pytest
 or a CI dispatch), update these notes in a docs(readability) commit, push, and read the
 push's own output. Ask the owner first about the open proposals above that touch wave 2

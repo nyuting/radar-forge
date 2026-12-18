@@ -219,10 +219,8 @@ everything below.
 | Guide | Covers |
 | :--- | :--- |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, the development loop, what each git hook does |
-| [readability/README.md](readability/README.md) | The readability aims, the write-check cycle, and which file to read for each job |
-| [readability/commit.md](readability/commit.md) | Conventional Commits, branch naming, PR titles |
-| [readability/code.md](readability/code.md) | Naming, the SI unit-suffix convention, docstrings, typing |
-| [readability/test.md](readability/test.md) | Test layout, tolerances, analytic ground truth, markers |
+| [The readability plugin](https://github.com/nyuting/readability) | The readability aims, the write-check cycle, and the rules for text, code, tests and commits |
+| [readability/project.md](readability/project.md) | This repo's part of those rules; its own rules (units, data layout, test layout) are in [own-rules.md](readability/own-rules.md) |
 | [CLAUDE.md](CLAUDE.md) | The same conventions, condensed for AI agents |
 
 Design feedback on the documents in [`spec/`](spec/) is equally welcome.
