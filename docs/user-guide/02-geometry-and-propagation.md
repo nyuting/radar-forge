@@ -357,8 +357,9 @@ carries the right carrier phase, and it models no direct signal ([Limits](#limit
   converted before it goes in: near these sites mean sea level lies about 32 m below the
   ellipsoid (EGM2008), so a height above sea level goes in about 32 m smaller.
 - **Angles reach only a receive array.** `aoa_rad` steers each path onto scenario 006's
-  receive array (`pipeline.synthesise` with an `array`); `aod_rad` is carried and unused, and
-  without an array the generators assume one isotropic channel.
+  receive array (`pipeline.synthesise` with an `array`, [page 10](10-the-receive-array.md));
+  `aod_rad` is carried and unused, and without an array the generators assume one isotropic
+  channel.
 - **Bistatic:** the sites are perfectly synchronised in time and phase, the direct signal from
   transmitter to receiver is not modelled, and the bistatic RCS is one fixed number at every
   $\beta$ (scenario 002).

@@ -46,6 +46,11 @@ Three more pages cover stages only some radars need, each inside the chain:
 - **Leakage cancellation** ([page 9](09-leakage-cancellation.md)) sits between steps 3 and 4, on
   a noise radar's stream: `clutter` subtracts the radar's own leaked code and near clutter before
   correlation.
+- **The receive array** ([page 10](10-the-receive-array.md)) widens step 3, for an FMCW burst
+  with `[receive_array]`: `array` steers each echo onto a line of channels, and the cube gains a
+  channel axis.
+  Step 4 makes a map a channel, and their mean, the boresight beam, feeds step 5; page 11 (to
+  come) estimates directions from the channels.
 
 Every page has the same sections, in order: what its step does, quantities and equations, how
 it works step by step, an example, a scenario, things that look like bugs, limits, references.
@@ -215,6 +220,7 @@ Set up once with `uv sync --extra dev --extra visualisation`. A run writes `runs
 | [003, tracking](../../config/scenario_003_tracking.toml): detection and tracking | 5, 6 | `uv run python scripts/run_scenario.py config/scenario_003_tracking.toml --scans 3` |
 | [004, keystone](../../config/scenario_004_keystone_k1.toml): a rocket that walks across range bins; this file is K1, one of three variants | 7, 8 | `uv run python scripts/run_scenario.py config/scenario_004_keystone_k1.toml --scans 3` |
 | [005, leakage](../../config/scenario_005_static_leakage.toml): a noise radar that hears its own transmitter; this file is P1, one of three variants | 3, 4, 9 | `uv run python scripts/run_scenario.py config/scenario_005_static_leakage.toml --scans 3` |
+| [006, parallel approaches](../../config/scenario_006_parallel_sweep.toml): two aircraft in one cell, received on a 16-channel array; this file is F3, one of three variants | 10 | `uv run python scripts/run_scenario.py config/scenario_006_parallel_sweep.toml --scans 3 --stop-after detect` |
 | [011, terminal area](../../config/scenario_011_manoeuvre.toml): five manoeuvring aircraft, as a rotating radar's plots, tracked by an IMM | 6 | `uv run python scripts/run_scenario.py config/scenario_011_manoeuvre.toml --scans 3` |
 
 ## Where to go next

@@ -51,6 +51,8 @@ scratch folder).
 | 06 tracking | `scenario_tracker`, eleven `tracking/` modules (with `bank`, `filter_steps`) | pilot's, judged once | wave 2: the full cycle; the judge's open items below |
 | 08 the data chip | `datachip` | done on `docs/readability-page-08`, unpushed | the owner's choice on bug 39; rebase onto the pass branch |
 | 10 the receive array | `array` | new | wave 2; the `_SYMMETRY_TOLERANCE` comment; elevation by atan2, as `coordinates.py` (owner's pages 1-3 ruling, 2026-12-09: `array.py` still uses `arcsin`) |
+| 08 the data chip | `datachip` | new | wave 2 |
+| 10 the receive array | `array` | page done on `docs/readability-page-10` (`fca7693`), unpushed | the code round (its list under Wave 2 by unit); bug 40 |
 | 11 direction of arrival | `doa`, `verify/doa` | new | wave 3 |
 | 12 the plot-level scene | `plot_simulator`, `trajectory` | new | wave 3; bugs 7 (its `trajectory` half) and 15 |
 | 13 many targets | `verify/multitarget`, `tracking/` imm, hypotheses, extension, global_hypotheses, pmbm | pilot's 13 and 13b, judged once | wave 4, after 06 and 12: the full cycle |
@@ -164,6 +166,29 @@ scratch folder is that laptop's session scratchpad, `page-08/`.
 - Fixes (Opus high), then a Fable fix check that found a 7-pulse guard refusing working phase
   chips, two self-contradicting order messages and two tests that passed on the old code; all
   fixed in follow-up commits. `datachip.py` is 755 lines (the check fails at 800).
+**10 the receive array** (2026-12-16, the Windows laptop, session "Datachip readability page 8",
+after unit 08; branch `docs/readability-page-10` from `a8f1e5a`, apart from unit 08's branch:
+both edit the guide's index lines, so the second to merge resolves them). The page only: Fable's
+weekly allowance stopped the unit before its code round.
+- The method check (Opus, fresh) finds all eight steps the established method, with no bug;
+  diagonal loading is uncited (Carlson 1988 is the usual source), and no reference's full text
+  could be opened, so the page marks their claims *unverified*.
+- Rounds, reads as stated/pieced/elsewhere/missing, checker as false/lost/rule/taste: round 1,
+  whole 8/3/0/0, opening 1/4/1/1, segment 0/5/0/0, checker 2/4/2/5, trim 356 to 354; round 2,
+  whole 6/4/0/1, opening 2/3/1/0, segment 2/3/0/1, checker 2/1/4/4, trim 359 to 355; round 3
+  clause-sized, the lead read its diff. The Fable judge: better for both readers; 3 FALSE (MVDR
+  cancelling "a second echo", true only of a coherent one; 0.82 ns for 0.77; page 11 described
+  as written), 4 LOST from the docstrings, order, link and voice items; all fixed, its confirm
+  clean. The page is 363 lines, its opening 40.
+- **The code round owes**: "bearing" to azimuth in `array.py`'s docstrings and locals; the
+  `_SYMMETRY_TOLERANCE` comment (the scale is max(largest |p|, 1 m)); atan2 for elevation in
+  `offset_direction_cosine` (the owner's 2026-12-09 ruling); `rayleigh_width`'s "n_rx d is the
+  aperture" (its length is (n_rx − 1) d); `sample_covariance`'s K for snapshots (`spatial_smoothing`'s
+  K counts subarrays); the docstring symbols R, K and σ², which the glossary uses for other
+  things; `scenario.py:211-213`, whose comment and message say the pulsed chain has no channel
+  axis (it has one; only the loader refuses it). For unit 11: the `azimuth_boresight_deg` column
+  holds the cone angle arcsin u (a name needing judgement, listed); `doa.steering_u` and
+  `doa.capon_spectrum` repeat `steering_vectors` and `mvdr_weights`.
 
 
 Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05); 7
@@ -220,6 +245,10 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
   depends on its spectrum across range, which `ChipProcessing` does not carry. Either a field
   for it, filled by `verify/keystone` and `verify/doa`, or a flat-band limit on page 8; the
   lead recommends the limit.
+- **40, open** (unit 10's writer; for unit 11): `verify/doa.py`'s `_estimate_rows` writes an
+  estimate's `azimuth_deg` as the boresight plus arcsin u, which is not a compass azimuth off a
+  level echo: a perfect estimate of scenario 006 F2's aircraft A at scan 0 gives 232.368°
+  against the truth's 232.357°.
 
 Each fix has a test seen failing first (`work/page-NN/bugs/`). No scenario 005 `[verify]`
 outcome moved.
@@ -469,6 +498,24 @@ machine.
   the gate.
 - **only here** (Windows) Python's `write_text` writes CRLF; `.gitattributes` normalises the
   blob, but the working copy diffs. Use `write_bytes` or `newline=""`.
+
+### From unit 10
+- **anywhere** Running `readability-text --repeats` from an agent outside the repo built a
+  `.venv` inside the plugin's cache folder.
+- **anywhere** A claim over a class of inputs ("a second echo", "both") was run on one member
+  only. Proposed for check.md's checker step 3: "A claim that names a class of inputs (any,
+  every, a second ...) is run on one member the writer did not use; if it fails there, the claim
+  names the case that was run."
+- **anywhere** A new page has no removed passage for the checker to walk, so four docstring
+  facts were lost. Proposed for check.md: "For a new guide page, the module's docstrings are the
+  removed passage: each of their statements, raises and second names is on the page or still in
+  a docstring the page's step names."
+- **anywhere** Pointers described a page not yet written in the present tense. Proposed for
+  write.md: "A page not yet written is cited once, as '(to come)'; what it will hold is stated of
+  the module that exists, in the present tense."
+- **anywhere** Proposed for write.md, worked-value columns: "A worked-value cell holds the
+  number, never 'the example's'." The repeats check then flags the number against the opening;
+  the judge ruled both copies right.
 
 ## Checks owed
 

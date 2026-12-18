@@ -202,7 +202,6 @@ pattern = 'docs/user-guide/\d\d-[\w-]+\.md'
     "tracking/filters", "tracking/initiation", "tracking/lifecycle", "tracking/measurement",
     "tracking/metrics", "tracking/motion",
 ]
-"10 the receive array" = ["array"]
 "11 direction of arrival" = ["doa", "verify/doa"]
 "12 the plot-level scene" = ["plot_simulator", "trajectory"]
 "13 many targets" = [
