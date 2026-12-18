@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from radar_forge import datachip
 from radar_forge.constants import SPEED_OF_LIGHT_MPS
 from radar_forge.datachip import (
     FINE_METHODS,
@@ -208,6 +209,11 @@ class TestChip:
             ("band_centre_hz", -np.inf, ValueError),
             ("band_extent_hz", 0.0, ValueError),
             ("band_extent_hz", np.nan, ValueError),
+            ("noise_range_correlation", (), ValueError),
+            ("noise_range_correlation", (0.5, 0.1), ValueError),
+            ("noise_range_correlation", (1.0, np.inf), ValueError),
+            ("noise_range_correlation", (1.0, 1.5), ValueError),
+            ("noise_range_correlation", [1.0], TypeError),
         ],
     )
     def test_chip_processing_refuses_each_bad_field_by_name(
@@ -497,6 +503,60 @@ class TestEstimate:
             < 0.05 * bound.sigma_bistatic_range_rate_mps
         )
         assert found.method == method
+
+    def test_noise_gain_is_the_focused_noise_of_compressed_noise(self) -> None:
+        """Bug 39: the measured SNR took all of a cell's noise into the band, 0.058 dB low.
+
+        Given the noise's correlation across range, the chirp's autocorrelation, the gain is
+        the focused slow time's noise over P_n: 0.987 at 16.3 bins, matched by 200 chips of
+        matched-filtered white noise within 3 of their 0.22 % standard errors. Without it the
+        band is flat and the gain 1.
+        """
+        reference = lfm_chirp(BANDWIDTH_HZ, CHIRP_S, SAMPLE_RATE_HZ)
+        autocorrelation = np.correlate(reference, reference, mode="full")[reference.size - 1 :]
+        correlation = tuple(complex(r) for r in autocorrelation / autocorrelation[0])
+        processing = dataclasses.replace(_processing(), noise_range_correlation=correlation)
+        rng, delay_bins, focused = np.random.default_rng(39), 16.3, []
+        for _ in range(200):
+            chip = DataChip(
+                _compressed_noise(rng, 33, 1.0),
+                "slow_time",
+                0,
+                0,
+                (N_PULSES, 33),
+                delay_bin_centres_m(33, SAMPLE_RATE_HZ),
+                doppler_bin_centres_mps(N_PULSES, 1 / PRF_HZ, WAVELENGTH_M),
+                processing,
+            )
+            band = datachip._into_band(chip)
+            focused.append(datachip._focus_range(band, delay_bins))
+        measured = np.mean(np.abs(np.concatenate(focused)) ** 2)
+        gain = datachip._noise_gain(band, delay_bins, 33, correlation)
+        assert 0.98 < gain < 0.99
+        assert abs(measured / gain - 1) < 3 / np.sqrt(len(focused) * N_PULSES)
+        assert datachip._noise_gain(band, delay_bins, 33, None) == 1.0
+
+    def test_measured_snr_is_over_the_noise_the_correlation_puts_in_band(self) -> None:
+        """A noiseless chip's SNR plus 1 is its focused power over N P_n times the gain."""
+        chip = DataChip(
+            _model_chip(16.3, -10.0),
+            "slow_time",
+            0,
+            0,
+            (N_PULSES, 33),
+            delay_bin_centres_m(33, SAMPLE_RATE_HZ),
+            doppler_bin_centres_mps(N_PULSES, 1 / PRF_HZ, WAVELENGTH_M),
+            _processing(noise_power_w=N_PULSES / NOMINAL_SNR),
+        )
+        processing = dataclasses.replace(chip.processing, noise_range_correlation=(1.0,))
+        white = dataclasses.replace(chip, processing=processing)
+        flat, found = estimate_fine(chip), estimate_fine(white)
+        gain = (flat.snr_linear + 1) / (found.snr_linear + 1)
+        # White noise keeps only the band's share of each cell's power: about B over f_s.
+        band = datachip._into_band(white)
+        expected = datachip._noise_gain(band, found.range_index, 33, (1.0,))
+        assert 0.7 < gain < 0.9
+        assert gain == pytest.approx(expected, rel=1e-3)
 
     def test_fold_factor_unfolds_the_reported_rate(self) -> None:
         """A small chip keystoned with F = 1 reports the folded rate less lambda PRF."""

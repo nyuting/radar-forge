@@ -52,7 +52,8 @@ Symbols used only on this page, beside [the notation](README.md#notation):
 - $c_1, c_2, c_3$ the slow-time phase's coefficients, radians per pulse to the power; $z_m$ slow
   time, pulse $m$ at the focused delay; $\kappa$ the fold factor ([page 7](07-range-migration.md));
 - $d$ the delay in chip range bins; $M$ the range FFT's length and $K$ its bins in the band;
-- $P_n$ the noise power in one cell of the chip; $\rho$ the integrated SNR, the map's peak over
+- $P_n$ the noise power in one cell of the chip; $g$ the noise gain, focused slow time's noise
+  over $P_n$; $\rho$ the integrated SNR, the map's peak over
   its noise; $B_{\mathrm{rms}} = B/\sqrt{12}$ the band's RMS width; $s_R$, $s_{\dot R}$ and
   $s_{\ddot R}$ the bound's standard deviations.
 
@@ -65,7 +66,7 @@ Symbols used only on this page, beside [the notation](README.md#notation):
 | Rate, at pulse 0 | $\dot R_b$ | $-\lambda\,(c_1/2\pi + \kappa)\,\mathrm{PRF}$ | `FineEstimate.bistatic_range_rate_mps` | K3: $\kappa$ = 1 |
 | Acceleration; jerk | $\ddot R_b$; $\dddot R_b$ | $-\lambda c_2/(\pi T_{\mathrm{PRI}}^2)$; $-3\lambda c_3/(\pi T_{\mathrm{PRI}}^3)$, each plus what page 7 compensated | `.bistatic_range_acceleration_mps2`, `.bistatic_range_jerk_mps3` | — |
 | Delay from the range tone at DFT bin $k$ | $d$ | $-k M/K$, the one nearest the last estimate, modulo $M$ | `_estimate_delay` | — |
-| Integrated SNR, measured | $\hat\rho$ | $\lvert\sum_m z_m e^{-j\hat\phi(m)}\rvert^2/(N P_n) - 1$ | `FineEstimate.snr_linear` | K1, noiseless: 28.70 dB |
+| Integrated SNR, measured | $\hat\rho$ | $\lvert\sum_m z_m e^{-j\hat\phi(m)}\rvert^2/(N P_n g) - 1$ | `FineEstimate.snr_linear` | K1, noiseless: 28.76 dB |
 | Bound on rate, constant rate | $s_{\dot R}$ | $\dfrac{\lambda\,\mathrm{PRF}}{2\pi}\sqrt{6/(\rho(N^2-1))}$ | `cramer_rao_bounds` | code: 0.020932 m/s at 28.89 dB (step 9) |
 | Bound on range | $s_R$ | $c/(2\pi B_{\mathrm{rms}}\sqrt{2\rho})$ | `cramer_rao_bounds` | code: 8.4060 mm |
 | Bound on acceleration; on rate with it | $s_{\ddot R}$ | $\lambda\,\mathrm{PRF}^2/\pi\cdot\sqrt{90/(\rho N^4)}$, large $N$ | `cramer_rao_bounds(polynomial_order=2)` | code: 7.917 m/s²; 0.0837 m/s |
@@ -102,9 +103,10 @@ the chip and `doppler_index` on the parent's shifted Doppler axis.
    `(n_pulses, 2h + 1[, n_rx])`, a copy with any channel axis whole; `range_offset`, its first
    column in the parent; the parent's bin values; and `processing`. That `ChipProcessing` records
    what the parent's processing did: carrier, band, sample rate, PRF, the noise $P_n$ in one
-   cell, and page 7's fold factor and acceleration. A carrier, bandwidth, sample rate, PRF, noise
+   cell and, when known, its correlation across range, and page 7's fold factor and acceleration. A carrier, bandwidth, sample rate, PRF, noise
    or band extent not positive and finite, or a band centre not finite, raises `ValueError`; a
-   fold factor not an integer, or `keystone_applied` not a bool, `TypeError`. [Try
+   fold factor not an integer, `keystone_applied` not a bool, or a correlation not a tuple,
+   `TypeError`; a correlation not starting at 1, or larger than 1 in size, `ValueError`. [Try
    it](#try-it)'s first block builds the axes and the `ChipProcessing`. `parent_index` maps a chip cell back to the parent's, exactly,
    and `range_at_m` a fractional column to metres. Cropping is bookkeeping, with no method to
    choose.
@@ -179,8 +181,9 @@ the chip and `doppler_index` on the parent's shifted Doppler axis.
      range held at the focused delay: phase-only maximum likelihood, Peleg and Porat's, Xu et
      al.'s generalised Fourier transform ([Limits](#limits)).
 8. **SNR and parent coordinates** (`estimate_fine`'s last lines, then `_in_parent_coordinates`).
-   The chip's SNR is the focused sum's power over $N P_n$, less the noise's own 1, floored at
-   $10^{-12}$. The delay becomes `bistatic_range_m` by the parent's range axis. $c_1$ becomes
+   The chip's SNR is the focused sum's power over $N P_n g$, less the noise's own 1, floored at
+   $10^{-12}$. The gain $g$ (`_noise_gain`) is the share of a cell's noise the focus keeps, from
+   the noise's correlation across range; without one the band is flat and $g = 1$. The delay becomes `bistatic_range_m` by the parent's range axis. $c_1$ becomes
    the Doppler at pulse 0, the burst's first, plus $\kappa$ PRFs, then the rate through
    `propagation.bistatic_range_rate_from_doppler_mps`, which holds the sign. $c_2$ and $c_3$
    become the Doppler's first and second derivatives, then acceleration and jerk the same way,
@@ -329,25 +332,26 @@ uv run python scripts/run_scenario.py config/scenario_004_keystone_k1.toml
 ```
 
 It prints the opening's estimates as `fine_bistatic_range_m` and `fine_bistatic_range_rate_mps`,
-the SNR it measured, `fine_snr_db = 28.5785`, the bounds at it, `range_crb = 0.0087089` and
-`rate_crb = 0.0216865`, and each error over its bound, `range_error_crb = -1.99285` and
-`rate_error_crb = 1.39744`. Its `[verify]` checks only the rate, within 3 bounds.
+the SNR it measured, `fine_snr_db = 28.6349`, the bounds at it, `range_crb = 0.00865255` and
+`rate_crb = 0.0215462`, and each error over its bound, `range_error_crb = -2.00583` and
+`rate_error_crb = 1.40655`. Its `[verify]` checks only the rate, within 3 bounds.
 
 **Knob:** in a copy of the TOML, set `rcs_dbsm = -20.0` and run it with `--out runs/k1_weak`.
-The SNR falls 10.21 dB, to `fine_snr_db = 18.3733`, and the bounds widen 3.24-fold:
-`range_crb = 0.0281981`, `rate_crb = 0.0702177`. The errors grow with them, the same noise draw
-scaled, so in bounds they barely move (−1.97 and 1.43). Only `predicted_snr_db` fails,
+The SNR falls 10.20 dB, to `fine_snr_db = 18.43`, and the bounds widen 3.24-fold:
+`range_crb = 0.0280149`, `rate_crb = 0.0697614`. The errors grow with them, the same noise draw
+scaled, so in bounds they barely move (−1.98 and 1.44). Only `predicted_snr_db` fails,
 rightly: `[verify]` expects 28.89 dB.
 
 `_k2` estimates by `"grft"`, as its migration searched an acceleration: −306.96 m/s² against
-the true −294.20, −1.57 of its 8.15 m/s² bound, and −679.862 m/s at pulse 0. `_k3` unfolds
+the true −294.20, −1.58 of its 8.10 m/s² bound, and −679.862 m/s at pulse 0. `_k3` unfolds
 the rate by its fold factor 1: −2199.99 m/s, not the folded −670.45.
 
 ## Things that look like bugs and aren't
 
-**`fine_snr_db` reads 28.58, not the 28.89 the `geometry` stage predicts.** A noiseless chip
-reads 0.19 dB under the prediction. The keystone loses about 0.08 dB (page 7), and keeping only
-the band about 0.12 dB, the chirp's spectrum outside ±250 MHz; the two overlap. This scan's noise
+**`fine_snr_db` reads 28.63, not the 28.89 the `geometry` stage predicts.** A noiseless chip
+reads 0.13 dB under the prediction. The keystone loses about 0.08 dB (page 7), and keeping only
+the band about 0.06 dB: the chirp's spectrum outside ±250 MHz holds 1.3 % of its power, which
+the echo's focused sum loses twice over, coherently, and the noise once; the two losses overlap. This scan's noise
 takes the rest.
 
 **A phase method's `doppler_index` can miss the map's peak.** On a map with its acceleration
@@ -366,6 +370,9 @@ Compare a phase method with the truth at pulse 0, as K2's `[verify]` does.
 - **A flat band.** The range tone and the bound take the echo as flat across $B$. A chirp's
   spectrum ripples, and a window tapers it: the interpolators then bias the delay, and
   $B_{\mathrm{rms}} = B/\sqrt{12}$ overstates the width, so the range bound is too tight.
+  Without `noise_range_correlation` the SNR also takes all of a cell's noise as in band: scenario
+  004's compressed chirp keeps 98.7 % there, so the SNR would read 0.058 dB low and each bound
+  0.7 % loose. `verify/keystone` and `verify/doa` pass the correlation.
 - **CPF's slices and limit.** O'Shea's two-slice estimator of $c_3$ reads the centre and a slice
   about $0.11N$ from it, chosen for the least error (*unverified*, as Wang and Yang report it);
   the code reads $N/4$ either side. The limit $\lvert\Omega\rvert \le 4\pi/N$, a Doppler sweeping

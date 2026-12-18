@@ -87,6 +87,10 @@ class ChipProcessing:
     profile's is one-sided: from 0 Hz, the sweep's start, to a whole sample rate below it, so
     ``band_centre_hz = -f_s/2`` and ``band_extent_hz = f_s``. Every frequency, rate and power is
     positive and finite, the band's centre and the compensated terms finite.
+    ``noise_range_correlation`` is the noise's correlation between range cells l apart,
+    :math:`E[x_{n+l} x_n^*]/P_n` for l = 0, 1, ...: 1 first, none larger in size, zero past its
+    end. A matched filter's is the reference's autocorrelation, an unwindowed range FFT's
+    ``(1.0,)``. Without it the band is taken as flat, holding all of a cell's noise.
     """
 
     carrier_frequency_hz: float
@@ -100,6 +104,7 @@ class ChipProcessing:
     compensated_jerk_mps3: float = 0.0
     band_centre_hz: float = 0.0
     band_extent_hz: float | None = None
+    noise_range_correlation: tuple[complex, ...] | None = None
 
     def __post_init__(self) -> None:
         """Refuse a field out of its range, each by name."""
@@ -112,6 +117,16 @@ class ChipProcessing:
             real(name, getattr(self, name))
         instance("keystone_applied", self.keystone_applied, bool | np.bool_, "True or False")
         integer("fold_factor", self.fold_factor, "any, in PRFs")
+        correlation = self.noise_range_correlation
+        if correlation is not None:
+            instance("noise_range_correlation", correlation, tuple, "a tuple, or None")
+            values = np.asarray(correlation, dtype=np.complex128)
+            if not (values.size and values[0] == 1.0 and np.all(np.abs(values) <= 1.0)):
+                msg = (
+                    "noise_range_correlation must be finite, start at 1 and be no larger in size; "
+                    f"got {correlation[:3]!r}."
+                )
+                raise ValueError(msg)
 
 
 @dataclass(frozen=True)
@@ -351,7 +366,9 @@ def estimate_fine(
         slow_time = _focus_range(band, delay_bins)
     focused_sum = np.exp(-1j * _phase_rad(coefficients_rad, n_pulses)) @ slow_time
     # Less the noise's own 1; floored, as cramer_rao_bounds refuses an SNR that is not positive.
-    focused_noise_w = n_pulses * chip.processing.noise_power_w
+    correlation = chip.processing.noise_range_correlation
+    gain = _noise_gain(band, delay_bins, n_range, correlation)
+    focused_noise_w = n_pulses * chip.processing.noise_power_w * gain
     snr_linear = max(float(np.abs(focused_sum) ** 2 / focused_noise_w) - 1.0, 1e-12)
     return _in_parent_coordinates(
         chip, method, delay_bins, coefficients_rad, snr_linear, polynomial_order
@@ -407,6 +424,30 @@ def _focus_range(band: _BandSpectrum, delay_bins: float) -> NDArray[np.complex12
     ramp = np.exp(2j * np.pi * band.frequency_hz * delay_bins / band.sample_rate_hz)
     slow_time: NDArray[np.complex128] = band.spectrum @ ramp / band.n_range_fft
     return slow_time
+
+
+def _noise_gain(
+    band: _BandSpectrum,
+    delay_bins: float,
+    n_range: int,
+    correlation: tuple[complex, ...] | None,
+) -> float:
+    r"""Return the noise in focused slow time over :math:`P_n`, :math:`w^T C\,w^*`.
+
+    :func:`_focus_range` weighs cell n by :math:`w_n = \frac1M\sum_f e^{+j2\pi f(d - n)/f_s}`;
+    :math:`C_{nk}` is ``correlation`` at lag n - k, conjugated for a negative lag. With no
+    correlation the band is flat and holds all the noise: 1.
+    """
+    if correlation is None:
+        return 1.0
+    cells = np.arange(n_range)
+    turns = np.outer(delay_bins - cells, band.frequency_hz) / band.sample_rate_hz
+    weights = np.exp(2j * np.pi * turns).sum(axis=1) / band.n_range_fft
+    lags = np.zeros(n_range, dtype=np.complex128)
+    lags[: min(len(correlation), n_range)] = correlation[:n_range]
+    lag = cells[:, None] - cells[None, :]
+    covariance = np.where(lag >= 0, lags[np.abs(lag)], np.conj(lags[np.abs(lag)]))
+    return float(np.real(weights @ covariance @ np.conj(weights)))
 
 
 def estimate_tone(
