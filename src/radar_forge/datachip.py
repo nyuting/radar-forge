@@ -33,7 +33,6 @@ References
 from __future__ import annotations
 
 import math
-import operator
 from dataclasses import dataclass
 from typing import Literal, get_args
 
@@ -43,7 +42,7 @@ from scipy.optimize import minimize, minimize_scalar
 
 from radar_forge._fourier import aboutanios_mulgrew, next_power_of_two, signed_cycles
 from radar_forge._periodic import fold
-from radar_forge._validation import count, instance, real
+from radar_forge._validation import count, instance, integer, real
 from radar_forge.constants import SPEED_OF_LIGHT_MPS
 from radar_forge.propagation import bistatic_range_rate_from_doppler_mps, wavenumber_radpm
 
@@ -112,7 +111,7 @@ class ChipProcessing:
         for name in ("compensated_acceleration_mps2", "compensated_jerk_mps3", "band_centre_hz"):
             real(name, getattr(self, name))
         instance("keystone_applied", self.keystone_applied, bool | np.bool_, "True or False")
-        _integer("fold_factor", self.fold_factor, "any, in PRFs")
+        integer("fold_factor", self.fold_factor, "any, in PRFs")
 
 
 @dataclass(frozen=True)
@@ -232,7 +231,7 @@ def crop_range_doppler(
         "data_rv", data_rv, range_bin_centres_m, rate_bin_centres_mps
     )
     first, stop = _clipped_range_bins(centre_range_bin, half_width_bins, data.shape[1])
-    centre_doppler = _integer("centre_doppler_bin", centre_doppler_bin, "any, as Doppler wraps")
+    centre_doppler = integer("centre_doppler_bin", centre_doppler_bin, "any, as Doppler wraps")
     n_doppler = data.shape[0]
     n_rows = min(2 * half_width_bins + 1, n_doppler)
     rows = (centre_doppler - half_width_bins + np.arange(n_rows)) % n_doppler
@@ -276,22 +275,11 @@ def _clipped_range_bins(
     """Return a crop's ``[first, stop)`` range bins, clipped to ``[0, n_range)``."""
     half = count("half_width_bins", half_width_bins)
     accepted = f"in [0, {n_range})"
-    centre = _integer("centre_range_bin", centre_range_bin, accepted)
+    centre = integer("centre_range_bin", centre_range_bin, accepted)
     if not 0 <= centre < n_range:
         msg = f"centre_range_bin must be an integer, {accepted}; got {centre_range_bin!r}."
         raise ValueError(msg)
     return max(0, centre - half), min(n_range, centre + half + 1)
-
-
-def _integer(name: str, value: object, accepted: str) -> int:
-    """Return ``value`` as an ``int`` as ``_validation.count`` does: ``16.0`` or a bool is not."""
-    msg = f"{name} must be an integer, {accepted}; got {value!r}."
-    if isinstance(value, bool | np.bool_):
-        raise TypeError(msg)
-    try:
-        return operator.index(value)  # type: ignore[arg-type]  # the TypeError is the check
-    except TypeError as error:
-        raise TypeError(msg) from error
 
 
 # Two passes: the second reads slow time at the estimated delay, not the start column; a third
@@ -317,7 +305,7 @@ def estimate_fine(
         msg = f"method must be one of FINE_METHODS, {FINE_METHODS}; got {method!r}."
         raise ValueError(msg)
     # Checked for a tone method too, which fits constant rate whatever the order.
-    if _integer("polynomial_order", polynomial_order, "2 or 3") not in (2, 3):
+    if integer("polynomial_order", polynomial_order, "2 or 3") not in (2, 3):
         msg = f"polynomial_order must be an integer, 2 or 3; got {polynomial_order!r}."
         raise ValueError(msg)
     if not (chip.domain == "slow_time" and chip.data.ndim == 2):
@@ -722,7 +710,7 @@ def cramer_rao_bounds(
     :math:`\mathrm{var}(\hat\omega) \ge 6/(\rho (N^2 - 1))` (Rife and Boorstyn [1]_), and the
     range's near the delay bound: the band's spread couples range to the motion terms.
     """
-    if _integer("polynomial_order", polynomial_order, "1, 2 or 3") not in (1, 2, 3):
+    if integer("polynomial_order", polynomial_order, "1, 2 or 3") not in (1, 2, 3):
         msg = f"polynomial_order must be an integer, 1, 2 or 3; got {polynomial_order!r}."
         raise ValueError(msg)
     # A polynomial of that order in time needs a pulse more than the order.
