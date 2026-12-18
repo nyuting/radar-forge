@@ -11,6 +11,8 @@ HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(git rev-parse --show-toplevel)"
 
 PY_FILES="$(staged_files py)"
+# `make lint` formats the code blocks of Markdown files too, so the hook checks them as well.
+FORMAT_FILES="$(staged_files py; staged_files md)"
 ALL_FILES="$(staged_files)"
 
 [ -z "$ALL_FILES" ] && exit 0
@@ -20,13 +22,15 @@ require_uv
 # --- 1. Formatting ---------------------------------------------------------
 # `--check` rather than an in-place rewrite: auto-fixing would leave the index
 # disagreeing with the worktree, which silently commits unreviewed content.
-if [ -n "$PY_FILES" ]; then
-    if ! echo "$PY_FILES" | xargs uv run ruff format --check --quiet; then
-        fail "Some staged Python files are not formatted." \
+if [ -n "$FORMAT_FILES" ]; then
+    if ! echo "$FORMAT_FILES" | xargs uv run ruff format --check --quiet; then
+        fail "Some staged Python or Markdown files are not formatted." \
              "Fix:  make fmt   (then re-stage with: git add -u)"
     fi
     ok "ruff format"
+fi
 
+if [ -n "$PY_FILES" ]; then
     # --- 2. Lint -----------------------------------------------------------
     if ! echo "$PY_FILES" | xargs uv run ruff check; then
         fail "Ruff found lint errors in staged Python files." \

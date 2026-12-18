@@ -57,7 +57,8 @@ never a bare `python3`. Sync with `uv sync --extra dev --extra visualisation` (a
 `--extra notebooks` for Jupyter): `uv sync` uninstalls every extra not named, and never use
 `--all-extras` (it pulls in torch). `make test-fast` is the inner loop and the pre-push gate.
 `uv sync` also installs the `dev` group, the readability checkers from GitHub: a machine
-that cannot reach GitHub adds `--no-dev`, and runs no checker.
+that cannot reach GitHub adds `--no-dev`, and runs no checker. A script that rewrites a file
+uses `write_bytes` or `newline=""`: `write_text` writes CRLF on Windows.
 
 ## Spec lifecycle
 

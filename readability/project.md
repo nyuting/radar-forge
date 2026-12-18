@@ -42,7 +42,7 @@ after the judge.
 
 | Kind | Here |
 | :-- | :-- |
-| Concept and tutorial | `docs/user-guide/NN-topic.md`, with the sections "What this stage does", "Quantities and equations", "How it works, step by step", "Try it", "Try it in a scenario", "Things that look like bugs and aren't", "Limits" and "References". [Page 6](../docs/user-guide/06-tracking.md) shows the voice |
+| Concept and tutorial | `docs/user-guide/NN-topic.md`, with the sections "What this stage does", "Quantities and equations", "How it works, step by step", "Try it", "Try it in a scenario", "Things that look like bugs and aren't", "Limits" and "References": fixed names, so the plugin's "headings tell the story" applies to the headings inside them. A new page adds its row to `docs/user-guide/README.md`'s page list and chain list, its link to `docs/README.md`, and its module's pointer in `CLAUDE.md`'s maths table. [Page 6](../docs/user-guide/06-tracking.md) shows the voice |
 | Guide page examples | `tests/test_conventions.py` runs each page's examples and compares their output |
 | Reference | Docstrings, lean NumPy style |
 | Spec | `spec/`, until the pull request that builds it deletes it |

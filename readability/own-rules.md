@@ -10,6 +10,8 @@ The `unit-suffix` check reads parameter names. The rest is judgement:
 1. **Linear internally, decibels only at the API boundary**, and the converted name says `_db*`.
    Convert with `radar_forge.units`: `power_to_db` and `db_to_power` for a power,
    `amplitude_to_db` and `db_to_amplitude` for an amplitude; never an inline `10 ** (x / 10)`.
+   This holds in `src/` and on the guide pages; a test may write the conversion inline, as an
+   independent check of `radar_forge.units`.
 2. **Radians internally.** A constructor may take `_deg` for convenience and converts on its
    first line.
 3. **Locals follow the same rule.** The check reads only parameters; review checks the rest.
