@@ -74,8 +74,9 @@ max_bistatic_range_rate_mps = 200.0
 [tracking]
 # The UKF, with continuous white-noise acceleration from the target's
 # acceleration and its correlation time. Measured from scenario 001's truth:
-# 4.0 m/s^2 radial, correlation falling to about a half after 1 s, so
-# sigma = 8 m/s^2 of bistatic range and tau = 1 s.
+# 4.0 m/s^2 radial, so sigma = 8 m/s^2 of bistatic range; the correlation
+# falls to about a half after 1 s, a tau of 1/ln 2 = 1.4 s, and tau = 1 s
+# is kept as tuned (page 6's Limits).
 linearisation = "unscented"
 white_noise = "continuous"
 sigma_acceleration_mps2 = 8.0

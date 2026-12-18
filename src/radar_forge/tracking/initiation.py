@@ -169,6 +169,8 @@ def spherical_to_enu_moments(
     References
     ----------
     Jiao, Pan, Liang and Yang [2], eqs. (8)-(14), position rows; their bearing runs from x.
+    The mean here is the measurement-conditioned one, λ times the measured point; their
+    unbiased conversion divides by λ instead (Mo et al., 1998).
     """
     given = (range_m, azimuth_rad, elevation_rad, sigma_range_m, sigma_azimuth_rad)
     values = np.broadcast_arrays(

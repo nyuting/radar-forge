@@ -1,10 +1,6 @@
 r"""The track bank: every track a row of one immutable struct of arrays.
 
-:class:`TrackBank` holds the state, covariance, time, status, counts and existence of every
-track, and an IMM bank's modes, each column with the track as its first axis; its methods
-append, take, join and compact rows, and validate once, in :meth:`TrackBank.append`.
-:class:`TrackStatus` is a track's place in its life, :func:`is_confirmed` says which statuses
-are a confirmed track's, and :class:`TrackSnapshot` is a frozen copy of one row.
+The guide page is ``docs/user-guide/06-tracking.md``.
 
 References
 ----------
@@ -27,7 +23,11 @@ __all__ = ["TrackBank", "TrackSnapshot", "TrackStatus", "is_confirmed"]
 
 
 class TrackStatus(IntEnum):
-    """A track's place in its life, stored as int8; ``DELETED`` is reported once, then dropped."""
+    """A track's place in its life, stored as int8.
+
+    ``TENTATIVE`` until confirmed; then ``CONFIRMED``, or ``COASTING`` from a miss until its
+    next hit. ``DELETED`` is reported once, then dropped.
+    """
 
     TENTATIVE = 0
     CONFIRMED = 1
@@ -36,7 +36,7 @@ class TrackStatus(IntEnum):
 
 
 def is_confirmed(status: ArrayLike) -> NDArray[np.bool_]:
-    """Return which statuses are a confirmed track's: with a hit this scan, or coasting."""
+    """Return which statuses are a confirmed track's: ``CONFIRMED`` or ``COASTING``."""
     return np.isin(status, (TrackStatus.CONFIRMED, TrackStatus.COASTING))
 
 
@@ -69,13 +69,15 @@ class TrackBank:
     """Every track as one row: ``mean`` ``(n_tracks, n_state)``, ``covariance`` stacked.
 
     Treat it as immutable; every function returns a new bank. :meth:`empty` and
-    :meth:`append` validate, the constructor trusts. The counts are int32 (a birth is one scan
-    and one hit), ``status`` int8 :class:`TrackStatus`, ``nis`` NaN and ``measurement_index``
-    -1 for a row with no measurement this scan. ``existence`` is the probability the target is
-    real (1 unless an existence policy runs). An IMM bank's ``mean`` and ``covariance`` are the
-    mixture's, with each mode's in ``mode_mean`` ``(n_tracks, n_modes, n_state)``,
-    ``mode_covariance`` and ``mode_probability`` ``(n_tracks, n_modes)``; ``n_modes`` is 0
-    otherwise. Every column has the track as its first axis, so a row is always one track.
+    :meth:`append` validate, the constructor trusts. ``n_scans`` counts the scans that covered
+    the track while live, ``n_hits`` its hits and ``n_misses`` its misses in a row, as int32 (a
+    birth is one scan and one hit); ``status`` is int8 :class:`TrackStatus`; ``nis`` is NaN and
+    ``measurement_index`` -1 for a row with no measurement this scan. ``existence`` is the
+    probability the target is real (1 unless an existence policy runs). An IMM bank's ``mean``
+    and ``covariance`` are the mixture's, with each mode's in ``mode_mean``
+    ``(n_tracks, n_modes, n_state)``, ``mode_covariance`` and ``mode_probability``
+    ``(n_tracks, n_modes)``; ``n_modes`` is 0 otherwise. Every column has the track as its
+    first axis, so a row is always one track.
 
     References
     ----------

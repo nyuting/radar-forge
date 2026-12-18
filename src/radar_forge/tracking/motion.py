@@ -106,8 +106,8 @@ class Coordinate:
     Parameters
     ----------
     period : float or None, optional
-        Length of one repeat in ``unit`` (2π for an azimuth, the unambiguous range for a
-        folded range); None for a value that does not repeat.
+        Length of one repeat in ``unit`` (2π for an azimuth, the range period for a folded
+        range); None for a value that does not repeat.
     """
 
     name: str

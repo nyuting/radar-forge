@@ -1,12 +1,8 @@
 r"""The filter's steps over a bank of rows: predict, gate and cost, and update.
 
-Read it beside docs/user-guide/06-tracking.md. :class:`FilterSteps` does the filter's part of
-the page's steps for :class:`~radar_forge.tracking.tracker.Tracker`, in order:
-``predict_rows`` (Predict), ``gate_and_cost`` (Gate and cost) with its helpers
-``measurements_through`` and ``innovations_through``, and ``update`` or ``update_by_weights``
-(Update) with ``update_through``. docs/user-guide/13b-mht-in-the-code.md's Predict and gate
-and Update and report run the same methods over MHT's leaves instead of tracks. The tracker
-builds one each scan from its own settings, which a caller may change between scans.
+The guide page is ``docs/user-guide/06-tracking.md``; MHT runs the same steps over its leaves
+(``docs/user-guide/13b-mht-in-the-code.md``). The tracker builds a :class:`FilterSteps` each
+scan from its own settings, which a caller may change between scans.
 
 References
 ----------
@@ -92,10 +88,11 @@ class GatedPairs:
 class FilterSteps:
     """The filter's part of one scan's steps, with the tracker's settings it reads.
 
-    ``cost_kind`` is how a gated pair is costed, by its NIS or its negative log-likelihood
-    ratio; ``clutter_density`` the ratio's λ per model ID; ``model_selector`` offers each row
-    its models, None the scan's own; ``survival_probability`` multiplies each predicted row's
-    existence, None without an existence policy.
+    ``cost_kind``, the tracker's ``cost``, is how a gated pair is costed, by its NIS or its
+    negative log-likelihood ratio; ``clutter_density`` the ratio's λ per model ID;
+    ``model_selector`` offers each row its models, None the scan's own;
+    ``survival_probability`` multiplies each predicted row's existence, None without an
+    existence policy.
 
     References
     ----------
@@ -111,7 +108,6 @@ class FilterSteps:
     model_selector: ModelSelector | None = None
     survival_probability: float | None = None
 
-    # Predict.
     def predict_rows(self, bank: TrackBank, time_s: float) -> TrackBank:
         """Return every row predicted to ``time_s``, by its one model or its IMM, existence too.
 
@@ -131,11 +127,14 @@ class FilterSteps:
         no_measurement = np.full(bank.n_tracks, -1, dtype=np.int64)
         return replace(bank, nis=np.full(bank.n_tracks, np.nan), measurement_index=no_measurement)
 
-    # Gate and cost.
     def gate_and_cost(self, bank: TrackBank, scan: Scan, live: ArrayLike) -> GatedPairs:
-        """Gate every pair through each model offered, in turn; cost each pair that passes.
+        r"""Gate every pair through each model offered, best first; cost each pair that passes.
 
-        Only a ``live`` ``(n_tracks,)`` row gates; the others take no measurement.
+        A pair keeps the first model it passes. Its cost is its NIS, or its negative
+        log-likelihood ratio :math:`-\ln g + \ln\lambda`
+        (:func:`~radar_forge.tracking.association.association_cost`); under ``"nis"``, a scan
+        whose pairs pass at different dimensions raises. Only a ``live`` ``(n_tracks,)`` row
+        gates.
         """
         live_rows = np.asarray(live, dtype=bool)
         scan_model_offer = [(scan.model_id, np.ones(bank.n_tracks, dtype=bool))]
@@ -151,8 +150,7 @@ class FilterSteps:
             model_innovations = self.innovations_through(bank, model, measurements, noise)
             threshold = chi_square_gate_threshold(self.gate_probability, measurements.shape[1])
             in_this_gate = gate(model_innovations.innovation.nis, threshold)
-            # A pair keeps the first model it passes; only a live row the selector allows the
-            # model can pass.
+            # Only a live row the selector allows the model can pass.
             not_yet_passed = offered_index < 0
             row_may_pass = live_rows & allowed
             passed = in_this_gate & not_yet_passed & row_may_pass[:, None]
@@ -197,11 +195,11 @@ class FilterSteps:
         combined, modes = imm_innovate(bank, model, self.linearisation, measurements, noise)
         return ModelInnovations(combined, modes)
 
-    # Update.
     def update(self, bank: TrackBank, pairs: GatedPairs, assigned: ArrayLike) -> TrackBank:
         """Correct each row with its ``assigned`` measurement (-1 none), and record its NIS.
 
-        A row is corrected through the model its pair passed the gate through.
+        A row is corrected through the model its pair passed the gate through, from that pair's
+        innovation in ``pairs``.
         """
         measurement = np.asarray(assigned, dtype=np.intp)
         assigned_rows = np.flatnonzero(measurement >= 0)
@@ -239,9 +237,9 @@ class FilterSteps:
     ) -> tuple[TrackBank, NDArray[np.bool_]]:
         """Correct every row by its association weights; return the bank and each row's hit.
 
-        ``weights`` is ``(n_tracks, n_meas + 1)``, the last column on no measurement. A row's
-        hit is a measurement likelier than none, its measurements' weights summing over one
-        half; it records the likeliest as the measurement it took, with that pair's NIS.
+        ``weights`` is ``(n_tracks, n_meas + 1)``, the last column on no measurement. A row has
+        a hit when its weights on the measurements sum to over one half (a rule of this
+        package's), and records the likeliest as the measurement it took, with that pair's NIS.
         ``existence``, the association's posterior, replaces each row's; None leaves it.
         """
         row_weights = np.asarray(weights, dtype=np.float64)

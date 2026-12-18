@@ -1,9 +1,7 @@
 r"""When a track is confirmed or deleted: M-of-N with miss counts, or by existence (JIPDA).
 
-:class:`LifecyclePolicy` holds every M-of-N setting, the re-acquisition window and
-covariance-based deletion (tracker-001 §5.4); :class:`ExistencePolicy` confirms and deletes by
-the probability that a track's target exists. :func:`m_of_n` and :func:`by_existence` move a
-bank's statuses by them; :class:`~radar_forge.tracking.tracker.Tracker` applies them each scan.
+The guide page is ``docs/user-guide/06-tracking.md``. :func:`m_of_n` and :func:`by_existence`
+move a bank's statuses by a :class:`LifecyclePolicy` or an :class:`ExistencePolicy`.
 
 References
 ----------
@@ -30,12 +28,16 @@ __all__ = ["ExistencePolicy", "LifecyclePolicy", "by_existence", "m_of_n"]
 class LifecyclePolicy:
     """When a track is confirmed (M hits in its first N scans) or deleted.
 
-    ``n_reacquire_misses`` extra misses in a row are allowed a confirmed track only.
-    ``reacquire_reset`` names coordinates whose variances return to the prior, and
-    cross-covariances to zero, on the miss that opens re-acquisition (tracker-001 §5.4).
-    ``max_position_sigma_m`` deletes a confirmed track once the square root of the largest
-    eigenvalue of its ENU position covariance exceeds it after the update; None never does. A
-    tentative track is spared: under PDA its covariance is wide until it has a velocity.
+    A tentative track is confirmed on its ``n_confirm_hits``-th hit (M) within its first
+    ``n_confirm_scans`` (N) scans, and deleted once M is out of reach. Any track is deleted on
+    its ``n_delete_misses``-th miss in a row, a confirmed one only ``n_reacquire_misses``
+    misses later. A confirmed track that survives its ``n_delete_misses``-th miss has, on it,
+    the variances of its ``reacquire_reset`` coordinates returned to the initiator's prior and
+    their cross-covariances set to zero (tracker-001 §5.4). A covered track whose last hit is
+    more than ``max_coast_time_s`` old is deleted. ``max_position_sigma_m`` deletes a confirmed
+    track once the square root of the largest eigenvalue of its ENU position covariance
+    exceeds it after the update; None never does. A tentative track is spared: under PDA its
+    covariance is wide until it has a velocity.
 
     References
     ----------
@@ -76,10 +78,10 @@ class LifecyclePolicy:
 class ExistencePolicy:
     """Confirm and delete by the probability that a track's target exists (JIPDA).
 
-    Each scan that sees a track multiplies its existence by ``survival_probability`` before the
-    association updates it; a track is confirmed at ``confirm`` or more and deleted below
-    ``delete``. A new track starts at ``initial``. It replaces M-of-N, and needs an associator
-    that weights.
+    Each scan that covers a track multiplies its existence by ``survival_probability`` before
+    the association updates it; a track is confirmed at ``confirm`` or more and deleted below
+    ``delete``. A new track starts at ``initial``. It replaces M-of-N and deletion by
+    ``n_delete_misses``, and needs an associator that weighs.
 
     References
     ----------

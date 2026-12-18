@@ -50,6 +50,8 @@ scratch folder).
 | 09 leakage cancellation | `clutter`, `verify/leakage` | done and merged | nothing |
 | 06 tracking | `scenario_tracker`, eleven `tracking/` modules (with `bank`, `filter_steps`) | pilot's, judged once | wave 2: the full cycle; the judge's open items below |
 | 08 the data chip | `datachip` | done on `docs/readability-page-08`, unpushed | the owner's choice on bug 39; rebase onto the pass branch |
+| 06 tracking | `scenario_tracker`, eleven `tracking/` modules (with `bank`, `filter_steps`) | revised on `docs/readability-page-06`, unpushed | the code round (its list under Wave 2 by unit); bug 41 |
+| 08 the data chip | `datachip` | new | wave 2 |
 | 10 the receive array | `array` | new | wave 2; the `_SYMMETRY_TOLERANCE` comment; elevation by atan2, as `coordinates.py` (owner's pages 1-3 ruling, 2026-12-09: `array.py` still uses `arcsin`) |
 | 08 the data chip | `datachip` | new | wave 2 |
 | 10 the receive array | `array` | page, code round and fixes on `docs/readability-page-10`, unpushed | bug 40 and the names below, for unit 11 |
@@ -209,6 +211,37 @@ weekly allowance stopped the unit before its code round.
   `subarray(n_elements)` against `spatial_smoothing(n_subarray_elements)`; `spacing_wavelengths`
   against the TOML's `element_spacing_wavelengths`.
 
+**06 tracking** (2026-12-18, the Windows laptop, session "Datachip readability page 8"; branch
+`docs/readability-page-06` from `a8f1e5a`). The page only, revised; the code round waits.
+- The method check (Opus, fresh) finds seven of nine steps the established method and every
+  worked number reproduced. Partly: $q = 2\sigma_a^2\tau$ is Singer's long-step limit, and
+  scenario 003 steps at $T = \tau$; `coalescence = "set"` is not Svensson et al.'s set JPDA (it
+  hands each group's probability to its likeliest event); the JPDA hit rule (weights over one
+  half) and `"confirmed_first"` have no source; $R_z$ = one bin over $\sqrt{12}$ is the error of
+  a strong plot at its bin centre; the spherical seed is the measurement-conditioned mean, not
+  Jiao et al.'s unbiased conversion. No book or paper could be opened.
+- Rounds, reads as stated/pieced/elsewhere/missing, checker as false/lost/rule/taste: before,
+  whole 9/1/0/2, opening 8/1/1/0; round 1 (38 edits), whole 11/1/0/0, opening 8/1/0/0, segment
+  3/2/0/0, checker 3/3/4/2, trim 537 to 530; round 2, whole 9/2/0/0, opening 5/3/1/0, segment
+  3/2/1/3, checker 2/2/2/3; round 3 clause-sized, the lead read its diff. The Fable judge: newcomer
+  mixed, practitioner better; 2 FALSE (the set variant's "cluster" for "group"; Singer's 0.17,
+  a three-state figure), the idea's mechanism and "confirmed" lost; all fixed, its confirm better
+  for both. The page is 536 lines (474 before), its opening 53 (70); the growth is the Limits
+  section's departures and bug 41, the scenario block and the covariance sum behind 32.7 m.
+- **The code round owes**: `Coordinate.period`'s "unambiguous range" (the range period); the
+  three `scenario_003_ukf_*.toml` comments, "correlation halves after 1 s, so tau = 1 s" (halving
+  at 1 s is tau = 1/ln 2 = 1.44 s); `initiation.py`'s Jiao citation for the mean (Mo et al. 1998,
+  or Duan, Han and Li 2004, for the unbiased conversion it beats; Jiao lacks pp. 1400-1405);
+  `ConstantTurn`'s §6.2.2 (the CWNA blocks; the turn is probably §11.7, unverified); the scaled
+  unscented transform (Julier 2002) cited nowhere; the name `"set"`, for the owner. The Try-it
+  block stays 60 lines: `test_conventions` runs each block alone, so a split repeats its set-up.
+- **Rule edits the page judge proposed** (write.md, holds anywhere): the idea names the
+  mechanism, never only a count of steps; a term defined only by its opposite is undefined; a
+  pointer replaces a number or a derivation, never the clause that says why; a number in Limits
+  has a tested block; restating a docstring keeps its nouns; *unverified* once, at the reference
+  entry; `--repeats` lists prose lines over 100 characters, and a touched paragraph is rewrapped.
+
+## Bugs
 
 Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05); 7
 `trajectory._starts`' shape (unit 12; its `figures` half is out of scope); 11
@@ -268,6 +301,12 @@ Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05);
   estimate's `azimuth_deg` as the boresight plus arcsin u, which is not a compass azimuth off a
   level echo: a perfect estimate of scenario 006 F2's aircraft A at scan 0 gives 232.368°
   against the truth's 232.357°.
+- **41, open** (unit 06's method check): `ScenarioTracker._associator` hands GNN
+  `non_assignment_cost(P_D, P_G)`, a log-likelihood-ratio cut, whatever `cost` is;
+  `cost = "nis"` with `detection_probability` loads, and an in-gate pair with NIS over 2.17 is
+  left unassigned (at P_D 0.9, P_G 0.997: 14 % of true plots on range alone, 34 % on range and
+  rate). No shipped TOML sets both. Fix: refuse the pair in `TrackingSettings`, or require the
+  ratio cost. Page 6's Limits gives the workaround.
 
 Each fix has a test seen failing first (`work/page-NN/bugs/`). No scenario 005 `[verify]`
 outcome moved.
@@ -294,16 +333,8 @@ outcome moved.
 
 ## Proposals
 
-- **Page 6's open items from the carry's Fable judge** (2026-12-14), for unit 06: the opening
-  runs 70 lines before "Where to go next"; `ExistencePolicy`, IMM, JIPDA, PDA/IPDA and PMBM are
-  used before the choice table defines them, and PDA, IPDA, KF, EKF and UKF are never expanded;
-  11 sentences over 40 words; the Try-it block is 60 lines; no block prints Q, 43.27 m, 6.63 or
-  9.21 any more; σ_a = 8 m/s² and τ = 1 s lost their source, the M-of-N worked sequence its
-  pointer (`Tracker._confirm_or_delete`). Its proposed rule edits: a fact cut to a docstring,
-  test or TOML comment leaves a clause naming that place; a cut block's table cells are cut or
-  printed by a block that stays; "after a cut" becomes "after a cut or a reorder"; a merge never
-  makes a sentence over 40 words; after a renumber or split, each pointer's target says what
-  the pointer promises.
+- **Page 6's open items from the carry's Fable judge** (2026-12-14): closed by unit 06's
+  revision (2026-12-18), except the Try-it block's length; its rule edits stand.
 - **`spec/tracker-001.md` here still has main's old names** (`ScanTracker`, `Coverage`, ...);
   the spec pass's branch renames them and merges separately, so it is left as main has it.
 

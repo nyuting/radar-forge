@@ -1,14 +1,8 @@
 r"""The tracker's scan loop: predict, gate and cost, assign, update, confirm or delete, and start.
 
-Read it beside docs/user-guide/06-tracking.md. :meth:`Tracker.process` runs the page's steps
-over one :class:`Scan`, and the methods after it follow them in order: ``_predict`` (Predict);
-Gate and cost, :class:`~radar_forge.tracking.filter_steps.FilterSteps`'s ``gate_and_cost``;
-``_assign`` or, for an associator that weighs, ``_weigh`` (Assign); Update, ``FilterSteps``'s
-``update`` or ``update_by_weights``; ``_confirm_or_delete`` (Confirm or delete, by M-of-N [1]
-or by existence, JIPDA [4]) and ``_start`` (Start). An associator that branches (MHT) takes
-``_grow_trees`` instead, which does docs/user-guide/13b-mht-in-the-code.md's Predict and gate
-(``_predict_and_gate``) and Update and report (``_update_and_report``) around the associator's
-own steps.
+The guide pages are ``docs/user-guide/06-tracking.md`` and, for an associator that branches
+(MHT), ``docs/user-guide/13b-mht-in-the-code.md``. Each step takes a bank and returns a new
+one; the tracker itself changes only when a scan completes.
 
 References
 ----------
@@ -28,7 +22,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from types import MappingProxyType
-from typing import Any, Literal, Protocol, cast
+from typing import Any, Literal, Protocol, cast, get_args
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -45,7 +39,7 @@ from radar_forge.tracking.filter_steps import FilterSteps, GatedPairs
 from radar_forge.tracking.filters import Linearisation
 from radar_forge.tracking.hypotheses import Branching, Hypothesiser, TrackTrees
 from radar_forge.tracking.imm import InteractingMultipleModel
-from radar_forge.tracking.initiation import Initiator
+from radar_forge.tracking.initiation import Initiator, Rows
 from radar_forge.tracking.lifecycle import ExistencePolicy, LifecyclePolicy, by_existence, m_of_n
 from radar_forge.tracking.measurement import MeasurementModel
 from radar_forge.tracking.motion import MotionModel, check_covariances
@@ -109,8 +103,8 @@ class Scan:
 class ModelSelector(Protocol):
     """The models each track may use a scan through, best first (tracker-001 §5.4).
 
-    Called once per scan; each model offered is the scan's own or a registered marginal of it.
-    Scenario 003's offers range and rate to tracks that can unfold, then range alone to all.
+    Called once per scan; each model offered is the scan's own or a registered marginal of it,
+    such as range and rate, then range alone.
     """
 
     def __call__(self, bank: TrackBank, model_id: str) -> Sequence[tuple[str, NDArray[np.bool_]]]:
@@ -119,10 +113,10 @@ class ModelSelector(Protocol):
 
 
 class DetectableTracks(Protocol):
-    """Which tracks a scan can see, such as those in a rotating radar's sector.
+    """Which tracks a scan covers, such as those in a rotating radar's sector.
 
-    A track the scan cannot see is neither predicted, gated nor counted: its row waits,
-    at its own time, for the scan that covers it.
+    A track the scan does not cover is neither predicted, gated nor charged a miss: its row
+    keeps its own time until a scan covers it.
     """
 
     def __call__(self, bank: TrackBank, scan: Scan) -> NDArray[np.bool_]:
@@ -131,25 +125,30 @@ class DetectableTracks(Protocol):
 
 
 @dataclass(frozen=True, eq=False)
-class _Weighing:
-    """Every row's association weights ``(n_tracks, n_meas + 1)``, the last on no measurement.
+class _Assigned:
+    """Each row's measurement ``(n_tracks,)``, -1 for none, and which may start a track."""
 
-    ``existence`` is each row's posterior existence and ``in_gate`` the gates weighed; a row
-    not ``weighed_jointly`` keeps only the measurements ``outside_joint_gates``.
-    ``joint_association`` is the joint solve, which ``Tracker.last_association`` reports.
+    assigned: NDArray[np.intp]
+    free_to_start: NDArray[np.bool_]
+
+
+@dataclass(frozen=True, eq=False)
+class _Weighed:
+    """Each row's weights ``(n_tracks, n_meas + 1)``, the last on no measurement, and existence.
+
+    ``joint`` is the joint solve, for :attr:`Tracker.last_association`; ``free_to_start``
+    ``(n_meas,)`` marks the measurements that may start a track.
     """
 
     weights: NDArray[np.float64]
     existence: NDArray[np.float64]
-    in_gate: NDArray[np.bool_]
-    weighed_jointly: NDArray[np.bool_]
-    outside_joint_gates: NDArray[np.bool_]
-    joint_association: AssociationWeights
+    joint: AssociationWeights
+    free_to_start: NDArray[np.bool_]
 
 
 @dataclass(frozen=True, eq=False)
 class _GatedLeaves:
-    """MHT's Predict and gate: which leaves the scan covers, those leaves predicted, their pairs."""
+    """Which leaves of MHT's trees the scan covers, those leaves predicted, and their pairs."""
 
     time_s: float
     covered: NDArray[np.bool_]
@@ -173,6 +172,9 @@ class Tracker:
         NIS cannot compare pairs of different dimensions, so a scan that mixes them raises.
     clutter_density : mapping of str to float or None, optional
         λ per model ID: required for every model by the likelihood ratio, refused otherwise.
+    assignment : {"confirmed_first", "joint"}, default "confirmed_first"
+        Confirmed tracks are assigned or weighed first and tentative tracks after them (a rule
+        of this package's), or every track at once.
     model_selector : ModelSelector or None, optional
         None offers the scan's own model to every track.
     existence : ExistencePolicy or None, optional
@@ -209,10 +211,7 @@ class Tracker:
         if not models or any(m.state_layout != layout for m in models.values()):
             msg = "every measurement model must share the motion model's state layout."
             raise ValueError(msg)
-        if cost not in ("nis", "negative_log_likelihood_ratio") or assignment not in (
-            "confirmed_first",
-            "joint",
-        ):
+        if cost not in get_args(Cost) or assignment not in ("confirmed_first", "joint"):
             msg = f"unknown cost {cost!r} or assignment {assignment!r}."
             raise ValueError(msg)
         wrong_keys = set(densities) != needed
@@ -260,40 +259,27 @@ class Tracker:
         self.trees = TrackTrees.empty(layout, n_modes) if branches else None
 
     def process(self, scan: Scan) -> TrackBank:
-        """Run one scan; return the bank with this scan's deleted rows in it, once."""
+        """Run one scan; return the bank with this scan's deleted rows in it, once.
+
+        :attr:`bank` keeps the living. A scan that raises leaves the tracker as it was.
+        """
         model = self._checked_scan(scan)
         if self._hypothesiser is not None and self.trees is not None:
             return self._grow_trees(scan, model, self._hypothesiser, self.trees)
         steps = self._filter_steps()
         time_s = self._scan_time(scan, self.bank)
         covered = self._covered(self.bank, scan)
-        bank, live = self._predict(steps, self.bank, covered, time_s)
-        pairs = steps.gate_and_cost(bank, scan, live)
-        # Assign, then Update. The associator is asked for weights first: one that has none
-        # (GNN) assigns instead. A row's hit is that it took a measurement this scan: the one
-        # assigned it, or under weights one likelier than none (weights over one half).
-        weighed_scan = self._weigh(bank, scan, pairs)
-        if weighed_scan is None:
-            assigned, in_confirmed_gate = self._assign(pairs, bank.status)
-            bank = steps.update(bank, pairs, assigned)
-            hit = assigned >= 0
-            # Free to start a track: assigned to no row and, under "confirmed_first", inside no
-            # confirmed gate.
-            free_to_start = ~in_confirmed_gate
-            free_to_start[assigned[hit]] = False
-        else:
-            existence = None if self.existence is None else weighed_scan.existence
-            bank, hit = steps.update_by_weights(bank, pairs, weighed_scan.weights, existence)
-            # Free to start a track: inside no gate weighed.
-            free_to_start = np.asarray(~weighed_scan.in_gate.any(axis=0), dtype=bool)
-        bank = self._confirm_or_delete(bank, hit, live, time_s)
+        predicted, live = self._predict(steps, self.bank, covered, time_s)
+        pairs = steps.gate_and_cost(predicted, scan, live)
+        association = self._assign(predicted, scan, pairs)
+        updated, hit = self._update(steps, predicted, pairs, association)
+        bank = self._confirm_or_delete(updated, hit, live, time_s)
         bank = self._rejoin_uncovered(self.bank, covered, bank)
-        bank, next_track_id = self._start(bank, scan, model, free_to_start, time_s)
+        bank, next_track_id = self._start(bank, scan, model, association.free_to_start, time_s)
         surviving = bank.compact(bank.status != TrackStatus.DELETED)
-        # The tracker is changed only when a scan completes, so a scan that raises leaves it as
-        # it was.
-        if weighed_scan is not None:
-            self.last_association = weighed_scan.joint_association
+        # Only now, with nothing left to raise, does the tracker change.
+        if isinstance(association, _Weighed):
+            self.last_association = association.joint
         self.bank, self.time_s, self._next_track_id = surviving, time_s, next_track_id
         return bank
 
@@ -334,20 +320,6 @@ class Tracker:
             survival,
         )
 
-    # Predict.
-    def _predict(
-        self, steps: FilterSteps, bank: TrackBank, covered: NDArray[np.bool_], time_s: float
-    ) -> tuple[TrackBank, NDArray[np.bool_]]:
-        """Return the covered rows predicted to ``time_s``, and which of them are live.
-
-        A row is live until it goes longer than ``max_coast_time_s`` without a hit; one that is
-        not gates nothing, and Confirm or delete deletes it.
-        """
-        covered_rows = bank if covered.all() else bank.compact(covered)
-        predicted = steps.predict_rows(covered_rows, time_s)
-        live = time_s - predicted.last_hit_time_s <= self.policy.max_coast_time_s
-        return predicted, live
-
     @staticmethod
     def _scan_time(scan: Scan, bank: TrackBank) -> float:
         """Return the time to predict to: the scan's, or a row's up to the tolerance after it."""
@@ -359,24 +331,107 @@ class Tracker:
             return np.ones(bank.n_tracks, dtype=bool)
         return np.asarray(self.detectable_tracks(bank, scan), dtype=bool)
 
-    # Assign.
-    def _assign(
-        self, pairs: GatedPairs, status: NDArray[np.int8]
-    ) -> tuple[NDArray[np.intp], NDArray[np.bool_]]:
-        """Return each row's measurement (-1 none), and the measurements in a confirmed gate.
+    def _predict(
+        self, steps: FilterSteps, bank: TrackBank, covered: NDArray[np.bool_], time_s: float
+    ) -> tuple[TrackBank, NDArray[np.bool_]]:
+        """Return the covered rows predicted to ``time_s``, and which of them are live.
 
-        The assignment order is tracker-001 §5.1's: ``"joint"`` assigns every row in one solve,
-        and marks no measurement; ``"confirmed_first"`` lets confirmed rows pick first.
+        A row is live while its last hit is at most ``max_coast_time_s`` old; one that is not
+        gates nothing, and :meth:`_confirm_or_delete` deletes it.
         """
+        covered_rows = bank if covered.all() else bank.compact(covered)
+        predicted = steps.predict_rows(covered_rows, time_s)
+        live = time_s - predicted.last_hit_time_s <= self.policy.max_coast_time_s
+        return predicted, live
+
+    def _assign(self, bank: TrackBank, scan: Scan, pairs: GatedPairs) -> _Assigned | _Weighed:
+        """Ask the associator for every row's weights, then, if it has none, for an assignment.
+
+        Under ``"confirmed_first"`` confirmed rows go first and tentative rows after them
+        (tracker-001 §5.1), and a measurement inside a confirmed gate is not free to start a
+        track; ``"joint"`` takes every row at once. A measurement a row took never is.
+        """
+        weighed = self._weigh(bank, scan, pairs)
+        if weighed is not None:
+            return weighed
         if self.assignment == "joint":
             assigned = self.associator.assign(pairs.cost, pairs.in_gate)[0]
-            return assigned, np.zeros(pairs.cost.shape[1], dtype=bool)
-        return self._assign_confirmed_first(pairs.cost, pairs.in_gate, is_confirmed(status))
+            in_confirmed_gate = np.zeros(pairs.cost.shape[1], dtype=bool)
+        else:
+            confirmed = is_confirmed(bank.status)
+            assigned, in_confirmed_gate = self._assign_confirmed_first(pairs, confirmed)
+        free_to_start = ~in_confirmed_gate
+        free_to_start[assigned[assigned >= 0]] = False
+        return _Assigned(assigned, free_to_start)
+
+    def _weigh(self, bank: TrackBank, scan: Scan, pairs: GatedPairs) -> _Weighed | None:
+        """Return every row's association weights; None from an associator that only assigns.
+
+        Confirmed rows are weighed jointly (JPDA; JIPDA [4] under an existence policy), every
+        row under ``"joint"``. Under ``"confirmed_first"`` each tentative row is then weighed
+        alone (PDA, IPDA), so a new track's wide gate never joins a cluster.
+        """
+        weighed_jointly = np.ones(bank.n_tracks, dtype=bool)
+        if self.assignment == "confirmed_first":
+            weighed_jointly = is_confirmed(bank.status)
+        joint = self.associator.weights(
+            pairs.innovations[0].innovation.log_likelihood[weighed_jointly],
+            pairs.in_gate[weighed_jointly],
+            clutter_density=scan.clutter_density,
+            existence=None if self.existence is None else bank.existence[weighed_jointly],
+        )
+        if joint is None:
+            # The constructor refuses this pairing; a policy or associator set after it is not.
+            if self.existence is not None:
+                msg = "an existence policy needs an associator that returns weights."
+                raise ValueError(msg)
+            return None
+        if len(pairs.innovations) != 1:
+            msg = "probabilistic association needs one measurement model a scan."
+            raise ValueError(msg)
+        weights = np.zeros((bank.n_tracks, pairs.cost.shape[1] + 1))
+        weights[:, -1] = 1.0  # all on no measurement, until weighed
+        weights[weighed_jointly] = joint.weights
+        existence = bank.existence.copy()
+        existence[weighed_jointly] = joint.existence
+        # Some row weighs each gated measurement (a tentative row only those outside the
+        # confirmed gates), so a measurement in any gate has moved a track and starts none.
+        free_to_start = np.asarray(~pairs.in_gate.any(axis=0), dtype=bool)
+        weighed = _Weighed(weights, existence, joint, free_to_start)
+        if (~weighed_jointly).any():
+            weighed = self._weigh_alone(bank, scan, pairs, weighed)
+        return weighed
+
+    def _weigh_alone(
+        self, bank: TrackBank, scan: Scan, pairs: GatedPairs, weighed: _Weighed
+    ) -> _Weighed:
+        """Return the weights with each tentative row weighed alone, outside the confirmed gates."""
+        confirmed = is_confirmed(bank.status)
+        outside_confirmed_gates = np.asarray(~pairs.in_gate[confirmed].any(axis=0), dtype=bool)
+        tentative, clutter = ~confirmed, scan.clutter_density
+        alone = self.associator.weights(
+            pairs.innovations[0].innovation.log_likelihood[tentative][:, outside_confirmed_gates],
+            pairs.in_gate[tentative][:, outside_confirmed_gates],
+            clutter_density=None if clutter is None else clutter[outside_confirmed_gates],
+            existence=None if self.existence is None else bank.existence[tentative],
+            joint=False,
+        )
+        if alone is None:
+            return weighed
+        rows, columns = np.flatnonzero(tentative), np.flatnonzero(outside_confirmed_gates)
+        weights, existence = weighed.weights.copy(), weighed.existence.copy()
+        # Its weights on the measurements outside the confirmed gates, then on none, the last.
+        weights[rows] = 0.0
+        weights[np.ix_(rows, columns)] = alone.weights[:, :-1]
+        weights[rows, -1] = alone.weights[:, -1]
+        existence[rows] = alone.existence
+        return replace(weighed, weights=weights, existence=existence)
 
     def _assign_confirmed_first(
-        self, cost: NDArray[np.float64], in_gate: NDArray[np.bool_], confirmed: NDArray[np.bool_]
+        self, pairs: GatedPairs, confirmed: NDArray[np.bool_]
     ) -> tuple[NDArray[np.intp], NDArray[np.bool_]]:
         """Let confirmed rows pick from every measurement, then tentative rows from the rest."""
+        cost, in_gate = pairs.cost, pairs.in_gate
         assigned = np.full(len(cost), -1, dtype=np.intp)
         assigned[confirmed] = self.associator.assign(cost[confirmed], in_gate[confirmed])[0]
         unassigned = np.ones(cost.shape[1], dtype=bool)
@@ -390,85 +445,42 @@ class Tracker:
         assigned[tentative_rows[is_assigned]] = unassigned_columns[column[is_assigned]]
         return assigned, np.asarray(in_gate[confirmed].any(axis=0), dtype=bool)
 
-    def _weigh(self, bank: TrackBank, scan: Scan, pairs: GatedPairs) -> _Weighing | None:
-        """Return every row's association weights; None for an associator that only assigns.
+    def _update(
+        self,
+        steps: FilterSteps,
+        bank: TrackBank,
+        pairs: GatedPairs,
+        association: _Assigned | _Weighed,
+    ) -> tuple[TrackBank, NDArray[np.bool_]]:
+        """Correct each row by its association; return the bank and each row's hit.
 
-        Confirmed rows are weighed jointly (JPDA; JIPDA [4] under an existence policy), every
-        row under ``"joint"``. Under ``"confirmed_first"`` each tentative row is then weighed
-        alone (PDA, IPDA), so a new track's wide gate never joins a cluster.
+        An assigned row is corrected by its measurement, its hit. A weighed row is corrected by
+        every measurement in its gate, by weight (:meth:`FilterSteps.update_by_weights` says
+        when that is a hit), and takes the association's existence under an existence policy.
         """
-        weighed_jointly = np.ones(bank.n_tracks, dtype=bool)
-        if self.assignment == "confirmed_first":
-            weighed_jointly = is_confirmed(bank.status)
-        prior_existence = bank.existence if self.existence is not None else None
-        joint_association = self.associator.weights(
-            pairs.innovations[0].innovation.log_likelihood[weighed_jointly],
-            pairs.in_gate[weighed_jointly],
-            clutter_density=scan.clutter_density,
-            existence=None if prior_existence is None else prior_existence[weighed_jointly],
-        )
-        if joint_association is None:
-            # The constructor refuses this pairing; a policy or associator set after it is not.
-            if self.existence is not None:
-                msg = "an existence policy needs an associator that returns weights."
-                raise ValueError(msg)
-            return None
-        if len(pairs.innovations) != 1:
-            msg = "probabilistic association needs one measurement model a scan."
-            raise ValueError(msg)
-        weights = np.zeros((bank.n_tracks, pairs.cost.shape[1] + 1))
-        weights[:, -1] = 1.0  # all on no measurement, until weighed
-        weights[weighed_jointly] = joint_association.weights
-        existence = bank.existence.copy()
-        existence[weighed_jointly] = joint_association.existence
-        outside_joint_gates = np.asarray(~pairs.in_gate[weighed_jointly].any(axis=0), dtype=bool)
-        in_gate = pairs.in_gate & (weighed_jointly[:, None] | outside_joint_gates[None, :])
-        weighed_scan = _Weighing(
-            weights, existence, in_gate, weighed_jointly, outside_joint_gates, joint_association
-        )
-        if (~weighed_jointly).any():
-            weighed_scan = self._weigh_alone(bank, scan, pairs, weighed_scan)
-        return weighed_scan
+        if isinstance(association, _Assigned):
+            assigned = association.assigned
+            return steps.update(bank, pairs, assigned), assigned >= 0
+        existence = None if self.existence is None else association.existence
+        return steps.update_by_weights(bank, pairs, association.weights, existence)
 
-    def _weigh_alone(
-        self, bank: TrackBank, scan: Scan, pairs: GatedPairs, weighed_scan: _Weighing
-    ) -> _Weighing:
-        """Return the weights with each row not weighed jointly weighed by itself (PDA)."""
-        alone = ~weighed_scan.weighed_jointly
-        outside_joint_gates = weighed_scan.outside_joint_gates
-        clutter = scan.clutter_density
-        alone_association = self.associator.weights(
-            pairs.innovations[0].innovation.log_likelihood[alone][:, outside_joint_gates],
-            weighed_scan.in_gate[alone][:, outside_joint_gates],
-            clutter_density=None if clutter is None else clutter[outside_joint_gates],
-            existence=None if self.existence is None else bank.existence[alone],
-            joint=False,
-        )
-        if alone_association is None:
-            return weighed_scan
-        alone_rows, outside_columns = np.flatnonzero(alone), np.flatnonzero(outside_joint_gates)
-        weights, existence = weighed_scan.weights.copy(), weighed_scan.existence.copy()
-        # Its weights on the measurements outside the joint gates, then on none, the last column.
-        weights[alone_rows] = 0.0
-        weights[np.ix_(alone_rows, outside_columns)] = alone_association.weights[:, :-1]
-        weights[alone_rows, -1] = alone_association.weights[:, -1]
-        existence[alone_rows] = alone_association.existence
-        return replace(weighed_scan, weights=weights, existence=existence)
-
-    # Confirm or delete.
     def _confirm_or_delete(
         self, bank: TrackBank, hit: NDArray[np.bool_], live: NDArray[np.bool_], time_s: float
     ) -> TrackBank:
         """Count each live row's hit or miss, move its status, and reset re-acquiring rows.
 
-        At M = 3, N = 5: hit, miss, hit, miss, hit confirms on scan 5; hit, miss, miss, miss
-        deletes on scan 4.
+        A miss is a scan that covers a live row and gives it no hit; ``n_misses`` counts them in
+        a row. At M = 3, N = 5: hit, miss, hit, miss, hit confirms on scan 5; hit, miss, miss,
+        miss deletes on scan 4.
         """
         policy = self.policy
         n_scans = (bank.n_scans + live).astype(np.int32)
         n_hits = (bank.n_hits + hit).astype(np.int32)
         n_misses = np.where(hit, 0, bank.n_misses + live).astype(np.int32)
-        status = self._coast_on_miss(bank.status, hit, live)
+        status = bank.status.copy()
+        # A confirmed track coasts from a miss until its next hit.
+        status[hit & (status == TrackStatus.COASTING)] = TrackStatus.CONFIRMED
+        status[live & ~hit & (status == TrackStatus.CONFIRMED)] = TrackStatus.COASTING
         if self.existence is not None:
             status = by_existence(status, bank.existence, self.existence)
             status[~live] = TrackStatus.DELETED
@@ -480,15 +492,11 @@ class Tracker:
         status[self._too_uncertain(bank.covariance, status)] = TrackStatus.DELETED
         # The miss that opens re-acquisition, and only it: a later reset would undo what the
         # coast has learnt.
-        opens_reacquisition = (status == TrackStatus.COASTING) & (
-            n_misses == policy.n_delete_misses
-        )
+        reset_rows = (status == TrackStatus.COASTING) & (n_misses == policy.n_delete_misses)
         covariance, mode_covariance = bank.covariance.copy(), bank.mode_covariance.copy()
         # An IMM predicts from its modes, so each mode is reset with the mixture.
-        covariance[opens_reacquisition] = self._reset_to_prior(covariance[opens_reacquisition])
-        mode_covariance[opens_reacquisition] = self._reset_to_prior(
-            mode_covariance[opens_reacquisition]
-        )
+        covariance[reset_rows] = self._reset_to_prior(covariance[reset_rows])
+        mode_covariance[reset_rows] = self._reset_to_prior(mode_covariance[reset_rows])
         return replace(
             bank,
             covariance=covariance,
@@ -499,16 +507,6 @@ class Tracker:
             n_scans=n_scans,
             last_hit_time_s=np.where(hit, time_s, bank.last_hit_time_s),
         )
-
-    @staticmethod
-    def _coast_on_miss(
-        status: NDArray[np.int8], hit: NDArray[np.bool_], live: NDArray[np.bool_]
-    ) -> NDArray[np.int8]:
-        """Return the statuses with a confirmed row that missed coasting, and back on a hit."""
-        moved = status.copy()
-        moved[hit & (moved == TrackStatus.COASTING)] = TrackStatus.CONFIRMED
-        moved[live & ~hit & (moved == TrackStatus.CONFIRMED)] = TrackStatus.COASTING
-        return moved
 
     def _too_uncertain(
         self, covariance: NDArray[np.float64], status: NDArray[np.int8]
@@ -522,7 +520,7 @@ class Tracker:
         return np.asarray((largest_m2 > limit_m**2) & is_confirmed(status), dtype=bool)
 
     def _reset_to_prior(self, covariance: NDArray[np.float64]) -> NDArray[np.float64]:
-        """Return covariances ``(..., n, n)`` with the reset coordinates back at the prior."""
+        """Return covariances ``(..., n, n)`` with the reset coordinates back at the prior's."""
         reset, reset_covariance = self._reset_coordinates, covariance.copy()
         reset_covariance[..., reset, :] = 0.0
         reset_covariance[..., :, reset] = 0.0
@@ -537,19 +535,14 @@ class Tracker:
         """Return the bank ``before`` the scan with its covered rows replaced; the rest wait."""
         if covered.all():
             return covered_rows
+        waiting = FilterSteps.without_measurement(before)
         columns: dict[str, Any] = {}
         for column in fields(TrackBank)[1:]:
-            values = getattr(before, column.name).copy()
-            # A row the scan did not cover took no measurement in it.
-            if column.name == "nis":
-                values[:] = np.nan
-            elif column.name == "measurement_index":
-                values[:] = -1
+            values = getattr(waiting, column.name).copy()
             values[covered] = getattr(covered_rows, column.name)
             columns[column.name] = values
         return TrackBank(before.state_layout, **columns)
 
-    # Start.
     def _start(
         self,
         bank: TrackBank,
@@ -558,15 +551,18 @@ class Tracker:
         free_to_start: NDArray[np.bool_],
         time_s: float,
     ) -> tuple[TrackBank, int]:
-        """Append a row per measurement free to start one under the birth limit; return next ID."""
+        """Append a row for each measurement that may start one; return the next track ID.
+
+        A measurement starts no row when a row took it; when it lies inside a confirmed gate
+        under ``"confirmed_first"``, or inside any gate under an associator that weighs (both
+        in ``free_to_start``); when the clutter at it is denser than
+        ``max_birth_clutter_density``; or when the initiator returns None for ``model``.
+        """
         start_measurement_index = np.flatnonzero(free_to_start & self._under_birth_limit(scan))
-        measurements = scan.measurements[start_measurement_index]
-        noise = scan.noise_covariance[start_measurement_index]
-        new_rows = self.initiator.initiate(measurements, noise, model)
+        new_rows = self._initiate(scan, model, start_measurement_index)
         if new_rows is None or not start_measurement_index.size:
             return bank, self._next_track_id
-        first_id = self._next_track_id
-        ids = np.arange(first_id, first_id + start_measurement_index.size, dtype=np.int64)
+        ids = self._new_ids(start_measurement_index.size)
         bank = self._append_new_tracks(bank, new_rows, time_s, ids, start_measurement_index)
         return bank, int(ids[-1]) + 1
 
@@ -581,6 +577,18 @@ class Tracker:
             under_limit &= scan.clutter_density <= limit
         return under_limit
 
+    def _initiate(
+        self, scan: Scan, model: MeasurementModel, index: NDArray[np.intp]
+    ) -> Rows | None:
+        """Return new rows from the scan's measurements at ``index``; None if ``model`` cannot."""
+        return self.initiator.initiate(
+            scan.measurements[index], scan.noise_covariance[index], model
+        )
+
+    def _new_ids(self, n_new: int) -> NDArray[np.int64]:
+        """Return the next ``n_new`` track IDs, used up only once the tracker changes."""
+        return np.arange(self._next_track_id, self._next_track_id + n_new, dtype=np.int64)
+
     def _append_new_tracks(
         self,
         bank: TrackBank,
@@ -590,9 +598,10 @@ class Tracker:
         start_measurement_index: ArrayLike | None,
         initial_existence: float | None = None,
     ) -> TrackBank:
-        """Append new rows, one hit in one scan: tentative unless that confirms, as 1-of-N does.
+        """Append new rows, each one hit in one scan: tentative unless that confirms it.
 
-        Under an existence policy a row's initial existence decides, ``initial`` unless given.
+        It does at M = 1, or under an existence policy at an initial existence of ``confirm``
+        or more; the initial existence is the policy's ``initial`` unless given.
         """
         n_new = len(ids)
         ones = np.ones(n_new, dtype=np.int32)
@@ -612,15 +621,13 @@ class Tracker:
             mode_probability=mode_probability,
         )
 
-    # MHT: docs/user-guide/13b-mht-in-the-code.md, around TrackOrientedMHT.hypothesise.
     def _grow_trees(
         self, scan: Scan, model: MeasurementModel, hypothesiser: Hypothesiser, trees: TrackTrees
     ) -> TrackBank:
         """Grow every tree the scan covers by one scan of MHT; report each best hypothesis."""
         steps = self._filter_steps()
         gated = self._predict_and_gate(steps, scan, trees)
-        # Score the choices needs where a tree may start: under the birth limit, if the
-        # initiator can start one from this model.
+        # A tree may start under the birth limit, if the initiator starts one from this model.
         may_start = self._under_birth_limit(scan) & self._initiator_starts(scan, model)
         joining_leaves = (
             None if self.assignment == "joint" else is_confirmed(gated.predicted.status)
@@ -654,9 +661,7 @@ class Tracker:
 
     def _initiator_starts(self, scan: Scan, model: MeasurementModel) -> bool:
         """Return whether the initiator starts tracks from ``model``: asked of no measurements."""
-        dimension = scan.measurements.shape[1]
-        no_measurements = np.zeros((0, dimension)), np.zeros((0, dimension, dimension))
-        return self.initiator.initiate(*no_measurements, model) is not None
+        return self._initiate(scan, model, np.zeros(0, dtype=np.intp)) is not None
 
     def _update_and_report(
         self,
@@ -684,8 +689,7 @@ class Tracker:
         report = grown.bank.take(grown.best_leaves())
         gone = self._deleted_trees(self.bank, grown)
         next_track_id = self._next_track_id + int(np.count_nonzero(is_new_tree))
-        # The tracker is changed only when a scan completes, so a scan that raises leaves it as
-        # it was.
+        # Only now, with nothing left to raise, does the tracker change.
         self.trees, self.bank, self.time_s = grown, report, gated.time_s
         self._next_track_id = next_track_id
         return report.join(gone)
@@ -732,11 +736,8 @@ class Tracker:
     ) -> TrackBank:
         """Return each new tree's leaf, its first state from the initiator."""
         start_measurement_index = branching.measurement[is_new_tree]
-        first_id = self._next_track_id
-        ids = np.arange(first_id, first_id + start_measurement_index.size, dtype=np.int64)
-        measurements = scan.measurements[start_measurement_index]
-        noise = scan.noise_covariance[start_measurement_index]
-        new_rows = self.initiator.initiate(measurements, noise, model)
+        ids = self._new_ids(start_measurement_index.size)
+        new_rows = self._initiate(scan, model, start_measurement_index)
         if new_rows is None:
             return gated.predicted.take(np.zeros(0, dtype=np.intp))
         confirmed = branching.confirmed[is_new_tree]
@@ -769,14 +770,13 @@ class Tracker:
         gone = reported.compact(~np.isin(reported.track_id, trees.bank.track_id))
         return replace(gone, status=np.full(gone.n_tracks, TrackStatus.DELETED, dtype=np.int8))
 
-    # Cues.
     def seed(self, mean: ArrayLike, covariance: ArrayLike, time_s: float) -> NDArray[np.int64]:
         """Add tracks ``(n_new, n_state)`` from a cue, surely there, and return their IDs."""
         if self.time_s is not None and time_s < self.time_s - _TIME_TOLERANCE_S:
             msg = f"cannot seed at {time_s} s, before the last scan at {self.time_s} s."
             raise ValueError(msg)
         n_new = len(np.asarray(mean))
-        ids = np.arange(self._next_track_id, self._next_track_id + n_new, dtype=np.int64)
+        ids = self._new_ids(n_new)
         if self._hypothesiser is None or self.trees is None:
             # A cue starts as a new track does, at existence 1 under an existence policy.
             cue = (mean, covariance)

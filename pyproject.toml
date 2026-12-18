@@ -198,9 +198,8 @@ pattern = 'docs/user-guide/\d\d-[\w-]+\.md'
 # The readability pass's to-do list: done when only `none` is left.
 [tool.readability.code.page-named.planned]
 "06-tracking" = [
-    "scenario_tracker", "tracking/association", "tracking/bank", "tracking/clutter_map",
-    "tracking/filters", "tracking/initiation", "tracking/lifecycle", "tracking/measurement",
-    "tracking/metrics", "tracking/motion",
+    "scenario_tracker", "tracking/association", "tracking/clutter_map", "tracking/filters",
+    "tracking/initiation", "tracking/measurement", "tracking/metrics", "tracking/motion",
 ]
 "11 direction of arrival" = ["doa", "verify/doa"]
 "12 the plot-level scene" = ["plot_simulator", "trajectory"]
