@@ -64,9 +64,8 @@ before fitting a slope to it.
 - **References** are cited as Richards, *Fundamentals of Radar Signal Processing*, 2nd ed.;
   the function cites the section and its subject (Richards [1]_, §2.2.1, the range equation).
   One symbol per quantity: the notation table's.
-- **Markdown maths is read on GitHub**, which refuses some macros and shows an error in place of
-  the equation. Write `\mathrm{atan2}`, not `\operatorname{atan2}`
-  (`tests/test_conventions.py` checks every tracked page).
+- **Markdown maths**: `tests/test_conventions.py` checks every tracked page for the macros GitHub
+  refuses (the plugin's `write.md`).
 - `tests/test_conventions.py` also checks that every module defines `__all__`, takes `ArrayLike`
   and returns `NDArray`, and that every doctest runs.
 

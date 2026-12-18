@@ -169,6 +169,51 @@ package = "src/radar_forge"
 length-paths = ["src", "scripts"]
 allowed-suffixes = [".py", ".pyi", ".typed", ".json", ".toml", ".csv"]
 
+[tool.readability.code.unit-suffix]
+suffixes = [
+    "_m", "_m2", "_km", "_cm", "_mm", "_s", "_us", "_ns", "_ms", "_hz", "_khz", "_mhz", "_ghz",
+    "_rad", "_deg", "_w", "_kw", "_mw", "_dbm", "_dbw", "_db", "_dbi", "_dbsm", "_mps", "_kmh",
+    "_k", "_j", "_v", "_bins", "_samples", "_wavelengths", "_linear", "_norm", "_mps2", "_mps3",
+    "_hzps", "_hzps2", "_radps", "_degps", "_radpm", "_rad2ps3", "_jpk",
+]
+
+[tool.readability.code.unit-suffix.bare-names]
+range = "range_m (or range_bins)"
+ranges = "ranges_m"
+distance = "distance_m"
+altitude = "altitude_m"
+height = "height_m"
+spacing = "spacing_m (or spacing_wavelengths)"
+wavelength = "wavelength_m"
+power = "power_w (or power_dbm)"
+gain = "gain_linear (or gain_dbi)"
+loss = "loss_linear (or loss_db)"
+snr = "snr_linear (or snr_db)"
+efficiency = "efficiency_linear"
+ratio = "ratio_linear (or ratio_db)"
+rcs = "rcs_m2 (or rcs_dbsm)"
+freq = "frequency_hz"
+frequency = "frequency_hz"
+bandwidth = "bandwidth_hz"
+doppler = "doppler_hz (in m/s it is a range rate: range_rate_mps)"
+time = "time_s"
+duration = "duration_s"
+delay = "delay_s"
+pri = "pulse_repetition_interval_s"
+prf = "prf_hz"
+angle = "angle_rad (or angle_deg)"
+azimuth = "azimuth_rad"
+elevation = "elevation_rad"
+theta = "theta_rad"
+phi = "phi_rad"
+beamwidth = "beamwidth_rad"
+velocity = "velocity_mps"
+speed = "speed_mps"
+temperature = "temperature_k"
+temp = "temperature_k"
+phase = "phase_rad"
+amplitude = "amplitude_v (or amplitude_norm)"
+
 [tool.readability.code.constants]
 module = "src/radar_forge/constants.py"
 import-from = "radar_forge.constants"
