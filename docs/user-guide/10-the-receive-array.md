@@ -95,8 +95,9 @@ Each step names its function, in `array` unless it says otherwise.
    so the steering vector is conjugate centro-symmetric, $J\mathbf a^* = \mathbf a$, which step 9
    needs. Steering takes any positions; `rayleigh_width`, from the mean spacing along x, and
    `doa`'s estimators read only x. `uniform_linear_array` refuses $n_{rx} < 1$ or a spacing or
-   wavelength not above 0; `rayleigh_width` and `[receive_array]` (`Scenario.array`'s source)
-   refuse a single element; `ArrayGeometry` refuses positions not `(n_rx, 3)`.
+   wavelength not finite and above 0; `rayleigh_width` and `[receive_array]` (`Scenario.array`'s
+   source) refuse a single element, and `rayleigh_width` elements all at one x; `ArrayGeometry`
+   refuses positions not finite and `(n_rx, 3)`, or a boresight angle not finite.
 2. **Into the array frame.** `enu_to_array_frame(geometry, directions_enu)` rotates vectors
    `(n, 3)` from the receive site's ENU frame. Its axes, right-handed: x horizontal and to the
    right looking out, y the boresight, z = x × y, up when the boresight is level.
@@ -108,11 +109,12 @@ Each step names its function, in `array` unless it says otherwise.
    The cone's angle, $\arcsin u$, equals $\phi$ only when the echo arrives level
    ([they differ](#things-that-look-like-bugs-and-arent)). `offset_direction_cosine(geometry,
    aoa_rad, offset)` moves $u$ by `offset`, a direction cosine, and keeps the array-frame
-   elevation. It returns `(n, 2)` azimuth and elevation, rad: the azimuth in $[0, 2\pi]$, $2\pi$
-   only when a tiny negative angle rounds up; the elevation by arcsine, within $10^{-11}$ rad of
-   `coordinates`' $\mathrm{atan2}$ below about 89.999°. Scenario 006 builds aircraft B with it,
-   `separation_rayleigh` Rayleigh widths to A's right. A move out of the visible region,
-   $u^2 + \hat u_z^2 > 1$, raises `ValueError`.
+   elevation. It returns `(n, 2)` azimuth and elevation, rad, as `coordinates` takes them: the
+   azimuth folded into $[0, 2\pi)$, the elevation by $\mathrm{atan2}$. Scenario 006 builds
+   aircraft B with it, `separation_rayleigh` Rayleigh widths to A's right. A non-finite angle or
+   offset, a direction behind the face (array-frame y < 0) or a move out of the visible region,
+   $u^2 + \hat u_z^2 > 1$, raises `ValueError`; both tests allow $10^{-12}$ of round-off, so a
+   direction in the face is taken.
 4. **Steering vectors.** `steering_vectors(geometry, directions, wavelength_m)` returns
    $\mathbf a$, `(n_rx, n_directions)`, for unit vectors `(n_directions, 3)` in the array frame.
    It is unnormalised, and broadside every element in the face (y = 0) is 1. This is Van Trees' array manifold

@@ -52,7 +52,7 @@ scratch folder).
 | 08 the data chip | `datachip` | done on `docs/readability-page-08`, unpushed | the owner's choice on bug 39; rebase onto the pass branch |
 | 10 the receive array | `array` | new | wave 2; the `_SYMMETRY_TOLERANCE` comment; elevation by atan2, as `coordinates.py` (owner's pages 1-3 ruling, 2026-12-09: `array.py` still uses `arcsin`) |
 | 08 the data chip | `datachip` | new | wave 2 |
-| 10 the receive array | `array` | page done on `docs/readability-page-10` (`fca7693`), unpushed | the code round (its list under Wave 2 by unit); bug 40 |
+| 10 the receive array | `array` | page, code round and fixes on `docs/readability-page-10`, unpushed | bug 40 and the names below, for unit 11 |
 | 11 direction of arrival | `doa`, `verify/doa` | new | wave 3 |
 | 12 the plot-level scene | `plot_simulator`, `trajectory` | new | wave 3; bugs 7 (its `trajectory` half) and 15 |
 | 13 many targets | `verify/multitarget`, `tracking/` imm, hypotheses, extension, global_hypotheses, pmbm | pilot's 13 and 13b, judged once | wave 4, after 06 and 12: the full cycle |
@@ -180,15 +180,34 @@ weekly allowance stopped the unit before its code round.
   cancelling "a second echo", true only of a coherent one; 0.82 ns for 0.77; page 11 described
   as written), 4 LOST from the docstrings, order, link and voice items; all fixed, its confirm
   clean. The page is 363 lines, its opening 40.
-- **The code round owes**: "bearing" to azimuth in `array.py`'s docstrings and locals; the
-  `_SYMMETRY_TOLERANCE` comment (the scale is max(largest |p|, 1 m)); atan2 for elevation in
-  `offset_direction_cosine` (the owner's 2026-12-09 ruling); `rayleigh_width`'s "n_rx d is the
-  aperture" (its length is (n_rx − 1) d); `sample_covariance`'s K for snapshots (`spatial_smoothing`'s
-  K counts subarrays); the docstring symbols R, K and σ², which the glossary uses for other
-  things; `scenario.py:211-213`, whose comment and message say the pulsed chain has no channel
-  axis (it has one; only the loader refuses it). For unit 11: the `azimuth_boresight_deg` column
-  holds the cone angle arcsin u (a name needing judgement, listed); `doa.steering_u` and
-  `doa.capon_spectrum` repeat `steering_vectors` and `mvdr_weights`.
+- **The code round** (2026-12-18, same session): the cold read before, 6/6/0/1 (diagonal
+  loading's unit MISSING); an Opus xhigh writer, two rounds, closed the owed list (compass azimuth
+  or azimuth from boresight for "bearing"; the tolerance's max(|coordinate|, 1 m) scale; n_rx d the
+  aperture, each element counting for one spacing; M snapshots, K subarrays; each input's frame
+  said once) and put the functions in the page's step order. The cold read after, 11/4/0/0. The
+  Fable checker: nothing moved (all 85 fingerprint calls hash the same at full precision), four
+  false docstrings, one lost reason, and `scenario.py`'s message changed: its own `fix(scenario)`
+  commit. The Fable code judge: better for both readers; two false clauses (MVDR's least power is
+  of the loaded R; the outermost elements' span), mended by the lead. Scenario 006, resolved and
+  sub-Rayleigh, hashes the same. `refactor(array)` `fca04dd`, `fix(scenario)` `d502941`.
+- **Fixes** (nine `fix(array)` commits, each test seen failing first, after a Fable fix check
+  found five guards still open): `offset_direction_cosine` takes elevation by atan2 and folds
+  azimuth half-open (the owner's 2026-12-09 ruling; elevations move by at most 2.5e-14 rad, and
+  006's `truth.csv` by 8.9e-16 deg); refuses a direction behind the array (it came back mirrored in
+  front) and no longer refuses in-face directions of a tilted array; non-finite or misshapen
+  angles, directions, geometry, wavelengths, loading, counts and covariances are refused by name.
+  `_validation.reals` still passes bool arrays, complex numbers and ragged lists: for the owner.
+- **Rule edits the code judge proposed** (plugin, holds anywhere): a sentence cut from a module
+  docstring moves to a function only if it says what that function takes, returns or assumes; an
+  edge case gets one short line, the why is the page's; after a rename, read each sentence that
+  held the old word and keep the new word's qualifier where it has two senses; a docstring writes
+  the glossary's plain letter (no `\mathbf` in source); a claim about a function with an option is
+  probed with the option set.
+- **For unit 11**: the `azimuth_boresight_deg` column holds the cone angle arcsin u (a name
+  needing judgement, listed); `doa.steering_u` and `doa.capon_spectrum` repeat `steering_vectors`
+  and `mvdr_weights`. Proposed renames: `offset_direction_cosine` (it returns angles);
+  `subarray(n_elements)` against `spatial_smoothing(n_subarray_elements)`; `spacing_wavelengths`
+  against the TOML's `element_spacing_wavelengths`.
 
 
 Carried in, numbered as in the pages 1 to 4 notes: 5 `pipeline._pair` (unit 05); 7

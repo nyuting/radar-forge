@@ -208,9 +208,10 @@ class Scenario:
                 msg = "[second_aircraft] and [doa] need a [receive_array]."
                 raise ValueError(msg)
             return
-        # migration.pulse_compress streams a whole-PRI cube as one row: it has no channel axis.
+        # The noise chain has one channel. The pulsed chain's functions keep a channel axis, but
+        # no scenario has run one end to end, so the loader refuses it too.
         if any(radar.transmitter.waveform != "fmcw" for radar in self.radars):
-            msg = "[receive_array] needs FMCW bursts: the pulsed and noise chains are one channel."
+            msg = "[receive_array] needs FMCW bursts: a scenario runs an array on FMCW only."
             raise ValueError(msg)
         if self.second_aircraft is not None and not self.radar.is_monostatic:
             msg = "[second_aircraft] is placed at the first target's range: monostatic only."

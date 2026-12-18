@@ -26,7 +26,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from radar_forge.coordinates import directions_unit
+from radar_forge._validation import count, real, reals
+from radar_forge.coordinates import directions_unit, enu_to_range_azimuth_elevation_rad
 
 __all__ = [
     "ArrayGeometry",
@@ -60,12 +61,16 @@ class ArrayGeometry:
     boresight_elevation_deg: float = 0.0
 
     def __post_init__(self) -> None:
-        """Reject positions that are not ``(n_rx, 3)`` with at least one element."""
-        positions = np.asarray(self.element_positions_m, dtype=np.float64)
+        """Reject positions that are not finite ``(n_rx, 3)``, n_rx >= 1, or a non-finite angle."""
+        positions = reals("element_positions_m", self.element_positions_m)
         if positions.ndim != 2 or positions.shape[1] != 3 or positions.shape[0] < 1:
             msg = f"element_positions_m must be (n_rx, 3), n_rx >= 1; got {positions.shape}."
             raise ValueError(msg)
+        azimuth_deg = real("boresight_azimuth_deg", self.boresight_azimuth_deg)
+        elevation_deg = real("boresight_elevation_deg", self.boresight_elevation_deg)
         object.__setattr__(self, "element_positions_m", positions)
+        object.__setattr__(self, "boresight_azimuth_deg", azimuth_deg)
+        object.__setattr__(self, "boresight_elevation_deg", elevation_deg)
 
     @property
     def n_rx(self) -> int:
@@ -86,9 +91,9 @@ def uniform_linear_array(
     :math:`d` is ``spacing_wavelengths`` times ``wavelength_m``. Centred, its steering vector is
     conjugate centro-symmetric, as :func:`forward_backward_average` needs.
     """
-    if n_rx < 1 or not spacing_wavelengths > 0.0 or not wavelength_m > 0.0:
-        msg = "need n_rx >= 1, and spacing_wavelengths and wavelength_m strictly positive."
-        raise ValueError(msg)
+    n_rx = count("n_rx", n_rx)
+    spacing_wavelengths = real("spacing_wavelengths", spacing_wavelengths, lower=0.0)
+    wavelength_m = real("wavelength_m", wavelength_m, lower=0.0)
     positions_m = np.zeros((n_rx, 3))
     positions_m[:, 0] = (np.arange(n_rx) - (n_rx - 1) / 2.0) * spacing_wavelengths * wavelength_m
     return ArrayGeometry(positions_m, boresight_azimuth_deg, boresight_elevation_deg)
@@ -102,11 +107,16 @@ def rayleigh_width(geometry: ArrayGeometry, wavelength_m: float) -> float:
     that span. On a uniform line the conventional beam's first null lies
     :math:`\lambda/(n_{rx} d)` in :math:`u` from its peak.
     """
+    wavelength_m = real("wavelength_m", wavelength_m, lower=0.0)
     if geometry.n_rx < 2:
         msg = "a Rayleigh width needs at least two elements."
         raise ValueError(msg)
     x_m = geometry.element_positions_m[:, 0]
-    spacing_m = (float(x_m.max()) - float(x_m.min())) / (geometry.n_rx - 1)
+    span_m = float(x_m.max()) - float(x_m.min())
+    if not span_m > 0.0:
+        msg = f"a Rayleigh width needs elements spread along x; all {geometry.n_rx} are at one x."
+        raise ValueError(msg)
+    spacing_m = span_m / (geometry.n_rx - 1)
     return wavelength_m / (geometry.n_rx * spacing_m)
 
 
@@ -142,10 +152,24 @@ def direction_cosine(geometry: ArrayGeometry, aoa_rad: ArrayLike) -> NDArray[np.
     the azimuth from boresight and the elevation in the array frame. A line along x sees only
     :math:`u`.
     """
-    angles = np.atleast_2d(np.asarray(aoa_rad, dtype=np.float64))
+    angles = _aoa_rows(aoa_rad)
     in_array = enu_to_array_frame(geometry, directions_unit(angles[:, 0], angles[:, 1]))
     result: NDArray[np.float64] = in_array[:, 0]
     return result
+
+
+def _aoa_rows(aoa_rad: ArrayLike) -> NDArray[np.float64]:
+    """Return ``aoa_rad`` as ``(n, 2)`` finite angles, a ``(2,)`` pair as one row; else raise."""
+    angles = np.atleast_2d(reals("aoa_rad", aoa_rad))
+    if angles.ndim != 2 or angles.shape[1] != 2:
+        msg = f"aoa_rad must be (2,) or (n, 2), azimuth and elevation; got shape {angles.shape}."
+        raise ValueError(msg)
+    return angles
+
+
+# A unit vector's array-frame y, or the 1 - u_x^2 - u_z^2 left for y^2, may round this far
+# below 0 and still count as in the face.
+_FACE_TOLERANCE = 1e-12
 
 
 def offset_direction_cosine(
@@ -155,22 +179,33 @@ def offset_direction_cosine(
 
     Angles in and out are as :func:`direction_cosine` takes them. In the array frame x moves by
     ``offset``, z (the sine of the elevation there) is kept, and y is what the unit norm leaves,
-    in front of the array; a move out of the visible region, :math:`u^2 + \hat u_z^2 > 1`, raises
-    ``ValueError``. The compass azimuth returned is in :math:`[0, 2\pi]`, :math:`2\pi` only when a
-    tiny negative angle rounds up.
+    in front of the array. A non-finite angle or offset, a direction behind the face (array-frame
+    y < 0), or a move out of the visible region, :math:`u^2 + \hat u_z^2 > 1`, raises
+    ``ValueError``; each test lets round-off of up to 1e-12 through, so the face itself stays.
+    The angles returned are those of
+    :func:`~radar_forge.coordinates.enu_to_range_azimuth_elevation_rad`: the compass azimuth in
+    :math:`[0, 2\pi)`, the elevation by :math:`\mathrm{atan2}`.
     """
-    angles = np.atleast_2d(np.asarray(aoa_rad, dtype=np.float64))
+    angles = _aoa_rows(aoa_rad)
+    offset = real("offset", offset)
     in_array = enu_to_array_frame(geometry, directions_unit(angles[:, 0], angles[:, 1]))
+    # The tolerance lets an endfire direction through, whose y rounds to about -1e-16.
+    behind = in_array[:, 1] < -_FACE_TOLERANCE
+    if np.any(behind):
+        msg = (
+            f"aoa_rad must lie in front of the array (array-frame y >= 0); row "
+            f"{int(np.argmax(behind))} is behind the array, y = {in_array[behind][0, 1]:.3g}."
+        )
+        raise ValueError(msg)
     u_x, u_z = in_array[:, 0] + offset, in_array[:, 2]
     u_y_squared = 1.0 - u_x**2 - u_z**2
-    if not np.all(u_y_squared >= 0.0):
+    if not np.all(u_y_squared >= -_FACE_TOLERANCE):
         msg = f"an offset of {offset} in direction cosine leaves the visible region."
         raise ValueError(msg)
-    moved_enu = np.stack([u_x, np.sqrt(u_y_squared), u_z], axis=-1) @ _array_axes(geometry)
-    # Unguarded: 2 pi and the 0 that _periodic.fold would give are the same direction.
-    azimuth_rad = np.mod(np.arctan2(moved_enu[:, 0], moved_enu[:, 1]), 2.0 * np.pi)
-    # Round-off can leave the unit vector's up component a hair past 1, where arcsin is NaN.
-    elevation_rad = np.arcsin(np.clip(moved_enu[:, 2], -1.0, 1.0))
+    # Within the tolerance a negative y^2 is round-off of a direction in the face: y is 0.
+    u_y = np.sqrt(np.maximum(u_y_squared, 0.0))
+    moved_enu = np.stack([u_x, u_y, u_z], axis=-1) @ _array_axes(geometry)
+    _, azimuth_rad, elevation_rad = enu_to_range_azimuth_elevation_rad(moved_enu)
     result: NDArray[np.float64] = np.stack([azimuth_rad, elevation_rad], axis=-1)
     return result
 
@@ -180,8 +215,9 @@ def steering_vectors(
 ) -> NDArray[np.complex128]:
     r"""Return :math:`a_n(\hat u) = e^{+j2\pi p_n\cdot\hat u/\lambda}`, ``(n_rx, n_directions)``.
 
-    ``directions`` is ``(n_directions, 3)`` in the array frame, and :math:`p_n` is element n's
-    position. An element nearer the source has the shorter path, so against
+    ``directions`` is ``(n_directions, 3)`` unit vectors in the array frame, their norm not
+    checked, and :math:`p_n` is element n's position; ``wavelength_m`` is finite and above 0.
+    An element nearer the source has the shorter path, so against
     :func:`~radar_forge.propagation.propagation_phase_rad`'s :math:`-2\pi R_b/\lambda` it leads.
     Unnormalised, :math:`\|\mathbf a\|^2 = n_{rx}`; broadside, every element in the face (y = 0)
     is 1 (Van Trees [1]_, ch. 2, arrays and spatial filters).
@@ -194,7 +230,11 @@ def steering_vectors(
     >>> np.angle(steering_vectors(ula, directions_unit(np.pi / 6, 0.0), 0.03)[:, 0]) / np.pi
     array([-0.25,  0.25])
     """
-    unit = np.atleast_2d(np.asarray(directions, dtype=np.float64))
+    wavelength_m = real("wavelength_m", wavelength_m, lower=0.0)
+    unit = np.atleast_2d(reals("directions", directions))
+    if unit.ndim != 2 or unit.shape[1] != 3:
+        msg = f"directions must be (3,) or (n_directions, 3); got shape {unit.shape}."
+        raise ValueError(msg)
     phase_rad = 2.0 * np.pi * (geometry.element_positions_m @ unit.T) / wavelength_m
     result: NDArray[np.complex128] = np.exp(1j * phase_rad)
     return result
@@ -221,11 +261,12 @@ def mvdr_weights(
     power :math:`\mathbf w^H\mathbf R\mathbf w` of the loaded :math:`\mathbf R` (Capon [2]_,
     eqs. (18)-(20)).
     ``diagonal_loading_w``, W like the covariance, is added to each diagonal entry of
-    :math:`\mathbf R`: an absolute amount, not a fraction of it.
+    :math:`\mathbf R`: an absolute amount, not a fraction of it, finite and at least 0.
     """
-    r = np.asarray(covariance, dtype=np.complex128)
-    a = np.asarray(steering, dtype=np.complex128)
-    loaded = r + diagonal_loading_w * np.eye(r.shape[0])
+    loading_w = real("diagonal_loading_w", diagonal_loading_w, lower=0.0, lower_closed=True)
+    a = _channel_rows("steering", steering)
+    r = _square_covariance(covariance, a.shape[0], "the steering vectors' rows")
+    loaded = r + loading_w * np.eye(r.shape[0])
     r_inverse_a = np.linalg.solve(loaded, a)
     result: NDArray[np.complex128] = r_inverse_a / np.sum(a.conj() * r_inverse_a, axis=0)
     return result
@@ -249,10 +290,35 @@ def beam_power(weights: ArrayLike, covariance: ArrayLike) -> NDArray[np.float64]
 
     ``(n_beams,)`` for weights ``(n_rx, n_beams)``, a scalar for ``(n_rx,)``.
     """
-    w = np.asarray(weights, dtype=np.complex128)
-    r = np.asarray(covariance, dtype=np.complex128)
+    w = _channel_rows("weights", weights)
+    r = _square_covariance(covariance, w.shape[0], "the weights' rows")
     result: NDArray[np.float64] = np.real(np.sum(w.conj() * (r @ w), axis=0))
     return result
+
+
+def _channel_rows(name: str, values: ArrayLike) -> NDArray[np.complex128]:
+    """Return ``values`` as a complex ``(n_rx,)`` or ``(n_rx, n_columns)`` array; else raise."""
+    array = np.asarray(values, dtype=np.complex128)
+    if array.ndim not in (1, 2) or array.shape[0] < 1:
+        msg = f"{name} must be (n_rx,) or (n_rx, n_columns), n_rx >= 1; got shape {array.shape}."
+        raise ValueError(msg)
+    return array
+
+
+def _square_covariance(
+    covariance: ArrayLike, n_rx: int | None = None, n_rx_from: str = ""
+) -> NDArray[np.complex128]:
+    """Return ``covariance`` as one complex ``(n_rx, n_rx)`` matrix, n_rx >= 1; else raise.
+
+    ``n_rx_from`` says where a given ``n_rx`` comes from, for the message.
+    """
+    r = np.asarray(covariance, dtype=np.complex128)
+    square = r.ndim == 2 and r.shape[0] == r.shape[1] and r.shape[0] >= 1
+    if not (square and n_rx in (None, r.shape[0])):
+        size = "(n_rx, n_rx), n_rx >= 1" if n_rx is None else f"({n_rx}, {n_rx}), from {n_rx_from}"
+        msg = f"covariance must be one square matrix, {size}; got shape {r.shape}."
+        raise ValueError(msg)
+    return r
 
 
 def sample_covariance(snapshots: ArrayLike) -> NDArray[np.complex128]:
@@ -263,6 +329,9 @@ def sample_covariance(snapshots: ArrayLike) -> NDArray[np.complex128]:
     :math:`\mathbf x_m`.
     """
     x = np.atleast_2d(np.asarray(snapshots, dtype=np.complex128))
+    if x.ndim != 2 or x.shape[0] < 1 or x.shape[1] < 1:
+        msg = f"snapshots must be (n_snapshots, n_rx), both >= 1; got shape {x.shape}."
+        raise ValueError(msg)
     result: NDArray[np.complex128] = x.T @ x.conj() / x.shape[0]
     return result
 
@@ -276,7 +345,8 @@ def spatial_smoothing(covariance: ArrayLike, n_subarray_elements: int) -> NDArra
     The result belongs to :func:`subarray`: a covariance with its steering vectors, resolving at
     :math:`\lambda/(L d)` (Shan, Wax and Kailath [3]_).
     """
-    r = np.asarray(covariance, dtype=np.complex128)
+    n_subarray_elements = count("n_subarray_elements", n_subarray_elements)
+    r = _square_covariance(covariance)
     n_rx = r.shape[0]
     if not 1 <= n_subarray_elements <= n_rx:
         msg = f"n_subarray_elements must lie in [1, {n_rx}]; got {n_subarray_elements}."
@@ -296,6 +366,7 @@ def subarray(geometry: ArrayGeometry, n_elements: int) -> ArrayGeometry:
     is a covariance with this one's steering vectors; centring keeps them conjugate
     centro-symmetric.
     """
+    n_elements = count("n_elements", n_elements)
     if not 1 <= n_elements <= geometry.n_rx:
         msg = f"n_elements must lie in [1, {geometry.n_rx}]; got {n_elements}."
         raise ValueError(msg)
@@ -330,9 +401,12 @@ def forward_backward_average(
     unless their relative phase at the phase centre is 0 or :math:`\pi` (Pillai and Kwon [4]_).
     ``geometry`` is the array the covariance belongs to, a :func:`subarray` after smoothing.
     """
-    r = np.asarray(covariance, dtype=np.complex128)
-    if r.shape != (geometry.n_rx, geometry.n_rx) or not is_centro_symmetric(geometry):
-        msg = "forward-backward averaging needs the covariance of a centro-symmetric array."
+    r = _square_covariance(covariance, geometry.n_rx, "the geometry's elements")
+    if not is_centro_symmetric(geometry):
+        msg = (
+            "forward-backward averaging needs a centro-symmetric array, element n mirroring "
+            "element n_rx - 1 - n through the origin; this geometry is not."
+        )
         raise ValueError(msg)
     backward = r[::-1, ::-1].conj()
     result: NDArray[np.complex128] = 0.5 * (r + backward)
