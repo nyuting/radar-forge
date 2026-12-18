@@ -118,7 +118,8 @@ class TrackingSettings:
     mixes measurement dimensions, so it needs ``cost = "negative_log_likelihood_ratio"``.
     ``initiator`` is ``"direct"`` or ``"range_only"`` for an IQ scenario and
     ``"spherical"`` for a plot-level one. ``detection_probability`` given, GNN
-    leaves unassigned any pair costlier than ln(P_D / (1 - P_D P_G)); JPDA, MHT and PMBM need it.
+    leaves unassigned any pair costlier than ln(P_D / (1 - P_D P_G)), a likelihood-ratio cost,
+    so GNN then needs the ratio cost; JPDA, MHT and PMBM need ``detection_probability``.
     """
 
     linearisation: Literal["taylor", "unscented"] = "unscented"
@@ -166,7 +167,7 @@ class TrackingSettings:
     trackers: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        """Refuse track-aided unfolding behind a folded seed, and existence without JPDA."""
+        """Refuse a folded seed for track-aided unfolding, JIPDA off JPDA, a GNN cut under NIS."""
         names = ("gnn", "jpda", "jpda_star", "set", "jipda", "mht", "pmbm")
         if not set(self.trackers) <= set(names) or len(set(self.trackers)) < len(self.trackers):
             msg = f"[tracking] trackers must be distinct names among {list(names)}."
@@ -179,6 +180,14 @@ class TrackingSettings:
             raise ValueError(msg)
         if self.existence and self.association != "jpda":
             msg = '[tracking] existence = true is JIPDA: it needs association = "jpda".'
+            raise ValueError(msg)
+        gnn = self.association == "gnn" or "gnn" in self.trackers
+        if gnn and self.detection_probability is not None and self.cost == "nis":
+            msg = (
+                "[tracking] detection_probability gives GNN the cut ln(P_D / (1 - P_D P_G)), a "
+                'likelihood-ratio cost: use cost = "negative_log_likelihood_ratio" with it, '
+                'not cost = "nis".'
+            )
             raise ValueError(msg)
         if len(self.mode_sigma_acceleration_mps2) != 3 or len(self.sojourn_time_s) != 3:
             msg = "[tracking] the IMM's modes are quiet, turn and agile: give three values each."

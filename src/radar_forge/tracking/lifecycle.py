@@ -33,10 +33,11 @@ class LifecyclePolicy:
     misses later. On the ``n_delete_misses``-th miss of a confirmed track that survives it, the
     variances of its ``reacquire_reset`` coordinates return to the initiator's prior and their
     cross-covariances go to zero (tracker-001 §5.4). A covered track whose last hit is more
-    than ``max_coast_time_s`` old is deleted (not under MHT, whose branch scores delete leaves).
+    than ``max_coast_time_s`` old is deleted.
     ``max_position_sigma_m`` deletes a confirmed track once the square root of the largest
     eigenvalue of its ENU position covariance exceeds it after the update; None never does. A
-    tentative track is spared: under PDA its covariance is wide until it has a velocity.
+    tentative track is spared: under PDA its covariance is wide until it has a velocity. MHT
+    reads none of this policy: its branch scores confirm and delete.
 
     References
     ----------

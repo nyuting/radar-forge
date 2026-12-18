@@ -126,10 +126,7 @@ class DetectableTracks(Protocol):
 
 @dataclass(frozen=True, eq=False)
 class _Assigned:
-    """Each row's measurement, -1 for none, and which measurements may start a track.
-
-    ``assigned`` is ``(n_tracks,)``, ``free_to_start`` ``(n_meas,)``.
-    """
+    """Each row's measurement ``(n_tracks,)``, -1 none; measurements free to start ``(n_meas,)``."""
 
     assigned: NDArray[np.intp]
     free_to_start: NDArray[np.bool_]
@@ -172,7 +169,7 @@ class Tracker:
     linearisation : Linearisation
         ``TaylorLinearisation()`` (KF, EKF) or ``UnscentedTransform()`` (UKF).
     cost : {"nis", "negative_log_likelihood_ratio"}, default "nis"
-        A NIS is a χ² value whose scale grows with its dimension, so NIS cannot compare pairs
+        A NIS is a χ² value whose mean is its dimension, so NIS cannot compare pairs
         of different dimensions: a scan that mixes them raises.
     clutter_density : mapping of str to float or None, optional
         λ per model ID: required for every model by the likelihood ratio, refused otherwise.
@@ -226,6 +223,9 @@ class Tracker:
             msg = f"the initiator's prior must have {layout.dimension} coordinates."
             raise ValueError(msg)
         chi_square_gate_threshold(gate_probability, 1)  # raises unless 0 < P_G < 1
+        if max_birth_clutter_density is not None and not max_birth_clutter_density > 0:
+            msg = f"max_birth_clutter_density must be positive; got {max_birth_clutter_density}."
+            raise ValueError(msg)
         self.policy = policy or LifecyclePolicy()
         reset = layout.indices(self.policy.reacquire_reset)
         self._reset_coordinates = np.asarray(reset, dtype=np.intp)
@@ -331,10 +331,14 @@ class Tracker:
         return max(scan.time_s, float(bank.time_s.max(initial=scan.time_s)))
 
     def _covered(self, bank: TrackBank, scan: Scan) -> NDArray[np.bool_]:
-        """Return which rows the scan covers: those ``detectable_tracks`` picks, or all."""
+        """Return which rows the scan covers: those ``detectable_tracks`` flags, or all."""
         if self.detectable_tracks is None:
             return np.ones(bank.n_tracks, dtype=bool)
-        return np.asarray(self.detectable_tracks(bank, scan), dtype=bool)
+        covered = np.asarray(self.detectable_tracks(bank, scan))
+        if covered.dtype != np.bool_ or covered.shape != (bank.n_tracks,):
+            msg = f"detectable_tracks must return one flag a track, {bank.n_tracks} booleans."
+            raise ValueError(msg)
+        return covered
 
     def _predict(
         self, steps: FilterSteps, bank: TrackBank, covered: NDArray[np.bool_], time_s: float
@@ -372,10 +376,9 @@ class Tracker:
     def _weigh(self, bank: TrackBank, scan: Scan, pairs: GatedPairs) -> _Weighed | None:
         """Return every row's association weights; None from an associator that only assigns.
 
-        Confirmed rows are weighed jointly (JPDA; JIPDA under an existence policy, cited at
-        :class:`~radar_forge.tracking.lifecycle.ExistencePolicy`), every
-        row under ``"joint"``. Under ``"confirmed_first"`` each tentative row is then weighed
-        alone (PDA, IPDA), so a new track's wide gate never joins a cluster.
+        Confirmed rows, or every row under ``"joint"``, are weighed jointly: JPDA, or JIPDA under
+        an existence policy (cited at :class:`ExistencePolicy`). Under ``"confirmed_first"`` each
+        tentative row is then weighed alone (PDA, IPDA), so its wide gate never joins a cluster.
         """
         weighed_jointly = np.ones(bank.n_tracks, dtype=bool)
         if self.assignment == "confirmed_first":
@@ -589,11 +592,11 @@ class Tracker:
         self, scan: Scan, model: MeasurementModel, measurement_indices: NDArray[np.intp]
     ) -> Rows | None:
         """Return new rows from the scan's measurements at the indices; None if ``model`` cannot."""
-        return self.initiator.initiate(
+        z, noise = (
             scan.measurements[measurement_indices],
             scan.noise_covariance[measurement_indices],
-            model,
         )
+        return self.initiator.initiate(z, noise, model)
 
     def _new_ids(self, n_new: int) -> NDArray[np.int64]:
         """Return the next ``n_new`` track IDs, used up only once the tracker changes."""
@@ -699,8 +702,7 @@ class Tracker:
         report = grown.bank.take(grown.best_leaves())
         # The reported tracks whose tree has no leaf left are reported once more, deleted.
         treeless = self.bank.compact(~np.isin(self.bank.track_id, grown.bank.track_id))
-        deleted = np.full(treeless.n_tracks, TrackStatus.DELETED, dtype=np.int8)
-        gone = replace(treeless, status=deleted)
+        gone = replace(treeless, status=np.full(treeless.n_tracks, TrackStatus.DELETED, np.int8))
         next_track_id = self._next_track_id + int(np.count_nonzero(is_new_tree))
         # Only now, with nothing left to raise, does the tracker change.
         self.trees, self.bank, self.time_s = grown, report, gated.time_s

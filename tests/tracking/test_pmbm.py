@@ -154,7 +154,14 @@ def test_no_track_opens_where_the_clutter_is_denser_than_the_birth_limit() -> No
 
 
 @pytest.mark.parametrize(
-    "settings", [{"k_best": 0}, {"prune_existence": 0.6}, {"coverage_volume": 0.0}]
+    "settings",
+    [
+        {"k_best": 0},
+        {"prune_existence": 0.6},
+        {"coverage_volume": 0.0},
+        {"max_birth_clutter_density": float("nan")},
+        {"max_birth_clutter_density": -1.0},
+    ],
 )
 def test_settings_that_could_not_work_are_refused(settings: dict[str, object]) -> None:
     with pytest.raises(ValueError):

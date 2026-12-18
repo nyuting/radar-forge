@@ -259,7 +259,7 @@ clusters, else None.
 
 | Choice | `[tracking]` keys | IQ scenario | Plot-level scenario |
 | :-- | :-- | :-- | :-- |
-| GNN, as in the worked scan: the default, for targets whose gates rarely share plots | `association = "gnn"`, the default; with `detection_probability` and `cost = "negative_log_likelihood_ratio"`, a pair costlier than ln(P_D / (1 − P_D P_G)) is left unassigned (under `"nis"`, see [Limits](#limits)) | yes | yes |
+| GNN, as in the worked scan: the default, for targets whose gates rarely share plots | `association = "gnn"`, the default; with `detection_probability` and `cost = "negative_log_likelihood_ratio"`, a pair costlier than ln(P_D / (1 − P_D P_G)) is left unassigned (refused under `"nis"`) | yes | yes |
 | JPDA, which shares a plot by probability, for targets whose gates overlap; JPDA* and a set variant ([Limits](#limits)), which stop nearby tracks merging | `association = "jpda"`, `coalescence = "none"`, `"jpda_star"` or `"set"`, and `detection_probability` | with one measurement model a scan | yes |
 | JIPDA: JPDA that also weighs whether each target exists, to confirm and delete by existence in place of M of N ([step 5](#how-it-works-step-by-step)) | as JPDA, with `existence = true` and `survival_probability` | as JPDA | yes |
 | MHT, which keeps several answers open, for when a wrong early assignment is costly, as when targets cross ([page 13](13-many-targets.md)) | `association = "mht"`, `detection_probability`, `k_best`, `n_scan_depth`, `confirm_score`, `delete_drop` | as JPDA | yes |
@@ -494,13 +494,8 @@ tracks with `Tracker.seed`.
   is every event that detects the same tracks with the same measurements. Svensson et al.'s set JPDA
   instead picks the relabelling of the tracks that minimises the set's mean squared error.
 - **No source:** the hit of a weighed track at weights over one half, and `"confirmed_first"`.
-
-**An open bug:** under `cost = "nis"`, `ScenarioTracker` still gives GNN the choice table's
-non-assignment cut, in likelihood-ratio units. At P_D = 0.9 and P_G = 0.997 a pair with NIS over
-2.17 goes unassigned: about 14 % of true plots on range alone, 34 % on range and rate. Nothing
-refuses it, and no shipped TOML sets both. Until it is fixed, set
-`cost = "negative_log_likelihood_ratio"` with `detection_probability`, or leave
-`detection_probability` unset under `"nis"`.
+- **GNN's cut is a likelihood ratio:** `TrackingSettings` refuses `detection_probability` with
+  `cost = "nis"` wherever a GNN is built, since the cut would leave in-gate pairs unassigned.
 
 ## References
 
@@ -524,7 +519,7 @@ No source below was opened, so the section numbers are *unverified*.
   unbiased conversion the spherical seed beats).
 - L. Jiao, Q. Pan, Y. Liang and F. Yang, "A nonlinear tracking algorithm with range-rate
   measurements based on unbiased measurement conversion," *Proc. 15th Int. Conf. Inf. Fusion
-  (FUSION)*, 2012 (the spherical seed's covariance, *unverified*).
+  (FUSION)*, 2012 (the spherical seed's covariance, eqs. (8)–(14)).
 - L. Svensson, D. Svensson, M. Guerriero and P. Willett, "Set JPDA filter for multitarget tracking,"
   *IEEE Trans. Signal Process.*, vol. 59, no. 10, pp. 4677–4691, 2011 (*unverified*).
 - S. Särkkä, *Bayesian Filtering and Smoothing*, Cambridge University Press, 2013: ch. 5 (the EKF

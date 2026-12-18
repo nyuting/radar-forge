@@ -450,6 +450,8 @@ def test_the_reset_forgets_the_rate_on_the_miss_that_opens_reacquisition() -> No
         {"cost": "negative_log_likelihood_ratio", "clutter_density": {"both": 1.0, "range": 0.0}},
         {"policy": LifecyclePolicy(reacquire_reset=("xdot_mps",))},
         {"gate_probability": 1.0},
+        {"max_birth_clutter_density": float("nan")},
+        {"max_birth_clutter_density": -1.0},
     ],
 )
 def test_the_constructor_rejects_settings_that_do_not_fit(settings: dict[str, Any]) -> None:
@@ -805,6 +807,20 @@ def test_a_track_the_scan_cannot_see_keeps_its_row_time_and_counts() -> None:
     np.testing.assert_array_equal(after.mean[right], before.mean[right])
     assert after.time_s[right] == 0.0 and after.n_scans[right] == before.n_scans[right]
     assert after.time_s[left] == 1.0 and after.n_hits[left] == 2
+
+
+@pytest.mark.parametrize("answer", [[0, 1], [True, False, True]])
+def test_a_coverage_that_is_not_one_flag_a_track_is_refused_and_changes_nothing(
+    answer: list[Any],
+) -> None:
+    """Regression: indices [0, 1] were read as flags, so track 0 silently waited."""
+    tracker = _one_axis(LifecyclePolicy(1, 1))
+    tracker.process(_scan(0.0, [-500.0, 500.0]))
+    tracker.detectable_tracks = lambda bank, scan: np.asarray(answer)
+    before = tracker.bank
+    with pytest.raises(ValueError, match="detectable_tracks"):
+        tracker.process(_scan(1.0, [-480.0]))
+    assert tracker.bank is before and tracker.time_s == 0.0
 
 
 def test_an_existence_policy_confirms_a_steady_target_and_deletes_a_one_off() -> None:

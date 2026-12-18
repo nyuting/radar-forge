@@ -175,7 +175,7 @@ def spherical_to_enu_moments(
     ----------
     The mean here is the measurement-conditioned one, λ times the measured point, with its
     covariance: Duan, Han and Li [4] (*unverified*); Jiao, Pan, Liang and Yang [2], eqs.
-    (8)-(14), position rows, their bearing from x (*unverified*). The unbiased conversion it
+    (8)-(14), position rows, their bearing from x. The unbiased conversion it
     beats divides by λ instead: Mo et al. [3].
     """
     given = (range_m, azimuth_rad, elevation_rad, sigma_range_m, sigma_azimuth_rad)

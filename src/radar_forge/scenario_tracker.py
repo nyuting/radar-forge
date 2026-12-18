@@ -165,7 +165,7 @@ class ScenarioTracker:
                 settings.n_confirm_scans,
                 settings.n_delete_misses,
                 settings.n_reacquire_misses,
-                # The miss count deletes; the coast-time limit is set past it, never to fire.
+                # Under M-of-N the miss count deletes first; under existence this limit can.
                 max_coast_time_s=(lives + 1) * self.scan_period_s,
                 reacquire_reset=settings.reacquire_reset,
                 max_position_sigma_m=None if math.isinf(sigma_m) else sigma_m,

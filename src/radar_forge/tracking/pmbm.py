@@ -127,6 +127,10 @@ class PmbmTracker:
         if measurement.state_layout != motion.state_layout:
             msg = "the measurement model must share the motion model's state layout."
             raise ValueError(msg)
+        limit = max_birth_clutter_density
+        if limit is not None and not limit > 0:
+            msg = f"max_birth_clutter_density must be positive; got {limit}."
+            raise ValueError(msg)
         self.motion, self.measurement, self.initiator = motion, measurement, initiator
         self.linearisation = linearisation or TaylorLinearisation()
         self.detectable_tracks, self.assignment = detectable_tracks, assignment

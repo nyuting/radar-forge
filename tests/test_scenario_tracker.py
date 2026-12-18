@@ -20,6 +20,7 @@ from radar_forge.pipeline import Plots
 from radar_forge.plot_simulator import simulate_scans
 from radar_forge.scenario import load_scenario, truth_geometry
 from radar_forge.scenario_tracker import ScenarioTracker
+from radar_forge.settings import TrackingSettings
 from radar_forge.tracking.bank import is_confirmed
 
 REPO = Path(__file__).resolve().parents[1]
@@ -106,6 +107,21 @@ def test_jpda_is_refused_when_built_where_range_alone_is_offered_beside_range_an
     tracking = dataclasses.replace(scenario.tracking, association="jpda", detection_probability=0.9)
     with pytest.raises(ValueError, match="needs one measurement model a scan"):
         ScenarioTracker(dataclasses.replace(scenario, tracking=tracking))
+
+
+def test_settings_refuse_a_gnn_cut_from_detection_probability_under_the_nis_cost() -> None:
+    """Regression (bug 41): GNN's cut ln(P_D / (1 - P_D P_G)) is a likelihood-ratio cost; under
+    cost = "nis" it left an in-gate pair with NIS over 2.17 unassigned, at P_D = 0.9, P_G = 0.997.
+
+    Refused whether GNN is the configured tracker or a variant beside it; JPDA alone, which
+    costs no pair, and the ratio cost are accepted.
+    """
+    for gnn in ({"association": "gnn"}, {"association": "jpda", "trackers": ("gnn",)}):
+        with pytest.raises(ValueError, match="negative_log_likelihood_ratio"):
+            TrackingSettings(cost="nis", detection_probability=0.9, **gnn)  # type: ignore[arg-type]
+    TrackingSettings(cost="negative_log_likelihood_ratio", detection_probability=0.9)
+    TrackingSettings(cost="nis", association="jpda", detection_probability=0.9)
+    TrackingSettings(cost="nis")
 
 
 # Slow: 20 seeds of V4 at 16 and at 32 sectors, 25 scans each, about six minutes.
