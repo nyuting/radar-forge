@@ -17,22 +17,20 @@ import pytest
 from numpy.typing import NDArray
 from scipy.linalg import solve_discrete_are
 
+from radar_forge.tracking.bank import TrackBank, TrackStatus, is_confirmed
 from radar_forge.tracking.filters import (
     Linearisation,
     TaylorLinearisation,
-    TrackBank,
-    TrackStatus,
     UnscentedTransform,
     innovate,
-    is_confirmed,
     predict,
     update,
     update_weighted,
 )
 from radar_forge.tracking.measurement import (
-    BistaticRangeAndRangeRate,
-    LinearMeasurement,
-    RangeAzimuthElevationRangeRate,
+    BistaticMeasurement,
+    DirectStateMeasurement,
+    SphericalMeasurement,
 )
 from radar_forge.tracking.metrics import consistency_interval, nees
 from radar_forge.tracking.motion import ConstantVelocity, CoordinateLayout
@@ -231,7 +229,7 @@ def test_the_unscented_moments_are_the_kalman_moments_on_linear_models(
 ) -> None:
     """Tracker-001 §3: x⁻, P⁻, z, P_xz and S agree, whatever the accepted weights."""
     motion, bank = ConstantVelocity(), _guard_bank()
-    model = LinearMeasurement(motion.state_layout, ("x_m", "y_m", "z_m"))
+    model = DirectStateMeasurement(motion.state_layout, ("x_m", "y_m", "z_m"))
     unscented, taylor, steps_s = (
         UnscentedTransform(alpha, beta, kappa),
         TaylorLinearisation(),
@@ -264,7 +262,7 @@ def test_the_unscented_moments_are_the_kalman_moments_on_linear_models(
 def test_the_ukf_and_the_kf_agree_over_200_steps(rng: np.random.Generator) -> None:
     """Tracker-001 §3: the same measurements through both filters, judged on the current spread."""
     motion = ConstantVelocity()
-    model = LinearMeasurement(motion.state_layout, ("x_m", "y_m", "z_m"))
+    model = DirectStateMeasurement(motion.state_layout, ("x_m", "y_m", "z_m"))
     noise = np.diag([50.0**2] * 3)
     ukf = kf = _guard_bank()
     truth = kf.mean
@@ -297,7 +295,7 @@ def test_the_ekf_and_the_ukf_differ_at_second_order_on_the_spherical_model() -> 
     seven scales are seven rows of one bank.
     """
     layout = ConstantVelocity().state_layout
-    model = RangeAzimuthElevationRangeRate(layout, np.zeros(3))
+    model = SphericalMeasurement(layout, np.zeros(3))
     mean = np.array([12_000.0, -150.0, 16_000.0, 20.0, 3_000.0, 5.0])
     sigma = np.array([2_000.0, 100.0] * 3)
     noise = np.diag([20.0**2, 2e-3**2, 2e-3**2, 1.0**2])
@@ -316,7 +314,7 @@ def test_the_ekf_and_the_ukf_differ_at_second_order_on_the_spherical_model() -> 
 def test_a_kalman_update_is_the_textbook_one(linearisation: Linearisation) -> None:
     """Predict and update written out with F, Q, H and an explicit inverse, independently."""
     motion = ConstantVelocity("x")
-    model = LinearMeasurement(motion.state_layout, ("x_m",))
+    model = DirectStateMeasurement(motion.state_layout, ("x_m",))
     bank = _bank(motion.state_layout, [[1.0, 2.0]], [[4.0, 1.0], [1.0, 2.0]])
     f, q = motion.jacobian(np.zeros(2), 1.0), motion.process_noise(np.zeros(2), 1.0)
     h, r = np.array([[1.0, 0.0]]), np.array([[0.5]])
@@ -335,7 +333,7 @@ def test_a_range_only_update_leaves_an_uncorrelated_rate_alone(
 ) -> None:
     """With a diagonal prior, a range cannot inform the rate: P_xz has an exact zero there."""
     motion = ConstantVelocity.bistatic_range()
-    model = LinearMeasurement(motion.state_layout, ("bistatic_range_m",))
+    model = DirectStateMeasurement(motion.state_layout, ("bistatic_range_m",))
     prior = _bank(motion.state_layout, [[10_000.0, 0.0]], np.diag([400.0, 200.0**2]))
     posterior = _step(prior, model, linearisation, [[10_100.0]], [[400.0]])
     assert posterior.mean[0, 1] == 0.0 and posterior.covariance[0, 1, 1] == 200.0**2
@@ -344,7 +342,7 @@ def test_a_range_only_update_leaves_an_uncorrelated_rate_alone(
 
 def test_an_innovation_across_due_north_takes_the_short_way(linearisation: Linearisation) -> None:
     layout = ConstantVelocity().state_layout
-    model = RangeAzimuthElevationRangeRate(layout, np.zeros(3), ("range_m", "azimuth_rad"))
+    model = SphericalMeasurement(layout, np.zeros(3), ("range_m", "azimuth_rad"))
     bank = _bank(layout, [[-10.0, 0.0, 10_000.0, 0.0, 0.0, 0.0]], np.diag([1.0, 1.0] * 3))
     innovation = innovate(bank, model, linearisation, [[10_000.0, 0.001]], np.diag([1.0, 1e-6]))
     # atol 1e-6 rad: the predicted azimuth is 2π - 1e-3 to within the sigma-point spread.
@@ -356,7 +354,7 @@ def test_the_batched_innovation_equals_a_per_pair_loop(
 ) -> None:
     """Tracker-001 §7: every (track, measurement) pair scored at once equals each pair alone."""
     layout = ConstantVelocity().state_layout
-    model = RangeAzimuthElevationRangeRate(layout, [100.0, 50.0, 10.0])
+    model = SphericalMeasurement(layout, [100.0, 50.0, 10.0])
     means = rng.uniform(-100.0, 100.0, (5, 6))
     means[:, [0, 2, 4]] = rng.uniform(2_000.0, 20_000.0, (5, 3))
     roots = rng.normal(0.0, 1.0, (5, 6, 6))
@@ -380,7 +378,7 @@ def test_the_batched_innovation_equals_a_per_pair_loop(
 def test_the_batched_nis_and_likelihood_are_the_textbook_formulas(rng: np.random.Generator) -> None:
     """The EKF innovation, S = H P Hᵀ + R, d² and log-likelihood per pair, by solve and slogdet."""
     layout = ConstantVelocity().state_layout
-    model = BistaticRangeAndRangeRate(layout, np.zeros(3), [20_000.0, 0.0, 0.0])
+    model = BistaticMeasurement(layout, np.zeros(3), [20_000.0, 0.0, 0.0])
     means = rng.uniform(2_000.0, 15_000.0, (4, 6)) * np.array([1.0, 0.01] * 3)
     bank = _bank(layout, means, np.diag([400.0, 25.0] * 3))
     z = model.predicted_measurement(means)[[0, 1, 2]] + [[30.0, 1.0]]
@@ -404,10 +402,10 @@ def _long_run(kind: str, linearisation: Linearisation, rng: np.random.Generator)
     motion = ConstantVelocity()
     layout = motion.state_layout
     if kind == "spherical":
-        model: Any = RangeAzimuthElevationRangeRate(layout, np.zeros(3))
+        model: Any = SphericalMeasurement(layout, np.zeros(3))
         noise = np.diag([20.0**2, 2e-3**2, 2e-3**2, 1.0])
     else:
-        model = BistaticRangeAndRangeRate(layout, np.zeros(3), [20_000.0, 0.0, 0.0])
+        model = BistaticMeasurement(layout, np.zeros(3), [20_000.0, 0.0, 0.0])
         noise = np.diag([20.0**2, 1.0])
     truth = np.array([12_000.0, -150.0, 16_000.0, 0.0, 3_000.0, 0.0])
     prior_covariance = np.diag([200.0**2, 30.0**2] * 3)
@@ -449,7 +447,7 @@ def consistency_runs(linearisation: Linearisation) -> tuple[float, float]:
     """
     rng = np.random.default_rng(SEED)
     motion = ConstantVelocity("x", sigma_acceleration_mps2=1.0, acceleration_correlation_time_s=0.5)
-    model = LinearMeasurement(motion.state_layout, ("x_m",))
+    model = DirectStateMeasurement(motion.state_layout, ("x_m",))
     f, q = motion.jacobian(np.zeros(2), 1.0), motion.process_noise(np.zeros(2), 1.0)
     p0, noise = np.diag([100.0, 25.0]), np.array([[4.0]])
     truth = rng.multivariate_normal([1000.0, 10.0], p0, N_RUNS)
@@ -498,7 +496,7 @@ def test_the_discrete_noise_rate_variance_floors_above_the_bootstrap_threshold()
     floor is the steady state of the Riccati recursion, which 60 scans reach.
     """
     motion = ConstantVelocity.bistatic_range(2 * 2.0, white_noise="discrete")
-    model = LinearMeasurement(motion.state_layout, ("bistatic_range_m",))
+    model = DirectStateMeasurement(motion.state_layout, ("bistatic_range_m",))
     noise = np.array([[(2 * SIGMA_RANGE_M) ** 2]])
     bank = _bank(motion.state_layout, [[40_000.0, 0.0]], np.diag([noise[0, 0], (2 * 200.0) ** 2]))
     for step in range(1, 61):
@@ -530,7 +528,7 @@ def test_the_taylor_mean_on_a_linear_model_is_still_f_times_x_to_the_bit() -> No
 def test_a_weighted_update_with_one_hot_weights_is_the_kalman_update() -> None:
     """All weight on one measurement: the mixture is that measurement's Kalman update."""
     layout = ConstantVelocity.bistatic_range().state_layout
-    model = LinearMeasurement(layout, ["bistatic_range_m", "bistatic_range_rate_mps"])
+    model = DirectStateMeasurement(layout, ["bistatic_range_m", "bistatic_range_rate_mps"])
     bank = _bank(layout, [[1e4, 50.0], [2e4, -30.0]], np.diag([400.0, 25.0]))
     innovation = innovate(
         bank,
@@ -554,7 +552,7 @@ def test_a_weighted_update_with_one_noise_is_the_textbook_pda_update() -> None:
     with the mixture of Kalman updates the library computes.
     """
     layout = ConstantVelocity.bistatic_range().state_layout
-    model = LinearMeasurement(layout, ["bistatic_range_m", "bistatic_range_rate_mps"])
+    model = DirectStateMeasurement(layout, ["bistatic_range_m", "bistatic_range_rate_mps"])
     prior = np.diag([400.0, 25.0])
     bank = _bank(layout, [[1e4, 50.0]], prior)
     z = np.array([[1e4 + 12.0, 49.0], [1e4 - 20.0, 52.0], [1e4 + 3.0, 50.5]])

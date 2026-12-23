@@ -26,7 +26,7 @@ bytes).
 ## 2. Principles
 
 1. **One format per data shape.** Nobody should have to ask which format a file is in.
-2. **Units in every name.** `readability/code.md` §2 applies to column names as it does to
+2. **Units in every name.** [Units](../readability/own-rules.md#units) applies to column names as it does to
    parameters: `range_m`, `peak_power_w`, `azimuth_deg`.
 3. **Linear on disk.** Stored quantities are linear SI. A `_db` column may sit beside its linear
    source (`snr_db` beside `peak_power_w`) but never replaces it.
@@ -233,4 +233,4 @@ a scenario file selects the geometry by the presence of a receiver site table.
   data cube and its slow-time and fast-time axes).
 - Y. Bar-Shalom, X. R. Li and T. Kirubarajan, *Estimation with Applications to Tracking and
   Navigation*, Wiley, 2001, §5.4 (NIS and NEES).
-- `readability/code.md` §2, §3.1; `readability/test.md`.
+- `readability/own-rules.md`: units, data layout, tests.

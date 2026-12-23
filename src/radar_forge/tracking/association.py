@@ -89,6 +89,9 @@ Assignment = tuple[NDArray[np.intp], NDArray[np.intp]]
 def chi_square_gate_threshold(probability: float, dim: int) -> float:
     r"""Return :math:`\chi^2_{dim}(P_G)`, the largest NIS the gate accepts; cached.
 
+    ``dim`` is the measurement dimension of the model a pair is gated through; the threshold
+    rises with it.
+
     References
     ----------
     Bar-Shalom and Li [1], §2.3.2; Bar-Shalom [2], §5.4.2.

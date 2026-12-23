@@ -32,15 +32,25 @@ flowchart LR
 5. **Detections** ([page 5](05-detection.md)). A constant-false-alarm-rate (CFAR) test in
    `detection` keeps the cells that stand out from their noise; `pipeline.scan_plots` makes plots.
 6. **Tracks** ([page 6](06-tracking.md)). `tracking` links plots, scan after scan, into tracks.
+   Where targets crowd, multiple hypothesis tracking keeps several answers open for a few
+   scans ([page 13](13-many-targets.md); [page 13b](13b-mht-in-the-code.md) walks its code).
 
-Two more pages cover stages only some radars need, each inside the chain:
+Three more pages cover stages only some radars need, each inside the chain:
 
 - **Range migration** ([page 7](07-range-migration.md)) sits inside step 4, for a pulsed burst
   whose target crosses range bins: `migration` holds the echo in one bin, between pulse
   compression and the Doppler FFT.
+- **The data chip** ([page 8](08-the-data-chip.md)) sits after step 4, on a target's peak (in
+  scenario 004, the map's brightest cell): `datachip` crops every pulse of a few range bins about
+  it and estimates its range, rate and acceleration between the map's bins.
 - **Leakage cancellation** ([page 9](09-leakage-cancellation.md)) sits between steps 3 and 4, on
   a noise radar's stream: `clutter` subtracts the radar's own leaked code and near clutter before
   correlation.
+- **The receive array** ([page 10](10-the-receive-array.md)) widens step 3, for an FMCW burst
+  with `[receive_array]`: `array` steers each echo onto a line of channels, and the cube gains a
+  channel axis.
+  Step 4 makes a map a channel, and their mean, the boresight beam, feeds step 5; page 11 (to
+  come) estimates directions from the channels.
 
 Every page has the same sections, in order: what its step does, quantities and equations, how
 it works step by step, an example, a scenario, things that look like bugs, limits, references.
@@ -152,7 +162,7 @@ Each symbol means the same thing on every page; a page defines any of its own in
 | $\mathrm{PRF}$ | pulse repetition frequency: chirps, pulses or noise batches a second | Hz | `prf_hz` |
 | $T_{\mathrm{PRI}}$ | pulse repetition interval, $1/\mathrm{PRF}$ | s | `pulse_repetition_interval_s` |
 | $f_s$ | receiver sample rate | Hz | `sample_rate_hz` |
-| $N_s$ | fast-time samples per row: $f_s/\mathrm{PRF}$ in a cube; the chirp's $T_c f_s$ in an FMCW map, as a receiver samples only during the sweep | — | `n_samples_per_pri`, `n_samples_per_chirp` |
+| $N_s$ | fast-time samples in a row of the array at hand: $f_s/\mathrm{PRF}$, rounded, in a cube; the chirp's $T_c f_s$ in an FMCW map, which drops the samples past the sweep | — | `n_samples_per_pri`, `n_samples_per_chirp` |
 | $P_t$ | transmitted power | W | `transmit_power_w` |
 | $G_t$, $G_r$ | transmit and receive antenna gain | linear | `gain_tx_linear`, `gain_rx_linear` |
 | $\sigma$ | radar cross-section (RCS) | m² | `rcs_m2` |
@@ -184,11 +194,11 @@ Each word below means one thing on every page and in the code's public names.
 | detection | A CFAR cluster, in map cells (`detection.Detection`) | Not MATLAB's or Stone Soup's detection, which is our plot |
 | plot | What reaches the tracker, in physical units, after dual-PRF pairing and unfolding (`pipeline.Plots`, `plot_simulator.PlotScan`) | MATLAB `objectDetection`, Stone Soup `Detection`; surveillance radars and ASTERIX: plot |
 | measurement | A plot's vector and covariance inside the filter (`tracking.Scan`) | MATLAB `Measurement`, `MeasurementNoise`; our spherical model puts range first, Stone Soup's `CartesianToElevationBearingRange` last |
-| figure | A picture (`figures.py`, `--no-figures`); "plot" is kept for the tracker's input | |
+| figure | A picture, such as the PNGs a run draws (`figures.py`, `--no-figures`); "plot" is kept for the tracker's input | |
 | route | The path from transmitter to target to receiver. Its length is the bistatic range $R_b$, twice the slant range monostatic; "route" alone never means the length | Most sources: bistatic range, for the length |
 | range rate | The time derivative of the route's length, positive receding (`bistatic_range_rate_mps`) | MATLAB: same sign, but its "speed" is positive approaching; TI, radarsimpy: radial velocity, here only on a monostatic figure, whose CSVs name it `range_rate_mps` (`figures.display_axes`), and in `TargetGeometry.monostatic`'s inputs; Stone Soup `CartesianToBearingRangeRate` |
 | period (span in prose) | The whole width of a map's axis before a value folds, in route length or its rate ([the fold rule](#conventions-used-on-every-page)). The code names it `*_period_*` | Most sources: the monostatic limits c / 2 PRF and ±λ PRF / 4 |
-| trajectory, track | The true path of a target (`trajectory.Arc`, or a CSV of fixes); a track is the tracker's estimate of it | MATLAB `waypointTrajectory`; Stone Soup: ground truth path |
+| trajectory, track | The true path of a target (`trajectory.Trajectory`, or a CSV of fixes); a track is the tracker's estimate of it | MATLAB `waypointTrajectory`; Stone Soup: ground truth path |
 | clutter density | False plots per unit of measurement space (`clutter_density`), never "clutter intensity". "Intensity" names only PMBM's Poisson birth and undetected intensities (`birth_intensity_per_scan`, `undetected_intensity`) and, on page 6, the process-noise intensity $q$ | MATLAB `ClutterDensity`; Stone Soup `clutter_spatial_density` |
 | monostatic or bistatic | One site transmits and receives, or two sites. Spelled out; "geometry" where a noun is needed | MATLAB: `Mode` |
 | geodetic | Latitude, longitude and height above the WGS-84 ellipsoid (`coordinates.geodetic_to_enu_m`) | pymap3d, MATLAB; NavPy and Stone Soup: lla |
@@ -208,8 +218,9 @@ Set up once with `uv sync --extra dev --extra visualisation`. A run writes `runs
 | [001, X-band](../../config/scenario_001_fmcw_low_prf.toml): one site; this file is S1, one of three waveforms | 1, 2, 3, 4 | `uv run python scripts/run_scenario.py config/scenario_001_fmcw_low_prf.toml --scans 3` |
 | [002, bistatic](../../config/scenario_002_bistatic_xband.toml): two sites | 1, 2, 3 | `uv run python scripts/run_scenario.py config/scenario_002_bistatic_xband.toml --scans 3` |
 | [003, tracking](../../config/scenario_003_tracking.toml): detection and tracking | 5, 6 | `uv run python scripts/run_scenario.py config/scenario_003_tracking.toml --scans 3` |
-| [004, keystone](../../config/scenario_004_keystone_k1.toml): a rocket that walks across range bins; this file is K1, one of three variants | 7 | `uv run python scripts/run_scenario.py config/scenario_004_keystone_k1.toml --scans 3` |
+| [004, keystone](../../config/scenario_004_keystone_k1.toml): a rocket that walks across range bins; this file is K1, one of three variants | 7, 8 | `uv run python scripts/run_scenario.py config/scenario_004_keystone_k1.toml --scans 3` |
 | [005, leakage](../../config/scenario_005_static_leakage.toml): a noise radar that hears its own transmitter; this file is P1, one of three variants | 3, 4, 9 | `uv run python scripts/run_scenario.py config/scenario_005_static_leakage.toml --scans 3` |
+| [006, parallel approaches](../../config/scenario_006_parallel_sweep.toml): two aircraft in one cell, received on a 16-channel array; this file is F3, one of three variants | 10 | `uv run python scripts/run_scenario.py config/scenario_006_parallel_sweep.toml --scans 3 --stop-after detect` |
 | [011, terminal area](../../config/scenario_011_manoeuvre.toml): five manoeuvring aircraft, as a rotating radar's plots, tracked by an IMM | 6 | `uv run python scripts/run_scenario.py config/scenario_011_manoeuvre.toml --scans 3` |
 
 ## Where to go next
@@ -217,5 +228,5 @@ Set up once with `uv sync --extra dev --extra visualisation`. A run writes `runs
 - Each function's docstring says what it takes and returns: `help(radar_forge.dsp)`.
 - [`spec/`](../../spec/) holds the file formats (data-001), the tracking architecture
   (tracker-001) and the scenarios not yet built; where a page and a spec disagree, the spec wins.
-- [`readability/code.md`](../../readability/code.md) explains the naming rules used above.
+- [`readability/own-rules.md`](../../readability/own-rules.md) explains the naming rules used above.
 - Want an open problem? The [intern research tasks](../interns/README.md) build on these pages.

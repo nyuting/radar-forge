@@ -193,16 +193,18 @@ def straddle_loss_db(
     :math:`W` is the spectrum of :func:`window`'s weights and :math:`\delta` the target's offset
     from the nearest bin centre, in bins of an ``n_samples``-point transform, so
     :math:`|\delta| \le \tfrac12`; offsets broadcast. Half a bin is the worst case, Harris's
-    scalloping loss: 3.92 dB rectangular, 1.42 dB Hann. The loss is the same on either axis, and
-    a cell off on both loses the sum.
+    scalloping loss: 3.92 dB rectangular, 1.42 dB Hann. The loss is the same on either FFT axis
+    (an FMCW map's range, any map's rate), and a cell off on both loses the sum.
 
     References
     ----------
     Harris [2]_, Table I (scalloping loss); Richards [1]_ calls it straddle loss.
     """
-    offset_arr = reals(
-        "offset_bins", offset_bins, lower=-0.5, upper=np.nextafter(0.5, 1.0), lower_closed=True
-    )
+    # NaN passes reals here so that it fails the range below and is named with it.
+    offset_arr = reals("offset_bins", offset_bins, nan_allowed=True)
+    if not np.all(np.abs(offset_arr) <= 0.5):
+        msg = f"every entry of offset_bins must be in [-0.5, 0.5]; got {offset_bins!r}."
+        raise ValueError(msg)
     weights = window(name, n_samples, sidelobe_level_db=sidelobe_level_db)
     phase_rad = -2.0 * np.pi * np.multiply.outer(offset_arr, np.arange(weights.size)) / weights.size
     response = np.abs(np.exp(1j * phase_rad) @ weights) / np.sum(weights)
@@ -361,6 +363,10 @@ def matched_filter(
     if moved.shape[-1] == 0:
         msg = f"samples must hold at least one sample along axis {axis}; got shape {moved.shape}."
         raise ValueError(msg)
+
+    if moved.size == 0:  # no rows: fftconvolve would return a bare (0,)
+        n_lags = moved.shape[-1] + reference_arr.size - 1
+        return np.moveaxis(np.zeros((*moved.shape[:-1], n_lags), dtype=np.complex128), -1, axis)
 
     # Correlation is convolution with the conjugate time-reverse of the reference.
     template = np.conjugate(reference_arr[::-1]).reshape((1,) * (moved.ndim - 1) + (-1,))

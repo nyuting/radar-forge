@@ -30,7 +30,7 @@ Setup complete.
              make test-fast  skip tests marked slow
 
   reading    CONTRIBUTING.md          workflow
-             readability/README.md     start here: which readability file for which job
-             readability/              writing, checking, coding, testing, reviewing, committing
+             readability/project.md    start here: this repo's part of the readability rules
+             in Claude Code           /plugin install readability --marketplace nyuting/readability
 
 MSG

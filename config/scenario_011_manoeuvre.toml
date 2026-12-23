@@ -1,7 +1,7 @@
 # Scenario 011, V1 "manoeuvre": IMM against single motion models through turns,
 # accelerations and the Doppler-blind notch, at plot level (no IQ).
 #
-# Five aircraft of the terminal-area scene, each a closed-form arc in the Duke
+# Five aircraft of the terminal-area scene, each a closed-form trajectory in the Duke
 # Receiver's ENU frame (metres, headings clockwise from north, turns positive to
 # the right): the go-around A3, the downwind-base-final A4, the holding aircraft
 # H1, the circuit aircraft L1 and the helicopter HE. They are kilometres apart,
@@ -47,10 +47,10 @@ range_max_m = 40000.0
 [tracking]
 # The EKF (Taylor) on every mode: the coordinated turn is nonlinear.
 linearisation = "taylor"
-# The likelihood ratio costs a GNN pair against the clutter, and a first plot's
-# debiased position seeds a track.
+# The likelihood ratio costs a GNN pair against the clutter, and the mean position
+# given a first plot seeds a track.
 cost = "negative_log_likelihood_ratio"
-initiator = "debiased_spherical"
+initiator = "spherical"
 motion = "imm"
 association = "gnn"
 # Mode noise, as continuous white-noise sigma at a 1 s correlation time,
@@ -98,7 +98,7 @@ false_alarm_rate_max = 1.1
 # Go-around on 23L: from 12 km out at 100 s, final to 2 km out (138.9 s), +1 m/s^2 for 13 s to 85 m/s, 27 s straight, left 3 deg/s for 30 s to 140 deg.
 [[target]]
 name = "A3"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 start_time_s = 100.0
 position_enu_m = [24524.5, -5564.3]
@@ -109,7 +109,7 @@ legs = [{ duration_s = 138.8889 }, { duration_s = 13, acceleration_mps2 = 1.0 },
 # Right downwind for 23R, 4.75 km NW of the final, from abeam 2 km past the threshold: 050 deg for 12 km, right 90 deg at 3 deg/s, base 2 km, right 90 deg onto final.
 [[target]]
 name = "A4"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [13168.0, -7587.4]
 heading_deg = 50.0
@@ -119,7 +119,7 @@ legs = [{ duration_s = 166.6667 }, { duration_s = 30, turn_rate_degps = 3.0 }, {
 # Holding stack at the fix (25.0, 10.0) km, inbound 230 deg, 110 m/s; right turns at 3 deg/s (radius 2101 m), 60 s legs, 240 s a lap; 0 s into the lap at 0 s.
 [[target]]
 name = "H1"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [25000.0, 10000.0]
 heading_deg = 230.0
@@ -130,7 +130,7 @@ repeat = 4
 # Light aircraft in the left-hand circuit of runway 05 at (-9.0, 12.0) km: a 3 km by 1.5 km rectangle, rate-2 turns (6 deg/s, radius 477 m) inside its corners, 50 m/s, 163.6 s a lap; from the field at 0 s.
 [[target]]
 name = "L1"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [-9000.0, 12000.0]
 heading_deg = 50.0
@@ -141,7 +141,7 @@ repeat = 4
 # Air-ambulance helicopter at (1.6, 0.8) km: hovers 90 s, +2 m/s^2 for 30 s along 120 deg, then 60 m/s.
 [[target]]
 name = "HE"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [1600.0, 800.0]
 heading_deg = 120.0

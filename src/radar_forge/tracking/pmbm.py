@@ -1,9 +1,9 @@
-r"""Poisson multi-Bernoulli mixture (PMBM) tracking: the multi-target conjugate prior, carried.
+r"""PMBM: undetected targets as a Poisson density, the detected as weighted sets of possible tracks.
 
 The targets' density is a Poisson part, those never detected, at a uniform intensity over
 coverage, times a mixture of multi-Bernoullis [1] (7), (9): tracks, each opened by a
 measurement, whose single-target hypotheses are rows of one
-:class:`~radar_forge.tracking.filters.TrackBank` with an existence probability r and a
+:class:`~radar_forge.tracking.bank.TrackBank` with an existence probability r and a
 Gaussian; a global hypothesis takes one per track and weighs their product (35). A scan
 multiplies r by :math:`p_S` (§III-D); a prior hypothesis then has a misdetection child of
 weight :math:`1 - r P_D P_G` (31) and a detection child of weight :math:`r P_D g` and r = 1
@@ -34,25 +34,28 @@ from numpy.typing import ArrayLike, NDArray
 
 from radar_forge.tracking._linalg import symmetrise
 from radar_forge.tracking.association import chi_square_gate_threshold, gate
+from radar_forge.tracking.bank import TrackBank, TrackStatus
+from radar_forge.tracking.extension import (
+    MEASUREMENT_IF_CARRIED,
+    PARENT_IF_NEW_TREE,
+    Ranking,
+    ScanTerms,
+    extend,
+)
 from radar_forge.tracking.filters import (
     Linearisation,
     TaylorLinearisation,
-    TrackBank,
-    TrackStatus,
     innovate,
     predict,
     update,
 )
-from radar_forge.tracking.hypotheses import GlobalHypotheses, collapse, extend, split
+from radar_forge.tracking.global_hypotheses import GlobalHypotheses, collapse, split_clusters
 from radar_forge.tracking.initiation import Initiator
 from radar_forge.tracking.measurement import MeasurementModel
 from radar_forge.tracking.motion import MotionModel
-from radar_forge.tracking.tracker import Coverage, Scan
+from radar_forge.tracking.tracker import DetectableTracks, Scan
 
 __all__ = ["PmbmTracker"]
-
-# A new hypothesis's measurement code (hypotheses.Extension): -1 a miss, -2 not covered.
-_MISS, _CARRIED = -1, -2
 
 
 def _normalised(hypotheses: GlobalHypotheses) -> GlobalHypotheses:
@@ -73,7 +76,7 @@ class PmbmTracker:
     where ``Scan.clutter_density`` exceeds ``max_birth_clutter_density``, the birth limit
     every tracker shares. ``initiator`` places a first detection's density. Under
     ``"confirmed_first"`` only Bernoullis of existence 0.5 or more join clusters, as the
-    tracker's confirmed tracks do (:func:`~radar_forge.tracking.hypotheses.extend`).
+    tracker's confirmed tracks do (:func:`~radar_forge.tracking.extension.extend`).
     :meth:`process` returns each track's marginal Bernoulli, moment-matched over its
     hypotheses ([2] §IV-A, (65)), where its existence passes 0.5, labelled by the
     measurement that opened the track. The estimators of [1] §VI report one global
@@ -102,7 +105,7 @@ class PmbmTracker:
         prune_weight: float = 1e-4,
         max_birth_clutter_density: float | None = None,
         linearisation: Linearisation | None = None,
-        coverage: Coverage | None = None,
+        detectable_tracks: DetectableTracks | None = None,
         assignment: Literal["confirmed_first", "joint"] = "joint",
     ) -> None:
         p_d, p_s = detection_probability, survival_probability
@@ -124,9 +127,13 @@ class PmbmTracker:
         if measurement.state_layout != motion.state_layout:
             msg = "the measurement model must share the motion model's state layout."
             raise ValueError(msg)
+        limit = max_birth_clutter_density
+        if limit is not None and not limit > 0:
+            msg = f"max_birth_clutter_density must be positive; got {limit}."
+            raise ValueError(msg)
         self.motion, self.measurement, self.initiator = motion, measurement, initiator
         self.linearisation = linearisation or TaylorLinearisation()
-        self.coverage, self.assignment = coverage, assignment
+        self.detectable_tracks, self.assignment = detectable_tracks, assignment
         self.detection_probability, self.gate_probability = p_d, gate_probability
         self.survival_probability, self.k_best = p_s, k_best
         self.prune_existence, self.prune_weight = prune_existence, prune_weight
@@ -157,8 +164,10 @@ class PmbmTracker:
         n_new = len(np.asarray(mean))
         ids = np.arange(self._next_track_id, self._next_track_id + n_new, dtype=np.int64)
         status = np.full(n_new, TrackStatus.CONFIRMED)
+        # Append first: it validates the cue, so a refused cue plants no hypothesis.
+        local = self.local.append(mean, covariance, time_s, ids, status)
         self.hypotheses = self.hypotheses.plant(self.local.n_tracks, n_new, 0.0)
-        self.local = self.local.append(mean, covariance, time_s, ids, status)
+        self.local = local
         self._next_track_id += n_new
         self.bank = self._report()
         return ids
@@ -173,12 +182,12 @@ class PmbmTracker:
             raise ValueError(msg)
         local = self.local
         time_s = max(scan.time_s, float(local.time_s.max(initial=scan.time_s)))
-        seen = np.ones(local.n_tracks, dtype=bool)
-        if self.coverage is not None:
-            seen = np.asarray(self.coverage(local, scan), dtype=bool)
-        seen = np.isin(local.track_id, local.track_id[seen])
+        covered = np.ones(local.n_tracks, dtype=bool)
+        if self.detectable_tracks is not None:
+            covered = np.asarray(self.detectable_tracks(local, scan), dtype=bool)
+        covered = np.isin(local.track_id, local.track_id[covered])
         p_d, p_g = self.detection_probability, self.gate_probability
-        bank = predict(local.compact(seen), self.motion, self.linearisation, time_s)
+        bank = predict(local.compact(covered), self.motion, self.linearisation, time_s)
         existence = bank.existence * self.survival_probability
         z, noise = scan.measurements, scan.noise_covariance
         innovation = innovate(bank, self.measurement, self.linearisation, z, noise)
@@ -191,63 +200,65 @@ class PmbmTracker:
         hit = np.log(existence * p_d)[:, None] + innovation.log_likelihood
         miss = np.log1p(-existence * p_d * p_g)
         cost = np.where(in_gate, -hit + unassigned[None, :] + miss[:, None], np.inf)
-        step = extend(
-            self.hypotheses,
-            seen,
+        terms = ScanTerms(
+            covered,
             cost,
             in_gate,
-            non_assignment_cost=0.0,
             hit=hit,
             miss=miss,
             unassigned=unassigned,
-            born=opened >= self.prune_existence,
-            k_best=self.k_best,
-            per_parent="weighted",
-            linking=None if self.assignment == "joint" else existence >= 0.5,
-            min_share=self.prune_weight,
+            may_start=opened >= self.prune_existence,
+            joining_leaves=None if self.assignment == "joint" else existence >= 0.5,
         )
-        parent, code = step.parent, step.measurement
+        ranking = Ranking(
+            self.k_best, non_assignment_cost=0.0, per_prior="weighted", min_share=self.prune_weight
+        )
+        extension = extend(self.hypotheses, terms, ranking)
+        parent, measurement = extension.parent, extension.measurement
         # Index -1, a new track's parent, reads an appended last entry.
-        row = np.append(np.cumsum(seen) - 1, -1)
+        row = np.append(np.cumsum(covered) - 1, -1)
         prior = np.append(existence, 1.0)[row[parent]]
         missed = prior * (1 - p_d * p_g) / (1 - prior * p_d * p_g)
         stored = np.append(local.existence, 1.0)[parent]
-        new_existence = np.where(code >= 0, 1.0, missed)
-        new_existence = np.where(code == _CARRIED, stored, new_existence)
+        new_existence = np.where(measurement >= 0, 1.0, missed)
+        new_existence = np.where(measurement == MEASUREMENT_IF_CARRIED, stored, new_existence)
         new_existence = np.where(
-            parent < 0, np.append(opened, 0.0)[np.where(parent < 0, code, -1)], new_existence
+            parent < 0, np.append(opened, 0.0)[np.where(parent < 0, measurement, -1)], new_existence
         )
-        used, hypotheses = self._prune(step.hypotheses, new_existence)
-        parent, code, new_existence = parent[used], code[used], new_existence[used]
-        kept, new = code == _CARRIED, parent < 0
-        grown = ~kept & ~new
-        rows, taken = row[parent[grown]], code[grown]
+        used, hypotheses = self._prune(extension.hypotheses, new_existence)
+        parent, measurement, new_existence = parent[used], measurement[used], new_existence[used]
+        is_carried = measurement == MEASUREMENT_IF_CARRIED
+        is_new_tree = parent == PARENT_IF_NEW_TREE
+        is_branched = ~is_carried & ~is_new_tree
+        rows, taken = row[parent[is_branched]], measurement[is_branched]
         children = update(bank.take(rows), innovation.take(rows), taken)
         nis = np.column_stack([innovation.nis, np.full(bank.n_tracks, np.nan)])[rows, taken]
         children = replace(
             children,
-            existence=new_existence[grown],
+            existence=new_existence[is_branched],
             measurement_index=taken.astype(np.int64),
             nis=nis,
         )
-        free = code[new]
+        free = measurement[is_new_tree]
         ids = np.arange(self._next_track_id, self._next_track_id + free.size, dtype=np.int64)
         roots = bank.take(np.zeros(0, dtype=np.intp))
         start = self.initiator.initiate(z[free], noise[free], self.measurement)
         if start is not None and free.size:
             status = np.full(free.size, TrackStatus.TENTATIVE)
             roots = roots.append(*start, time_s, ids, status, free, existence=opened[free])
-        carried = local.take(parent[kept])
+        carried = local.take(parent[is_carried])
         carried = replace(
             carried,
             nis=np.full(carried.n_tracks, np.nan),
             measurement_index=np.full(carried.n_tracks, -1, dtype=np.int64),
         )
-        order = np.concatenate([np.flatnonzero(kept), np.flatnonzero(grown), np.flatnonzero(new)])
+        order = np.concatenate(
+            [np.flatnonzero(is_carried), np.flatnonzero(is_branched), np.flatnonzero(is_new_tree)]
+        )
         self.local = carried.join(children, roots).take(np.argsort(order))
         self.hypotheses = _normalised(
             collapse(
-                split(hypotheses, self.local.track_id, np.zeros(self.local.n_tracks)),
+                split_clusters(hypotheses, self.local.track_id, np.zeros(self.local.n_tracks)),
                 self.k_best,
                 "sum",
             )

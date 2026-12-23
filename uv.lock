@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -2841,6 +2841,11 @@ visualisation = [
     { name = "matplotlib" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "readability-checks" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.100" },
@@ -2857,6 +2862,14 @@ requires-dist = [
     { name = "torch", marker = "extra == 'ml'", specifier = ">=2.2" },
 ]
 provides-extras = ["raytracing", "ml", "visualisation", "notebooks", "dev"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "readability-checks", git = "https://github.com/nyuting/readability" }]
+
+[[package]]
+name = "readability-checks"
+version = "0.1.0"
+source = { git = "https://github.com/nyuting/readability#b265388e31f8d18f69d38d47af64ea2163a1c7ce" }
 
 [[package]]
 name = "referencing"

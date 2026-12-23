@@ -1,6 +1,6 @@
-r"""The interacting multiple model (IMM) estimator over a bank of tracks.
+r"""The interacting multiple model (IMM): a track's estimate under several motion models at once.
 
-An IMM bank (:class:`~radar_forge.tracking.filters.TrackBank` with ``n_modes`` > 0) holds each
+An IMM bank (:class:`~radar_forge.tracking.bank.TrackBank` with ``n_modes`` > 0) holds each
 track's estimate under every mode and the mode probabilities; its ``mean`` and ``covariance``
 are the mixture's. :func:`imm_predict` mixes [1] and predicts each mode with the one Gaussian
 filter; :func:`imm_innovate` scores the mixture, so any associator's cost is the IMM's;
@@ -31,13 +31,8 @@ from scipy.linalg import expm
 from scipy.special import logsumexp
 
 from radar_forge.tracking._linalg import symmetrise
-from radar_forge.tracking.filters import (
-    Innovation,
-    Linearisation,
-    TrackBank,
-    innovate,
-    update_weighted,
-)
+from radar_forge.tracking.bank import TrackBank
+from radar_forge.tracking.filters import Innovation, Linearisation, innovate, update_weighted
 from radar_forge.tracking.measurement import MeasurementModel
 from radar_forge.tracking.motion import CoordinateLayout, MotionModel
 

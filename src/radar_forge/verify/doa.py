@@ -178,7 +178,8 @@ def doa(ctx: stepper.Context) -> stepper.Context:
 def _processing(radar: Radar, noise_power_w: float) -> ChipProcessing:
     """Return what a chip of an FMCW map needs of its parent: the radar and a cell's noise.
 
-    An FMCW profile's range spectrum is the sweep's fast time, one-sided, (-f_s, 0].
+    An FMCW profile's range spectrum is the sweep's fast time, one-sided, (-f_s, 0]. The map's
+    range FFT is unwindowed and unpadded, so its cells' noise is white.
     """
     transmitter, sample_rate_hz = radar.transmitter, radar.receiver.sample_rate_hz
     return ChipProcessing(
@@ -189,6 +190,7 @@ def _processing(radar: Radar, noise_power_w: float) -> ChipProcessing:
         noise_power_w=noise_power_w,
         band_centre_hz=-sample_rate_hz / 2.0,
         band_extent_hz=sample_rate_hz,
+        noise_range_correlation=(1.0,),
     )
 
 

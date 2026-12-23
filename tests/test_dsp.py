@@ -266,11 +266,19 @@ class TestStraddleLoss:
         assert got_db[0, 1] == pytest.approx(got_db[1, 0], abs=1e-12)
         assert got_db[1, 1] > got_db[0, 1] > 0.0
 
-    @pytest.mark.parametrize("offset_bins", [math.nan, math.inf, 0.51, -0.6])
+    @pytest.mark.parametrize("offset_bins", [math.nan, 0.51, -0.6])
     def test_refuses_an_offset_past_half_a_bin_by_name(self, offset_bins: float) -> None:
         """Past half a bin the target sits nearer the next bin, whose loss this is not."""
-        with pytest.raises(ValueError, match="offset_bins"):
+        with pytest.raises(ValueError, match=r"offset_bins.*\[-0\.5, 0\.5\]"):
             straddle_loss_db(offset_bins, "hann", N_SAMPLES)
+
+    def test_refuses_an_infinite_offset_by_name(self) -> None:
+        with pytest.raises(ValueError, match="offset_bins"):
+            straddle_loss_db(math.inf, "hann", N_SAMPLES)
+
+    def test_half_a_bin_either_side_is_accepted(self) -> None:
+        got_db = straddle_loss_db([-0.5, 0.5], "rectangular", N_SAMPLES)
+        assert got_db[0] == pytest.approx(got_db[1], abs=1e-12)
 
 
 class TestMatchedFilter:
@@ -325,6 +333,18 @@ class TestMatchedFilter:
     def test_rejects_a_malformed_reference(self, reference: np.ndarray) -> None:
         with pytest.raises(ValueError, match="one-dimensional and non-empty"):
             matched_filter(np.ones(8), reference)
+
+    @pytest.mark.parametrize(
+        ("shape", "axis", "expected_shape"),
+        [((0, 8), -1, (0, 11)), ((0, 8, 3), 1, (0, 11, 3))],
+        ids=["no-rows", "no-rows-middle-axis"],
+    )
+    def test_a_cube_with_no_rows_keeps_its_shape(self, shape, axis, expected_shape) -> None:
+        """The axis is n_samples + n_reference - 1 long, the rest as given.
+
+        fftconvolve returns a bare (0,) for any empty input.
+        """
+        assert matched_filter(np.zeros(shape), np.ones(4), axis=axis).shape == expected_shape
 
 
 class TestRangeFft:

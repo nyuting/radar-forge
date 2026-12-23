@@ -1,4 +1,4 @@
-r"""Coordinate layouts and motion models, batched over leading axes.
+r"""Coordinate layouts and motion models: what each slot of a state holds, and how the state moves.
 
 Every model takes states ``(..., n_state)``, so a bank of tracks or all its sigma points go
 through one call. :class:`CoordinateLayout` names each coordinate and wraps its periodic values;
@@ -106,8 +106,8 @@ class Coordinate:
     Parameters
     ----------
     period : float or None, optional
-        Length of one repeat in ``unit`` (2π for an azimuth, the unambiguous range for a
-        folded range); None for a value that does not repeat.
+        Length of one repeat in ``unit`` (2π for an azimuth, the range period for a folded
+        range); None for a value that does not repeat.
     """
 
     name: str
@@ -385,7 +385,9 @@ class ConstantTurn:
 
     References
     ----------
-    Li and Jilkov [3], §V (the coordinated turn with unknown turn rate); Bar-Shalom [1], §6.2.2.
+    Li and Jilkov [3], §V (the coordinated turn with unknown turn rate); Bar-Shalom [1], §6.2.2
+    (Q's continuous white-noise acceleration blocks) and §11.7 (the turn rate in the state;
+    *unverified*).
     """
 
     def __init__(

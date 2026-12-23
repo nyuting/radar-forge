@@ -1,8 +1,8 @@
 r"""A plot-level simulator: the plots a rotating surveillance radar makes of a scene, scan by scan.
 
-:func:`plot_scans` plays a scenario with a ``[sensor]`` table (scenario 011) one scan at a time:
-the beam crosses each target's :class:`~radar_forge.trajectory.Arc` at its own time, and a plot
-model of three steps follows. :func:`resolve` merges echoes closer than the resolution cell
+:func:`simulate_scans` plays a scenario with a ``[sensor]`` table (scenario 011) one scan at a time:
+the beam crosses each target's :class:`~radar_forge.trajectory.Trajectory` at its own time, and a
+plot model of three steps follows. :func:`resolve` merges echoes closer than the resolution cell
 with probability :math:`P_u(d) = e^{-d^2/2}` [1]; :func:`detect` detects each group with
 :math:`1 - \prod_i (1 - P_{D,i})`, an echo inside the MTI notch at a lower Pd; :func:`measure`
 places one plot per detected group at its centroid plus noise. False plots are Poisson in
@@ -53,10 +53,10 @@ __all__ = [
     "detect",
     "detection_probability",
     "measure",
-    "plot_scans",
     "poisson_clutter_plots",
     "resolve",
     "sector_index",
+    "simulate_scans",
 ]
 
 
@@ -362,10 +362,13 @@ def _beam_crossing(
 ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """Return when the beam crosses each target in a scan, and its position and velocity."""
     period_s = scenario.scan_period_s
-    time_s = np.full(len(scenario.arcs), start_s)
+    time_s = np.full(len(scenario.trajectories), start_s)
     # A short fixed-point iteration per scan: time from azimuth, azimuth from time.
     for _ in range(_BEAM_ITERATIONS):
-        states = [target.arc.state(t) for target, t in zip(scenario.arcs, time_s, strict=True)]
+        states = [
+            target.trajectory.state(t)
+            for target, t in zip(scenario.trajectories, time_s, strict=True)
+        ]
         position_m = np.array([p for p, _ in states])
         # A target not yet flying is NaN; its azimuth counts as 0, the scan's start.
         azimuth = np.nan_to_num(east_north_to_range_azimuth_rad(position_m)[1])
@@ -373,7 +376,7 @@ def _beam_crossing(
     return time_s, position_m, np.array([v for _, v in states])
 
 
-def plot_scans(
+def simulate_scans(
     scenario: Scenario, *, n_scans: int | None = None, rng: np.random.Generator | None = None
 ) -> Iterator[PlotScan]:
     """Play a plot-level scenario back one scan at a time, with the truth behind each plot.
@@ -387,11 +390,11 @@ def plot_scans(
         msg = f"scenario {scenario.name!r} has no [sensor]: it is not plot-level."
         raise ValueError(msg)
     rng = np.random.default_rng(scenario.seed) if rng is None else rng
-    names = np.array([target.name for target in scenario.arcs])
+    names = np.array([target.name for target in scenario.trajectories])
     pd = np.array(
         [
             getattr(sensor, f"detection_probability_{target.target_class}")
-            for target in scenario.arcs
+            for target in scenario.trajectories
         ]
     )
     sigma_az = math.radians(sensor.sigma_azimuth_deg)

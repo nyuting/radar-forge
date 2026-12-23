@@ -75,10 +75,13 @@ def beat_frequency_hz(
 def bistatic_range_from_beat_frequency_m(
     beat_hz: ArrayLike, bandwidth_hz: ArrayLike, chirp_duration_s: ArrayLike
 ) -> NDArray[np.float64]:
-    r"""Return the bistatic range :math:`c f_b/\alpha` behind a beat, m; halve for monostatic."""
+    r"""Return the bistatic range :math:`c f_b/\alpha` behind a beat, m; halve for monostatic.
+
+    A beat is a reading: NaN, an absent one, gives NaN.
+    """
     result: NDArray[np.float64] = (
         SPEED_OF_LIGHT_MPS
-        * reals("beat_hz", beat_hz)
+        * reals("beat_hz", beat_hz, nan_allowed=True)
         / sweep_rate_hzps(bandwidth_hz, chirp_duration_s)
     )
     return result
@@ -743,7 +746,8 @@ def thermal_noise(
     for size in shape:
         count("shape", size, minimum=0)
     generator("rng", rng)
-    standard_deviation = np.sqrt(noise_power_w / 2.0)
+    # + 0.0 turns -0.0, which passes the check, into the 0.0 NumPy's normal accepts as a scale.
+    standard_deviation = np.sqrt(noise_power_w / 2.0) + 0.0
     real_part = rng.normal(0.0, standard_deviation, size=shape)
     imaginary_part = rng.normal(0.0, standard_deviation, size=shape)
     return np.asarray(real_part + 1j * imaginary_part, dtype=np.complex128)
