@@ -59,10 +59,10 @@ seed = 20261108
 
 [tracking]
 linearisation = "taylor"
-# The likelihood ratio costs a GNN pair against the clutter, and a first plot's
-# debiased position seeds a track.
+# The likelihood ratio costs a GNN pair against the clutter, and the mean position
+# given a first plot seeds a track.
 cost = "negative_log_likelihood_ratio"
-initiator = "debiased_spherical"
+initiator = "spherical"
 motion = "imm"
 mode_sigma_acceleration_mps2 = [0.5, 0.5, 3.1623]
 turn_rate_noise_density_rad2ps3 = 1.6e-5
@@ -104,7 +104,7 @@ false_alarm_rate_max = 1.1        # three scans expect about 12 590 false plots
 # Arrival on 23R, 22 km out on final at 0 s; straight at 230 deg, 72 m/s.
 [[target]]
 name = "A1"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [31542.2, 1629.6]
 heading_deg = 230.0
@@ -113,7 +113,7 @@ speed_mps = 72.0
 # Arrival on 23L, 20 km out on final at 0 s.
 [[target]]
 name = "A2"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [30652.8, -422.0]
 heading_deg = 230.0
@@ -122,7 +122,7 @@ speed_mps = 72.0
 # Go-around on 23L: from 12 km out at 100 s, final to 2 km out (138.9 s), +1 m/s^2 for 13 s to 85 m/s, 27 s straight, left 3 deg/s for 30 s to 140 deg.
 [[target]]
 name = "A3"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 start_time_s = 100.0
 position_enu_m = [24524.5, -5564.3]
@@ -133,7 +133,7 @@ legs = [{ duration_s = 138.8889 }, { duration_s = 13, acceleration_mps2 = 1.0 },
 # Right downwind for 23R, 4.75 km NW of the final, from abeam 2 km past the threshold: 050 deg for 12 km, right 90 deg at 3 deg/s, base 2 km, right 90 deg onto final.
 [[target]]
 name = "A4"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [13168.0, -7587.4]
 heading_deg = 50.0
@@ -143,7 +143,7 @@ legs = [{ duration_s = 166.6667 }, { duration_s = 30, turn_rate_degps = 3.0 }, {
 # Left downwind for 23L from 150 s: A4 mirrored about the runway axis, left turns.
 [[target]]
 name = "A5"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 start_time_s = 150.0
 position_enu_m = [19917.3, -15630.9]
@@ -154,7 +154,7 @@ legs = [{ duration_s = 166.6667 }, { duration_s = 30, turn_rate_degps = -3.0 }, 
 # Holding stack at the fix (25.0, 10.0) km, inbound 230 deg, 110 m/s; right turns at 3 deg/s (radius 2101 m), 60 s legs, 240 s a lap; 0 s into the lap at 0 s.
 [[target]]
 name = "H1"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [25000.0, 10000.0]
 heading_deg = 230.0
@@ -165,7 +165,7 @@ repeat = 4
 # Holding stack at the fix (25.0, 10.0) km, inbound 230 deg, 110 m/s; right turns at 3 deg/s (radius 2101 m), 60 s legs, 240 s a lap; 4 s into the lap at 0 s.
 [[target]]
 name = "H2"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 start_time_s = -4.0
 position_enu_m = [25000.0, 10000.0]
@@ -177,7 +177,7 @@ repeat = 4
 # Holding stack at the fix (25.0, 10.0) km, inbound 230 deg, 110 m/s; right turns at 3 deg/s (radius 2101 m), 60 s legs, 240 s a lap; 120 s into the lap at 0 s.
 [[target]]
 name = "H3"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 start_time_s = -120.0
 position_enu_m = [25000.0, 10000.0]
@@ -189,7 +189,7 @@ repeat = 4
 # Holding stack at the fix (25.0, 10.0) km, inbound 230 deg, 110 m/s; right turns at 3 deg/s (radius 2101 m), 60 s legs, 240 s a lap; 128 s into the lap at 0 s.
 [[target]]
 name = "H4"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 start_time_s = -128.0
 position_enu_m = [25000.0, 10000.0]
@@ -201,7 +201,7 @@ repeat = 4
 # Overflight at 230 m/s, 090 deg; crosses H2 at the fix at 236 s.
 [[target]]
 name = "T1"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [-29280.0, 10000.0]
 heading_deg = 90.0
@@ -210,7 +210,7 @@ speed_mps = 230.0
 # Overflight at 200 m/s, 200 deg; crosses A1 at 200 s, 30 deg apart.
 [[target]]
 name = "T2"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [34191.9, 29961.2]
 heading_deg = 200.0
@@ -219,7 +219,7 @@ speed_mps = 200.0
 # Light aircraft in the left-hand circuit of runway 05 at (-9.0, 12.0) km: a 3 km by 1.5 km rectangle, rate-2 turns (6 deg/s, radius 477 m) inside its corners, 50 m/s, 163.6 s a lap; from the field at 0 s.
 [[target]]
 name = "L1"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [-9000.0, 12000.0]
 heading_deg = 50.0
@@ -230,7 +230,7 @@ repeat = 4
 # Light aircraft in the left-hand circuit of runway 05 at (-9.0, 12.0) km: a 3 km by 1.5 km rectangle, rate-2 turns (6 deg/s, radius 477 m) inside its corners, 50 m/s, 163.6 s a lap; from the field at 60 s.
 [[target]]
 name = "L2"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 start_time_s = 60.0
 position_enu_m = [-9000.0, 12000.0]
@@ -242,7 +242,7 @@ repeat = 4
 # Air-ambulance helicopter at (1.6, 0.8) km: hovers 90 s, +2 m/s^2 for 30 s along 120 deg, then 60 m/s.
 [[target]]
 name = "HE"
-kind = "arc"
+kind = "trajectory"
 class = "aircraft"
 position_enu_m = [1600.0, 800.0]
 heading_deg = 120.0
@@ -252,7 +252,7 @@ legs = [{ duration_s = 90 }, { duration_s = 30, acceleration_mps2 = 2.0 }]
 # Bird 0 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B00"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [6094.5, 15083.5]
 heading_deg = 200.0
@@ -261,7 +261,7 @@ speed_mps = 12.0
 # Bird 1 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B01"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [5957.1, 15089.0]
 heading_deg = 200.0
@@ -270,7 +270,7 @@ speed_mps = 12.0
 # Bird 2 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B02"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [5996.9, 14964.1]
 heading_deg = 200.0
@@ -279,7 +279,7 @@ speed_mps = 12.0
 # Bird 3 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B03"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [6034.8, 15052.4]
 heading_deg = 200.0
@@ -288,7 +288,7 @@ speed_mps = 12.0
 # Bird 4 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B04"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [5848.3, 15000.9]
 heading_deg = 200.0
@@ -297,7 +297,7 @@ speed_mps = 12.0
 # Bird 5 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B05"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [5960.5, 14992.7]
 heading_deg = 200.0
@@ -306,7 +306,7 @@ speed_mps = 12.0
 # Bird 6 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B06"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [6022.6, 15017.4]
 heading_deg = 200.0
@@ -315,7 +315,7 @@ speed_mps = 12.0
 # Bird 7 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B07"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [5954.7, 15043.0]
 heading_deg = 200.0
@@ -324,7 +324,7 @@ speed_mps = 12.0
 # Bird 8 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B08"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [5964.8, 15065.0]
 heading_deg = 200.0
@@ -333,7 +333,7 @@ speed_mps = 12.0
 # Bird 9 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B09"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [5980.7, 15003.2]
 heading_deg = 200.0
@@ -342,7 +342,7 @@ speed_mps = 12.0
 # Bird 10 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B10"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [5889.7, 14940.5]
 heading_deg = 200.0
@@ -351,7 +351,7 @@ speed_mps = 12.0
 # Bird 11 of the flock centred (6.0, 15.0) km, 12 m/s towards 200 deg; offset N(0, 60 m) per axis, rng 20261106.
 [[target]]
 name = "B11"
-kind = "arc"
+kind = "trajectory"
 class = "bird"
 position_enu_m = [6069.8, 15011.9]
 heading_deg = 200.0

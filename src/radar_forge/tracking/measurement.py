@@ -1,12 +1,13 @@
-r"""Measurement models: what a sensor reports of a state, batched over leading axes.
+r"""Measurement models: what a sensor reports of a state, h(x) and its Jacobian H.
 
 Every model takes states ``(..., n_state)`` in a
 :class:`~radar_forge.tracking.motion.CoordinateLayout` and reports in its own
 ``measurement_layout``, so a bank of tracks or all its sigma points go through one call;
-``predicted_measurement`` is h(x) and ``jacobian`` is H. :class:`LinearMeasurement` reports
-state coordinates directly; :class:`RangeAzimuthElevationRangeRate` a monostatic radar's
-spherical measurement of an ENU state; :class:`BistaticRangeAndRangeRate` the path
-:math:`R_T + R_R` and its rate; :func:`marginal` any of them over fewer components.
+``predicted_measurement`` is h(x) and ``jacobian`` is H. :class:`DirectStateMeasurement` reports
+state coordinates directly; :class:`SphericalMeasurement` a monostatic radar's
+spherical measurement of an ENU state; :class:`BistaticMeasurement` the path
+:math:`R_T + R_R` and its rate; :func:`marginal` any of them over fewer components,
+as a :class:`MarginalMeasurement`.
 
 Conventions: ENU metres (x east, y north, z up), azimuth clockwise from north. A range rate is
 the range's time derivative, positive receding, and ``doppler_hz = -bistatic_range_rate_mps /
@@ -31,10 +32,11 @@ from numpy.typing import ArrayLike, NDArray
 from radar_forge.tracking.motion import Coordinate, CoordinateLayout
 
 __all__ = [
-    "BistaticRangeAndRangeRate",
-    "LinearMeasurement",
+    "BistaticMeasurement",
+    "DirectStateMeasurement",
+    "MarginalMeasurement",
     "MeasurementModel",
-    "RangeAzimuthElevationRangeRate",
+    "SphericalMeasurement",
     "marginal",
 ]
 
@@ -56,7 +58,7 @@ class MeasurementModel(Protocol):
         ...
 
 
-class LinearMeasurement:
+class DirectStateMeasurement:
     """A sensor that reports some state coordinates directly: z = H x + w.
 
     Parameters
@@ -161,7 +163,7 @@ _SPHERICAL = (
 _SPHERICAL_NAMES = tuple(c.name for c in _SPHERICAL)
 
 
-class RangeAzimuthElevationRangeRate:
+class SphericalMeasurement:
     r"""A monostatic radar's range, azimuth, elevation and range rate, chosen by name.
 
     With :math:`d = p - p_s`, :math:`r = |d|`, :math:`u = d / r` and ground range g: azimuth
@@ -256,7 +258,7 @@ class RangeAzimuthElevationRangeRate:
         return self._geometry.scatter(position_rows, velocity_rows if self._rate else None)
 
 
-class BistaticRangeAndRangeRate:
+class BistaticMeasurement:
     r"""Bistatic range :math:`R_T + R_R` and its rate, for a transmitter and a receiver.
 
     With :math:`u_k` the unit vector from site k to the target, the rate is :math:`(u_T + u_R)
@@ -316,8 +318,11 @@ class BistaticRangeAndRangeRate:
         return self._geometry.scatter(by_position, by_velocity)
 
 
-class _MarginalModel:
+class MarginalMeasurement:
     """The named components of ``base``: those rows of its prediction and Jacobian.
+
+    ``base`` is the model the components come from, and ``indices`` their positions in its
+    measurement, in the order named.
 
     References
     ----------
@@ -345,7 +350,7 @@ class _MarginalModel:
         return self.base.jacobian(state)[..., list(self.indices), :]
 
 
-def marginal(model: MeasurementModel, names: Sequence[str]) -> _MarginalModel:
+def marginal(model: MeasurementModel, names: Sequence[str]) -> MarginalMeasurement:
     """Return the marginal of ``model`` over the named components, such as range alone.
 
     A track that cannot yet trust a measured rate updates on its range through one
@@ -355,4 +360,4 @@ def marginal(model: MeasurementModel, names: Sequence[str]) -> _MarginalModel:
     ----------
     Särkkä [3], Appendix A.1 (the marginal of a joint Gaussian).
     """
-    return _MarginalModel(model, names)
+    return MarginalMeasurement(model, names)

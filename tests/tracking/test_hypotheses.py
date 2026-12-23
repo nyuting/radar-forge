@@ -22,27 +22,24 @@ from radar_forge.plot_simulator import (
     ClutterComponent,
     detect,
     measure,
-    plot_scans,
     poisson_clutter_plots,
     resolve,
+    simulate_scans,
 )
-from radar_forge.scan_tracker import ScanTracker
 from radar_forge.scenario import Scenario, load_scenario
+from radar_forge.scenario_tracker import ScenarioTracker
 from radar_forge.tracking.association import GlobalNearestNeighbour
-from radar_forge.tracking.filters import TaylorLinearisation, TrackStatus
-from radar_forge.tracking.hypotheses import (
-    CONFIRM_SCORE,
-    DELETE_DROP,
-    GlobalHypotheses,
-    TrackOrientedMHT,
-    collapse,
-)
-from radar_forge.tracking.initiation import DebiasedSphericalInitiator, DirectStateInitiator
+from radar_forge.tracking.bank import TrackStatus
+from radar_forge.tracking.extension import Ranking, ScanTerms, extend
+from radar_forge.tracking.filters import TaylorLinearisation
+from radar_forge.tracking.global_hypotheses import GlobalHypotheses, collapse
+from radar_forge.tracking.hypotheses import CONFIRM_SCORE, DELETE_DROP, TrackOrientedMHT
+from radar_forge.tracking.initiation import DirectStateInitiator, SphericalInitiator
 from radar_forge.tracking.lifecycle import LifecyclePolicy
-from radar_forge.tracking.measurement import LinearMeasurement, RangeAzimuthElevationRangeRate
+from radar_forge.tracking.measurement import DirectStateMeasurement, SphericalMeasurement
 from radar_forge.tracking.motion import ConstantVelocity
 from radar_forge.tracking.tracker import Scan, Tracker
-from radar_forge.trajectory import Arc
+from radar_forge.trajectory import Trajectory
 
 REPO = Path(__file__).resolve().parents[2]
 P_D, P_G = 0.9, 0.99
@@ -53,7 +50,7 @@ def _one_axis_mht(**settings: object) -> Tracker:
     """MHT on position along x, R = 1 m², q = 1 m²/s³, clutter density 0.01 per metre."""
     motion = ConstantVelocity("x", sigma_acceleration_mps2=1.0, acceleration_correlation_time_s=0.5)
     return Tracker(
-        {"x": LinearMeasurement(motion.state_layout, ("x_m",))},
+        {"x": DirectStateMeasurement(motion.state_layout, ("x_m",))},
         motion,
         TaylorLinearisation(),
         P_G,
@@ -84,14 +81,14 @@ def test_a_hit_adds_the_log_likelihood_ratio_and_a_miss_the_missed_detection_ter
     tracker = _one_axis_mht(k_best=1, n_scan_depth=1, delete_drop=math.inf)
     tracker.process(_scan(0.0, [0.0]))
     tracker.process(_scan(1.0, [5.0]))
-    assert tracker.tree is not None
+    assert tracker.trees is not None
     variance = 1.0 + 100.0**2 + 1.0 / 3 + 1.0
     log_g = -0.5 * (math.log(2 * math.pi * variance) + 25.0 / variance)
     # rtol 1e-12: the same few operations in another order.
-    np.testing.assert_allclose(tracker.tree.score, [math.log(P_D / 0.01) + log_g], rtol=1e-12)
+    np.testing.assert_allclose(tracker.trees.score, [math.log(P_D / 0.01) + log_g], rtol=1e-12)
     tracker.process(_scan(2.0, []))
     expected = math.log(P_D / 0.01) + log_g + math.log(1 - P_D * P_G)
-    np.testing.assert_allclose(tracker.tree.score, [expected], rtol=1e-12)
+    np.testing.assert_allclose(tracker.trees.score, [expected], rtol=1e-12)
 
 
 def test_a_branch_confirms_at_the_threshold_and_dies_falling_the_drop_below_its_peak() -> None:
@@ -101,8 +98,8 @@ def test_a_branch_confirms_at_the_threshold_and_dies_falling_the_drop_below_its_
     for time_s, hit in enumerate("hhhhhhmhmm"):
         bank = tracker.process(_scan(float(time_s), [10.0 * time_s] if hit == "h" else []))
         statuses.append(bank.status.tolist())
-        assert tracker.tree is not None
-        scores.append(tracker.tree.score.max(initial=-math.inf))
+        assert tracker.trees is not None
+        scores.append(tracker.trees.score.max(initial=-math.inf))
     first = next(k for k, score in enumerate(scores) if score >= CONFIRM_SCORE)
     assert all(s == [TrackStatus.TENTATIVE] for s in statuses[:first])
     assert statuses[first] == [TrackStatus.CONFIRMED]
@@ -124,9 +121,9 @@ def test_k_best_one_n_scan_depth_one_is_gnn_with_the_finite_non_assignment_cost(
         ((3909.3, -21047.5), 285.0),
         ((182.3, -27502.8), 315.0),
     ]
-    arcs = [Arc(0.0, xy, math.radians(h), 72.0) for xy, h in targets]
+    trajectories = [Trajectory(0.0, xy, math.radians(h), 72.0) for xy, h in targets]
     motion = ConstantVelocity("xy", sigma_acceleration_mps2=0.5)
-    model = RangeAzimuthElevationRangeRate(
+    model = SphericalMeasurement(
         motion.state_layout, np.zeros(3), ("range_m", "azimuth_rad"), fixed={"z_m": 0.0}
     )
     trackers = [
@@ -136,7 +133,7 @@ def test_k_best_one_n_scan_depth_one_is_gnn_with_the_finite_non_assignment_cost(
             TaylorLinearisation(),
             P_G,
             associator,
-            DebiasedSphericalInitiator(np.zeros(4), np.diag([1.0, 150.0**2, 1.0, 150.0**2])),
+            SphericalInitiator(np.zeros(4), np.diag([1.0, 150.0**2, 1.0, 150.0**2])),
             LifecyclePolicy(1, 1, 1000, max_coast_time_s=1e6),
             "negative_log_likelihood_ratio",
             {"plots": CLUTTER},
@@ -149,7 +146,7 @@ def test_k_best_one_n_scan_depth_one_is_gnn_with_the_finite_non_assignment_cost(
         )
     ]
     start_s = 160.0
-    states = [arc.state(start_s) for arc in arcs]
+    states = [trajectory.state(start_s) for trajectory in trajectories]
     mean = np.array([[p[0], v[0], p[1], v[1]] for p, v in states])
     for tracker in trackers:
         tracker.seed(mean, np.zeros((4, 4, 4)) + np.diag([50.0**2, 5.0**2] * 2), start_s)
@@ -159,7 +156,7 @@ def test_k_best_one_n_scan_depth_one_is_gnn_with_the_finite_non_assignment_cost(
         for pair in (0, 1):
             time_s = start_s + 4.8 * scan + 0.8 * pair
             ranges, azimuths = east_north_to_range_azimuth_rad(
-                np.array([arcs[2 * pair + k].state(time_s)[0] for k in (0, 1)])
+                np.array([trajectories[2 * pair + k].state(time_s)[0] for k in (0, 1)])
             )
             group = resolve(
                 ranges, azimuths, alpha_range_m=115.75, alpha_azimuth_rad=math.radians(1.4), rng=rng
@@ -201,11 +198,11 @@ def test_no_tree_holds_more_leaves_than_k_best_and_every_tree_agrees_n_scan_back
         clutter = rng.uniform(0.0, 300.0, rng.poisson(3.0)).tolist()
         found = [x + rng.normal() for x in targets if rng.random() < P_D]
         tracker.process(_scan(float(time_s), found + clutter))
-        tree = tracker.tree
-        assert tree is not None
-        assert tree.leaf_count().max(initial=0) <= 4
-        for tree_id in np.unique(tree.bank.track_id):
-            decided = tree.ancestry[tree.bank.track_id == tree_id, 0]
+        trees = tracker.trees
+        assert trees is not None
+        assert trees.leaf_count().max(initial=0) <= 4
+        for tree_id in np.unique(trees.bank.track_id):
+            decided = trees.ancestry[trees.bank.track_id == tree_id, 0]
             assert np.unique(decided).size == 1
 
 
@@ -224,6 +221,27 @@ def test_duplicate_hypotheses_merge_and_each_cluster_keeps_its_k_best() -> None:
     np.testing.assert_allclose(sorted(summed.log_weight), [3.0 + math.log(2.0), 5.0], rtol=1e-12)
 
 
+def test_extend_refuses_a_covered_leaf_that_no_hypothesis_holds() -> None:
+    """Leaf 1 is covered but in no hypothesis: its gate would join no cluster, so extend raises."""
+    hypotheses = GlobalHypotheses(
+        np.array([0], dtype=np.intp),
+        np.array([0], dtype=np.intp),
+        np.array([0.0]),
+        np.array([0], dtype=np.int64),
+    )
+    terms = ScanTerms(
+        np.array([True, True]),
+        np.zeros((2, 1)),
+        np.ones((2, 1), dtype=bool),
+        hit=np.zeros((2, 1)),
+        miss=np.zeros(2),
+        unassigned=np.zeros(1),
+        may_start=np.ones(1, dtype=bool),
+    )
+    with pytest.raises(ValueError, match="covered leaf"):
+        extend(hypotheses, terms, Ranking(1, non_assignment_cost=0.0))
+
+
 def test_tracks_csv_reports_each_scan_as_mht_saw_it_then(tmp_path: Path) -> None:
     """V4's tracks.csv row at scan k is MHT's reported state at scan k, recorded live.
 
@@ -236,9 +254,9 @@ def test_tracks_csv_reports_each_scan_as_mht_saw_it_then(tmp_path: Path) -> None
         scenario.tracking, association="mht", existence=False, trackers=()
     )
     scenario = dataclasses.replace(scenario, tracking=tracking, verify={})
-    live = ScanTracker(scenario)
+    live = ScenarioTracker(scenario)
     seen = []
-    for plot_scan in plot_scans(scenario, n_scans=2):
+    for plot_scan in simulate_scans(scenario, n_scans=2):
         live.process(plot_scan)
         seen.append(live.bank)
     verify.run(scenario, ["multitarget"], n_scans=2, out_dir=tmp_path, render=False)
@@ -271,7 +289,7 @@ def _crossing(seed: int) -> Scenario:
     disc = tuple(c for c in v2.clutter_plots.components if c.centre_enu_m == (-20000.0, -0.0))
     return dataclasses.replace(
         v2,
-        arcs=tuple(t for t in v2.arcs if t.name in ("X5a", "X5b")),
+        trajectories=tuple(t for t in v2.trajectories if t.name in ("X5a", "X5b")),
         clutter_plots=dataclasses.replace(v2.clutter_plots, components=disc),
         tracking=tracking,
         start_time_s=150.0,

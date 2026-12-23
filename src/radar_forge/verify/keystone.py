@@ -25,6 +25,7 @@ from radar_forge.migration import (
 from radar_forge.pipeline import map_axes, scan_iq, synthesise
 from radar_forge.radar import Radar
 from radar_forge.settings import MigrationSettings
+from radar_forge.signal import lfm_chirp
 from radar_forge.units import power_to_db
 from radar_forge.verify import stepper
 
@@ -227,6 +228,11 @@ def _processing(
 ) -> ChipProcessing:
     """Return what a chip of ``compensated`` needs to know of its parent's processing."""
     transmitter, receiver = radar.transmitter, radar.receiver
+    reference = lfm_chirp(
+        transmitter.bandwidth_hz, transmitter.chirp_duration_s, receiver.sample_rate_hz
+    )
+    # White noise through the matched filter correlates across range as the reference does.
+    autocorrelation = np.correlate(reference, reference, mode="full")[reference.size - 1 :]
     return ChipProcessing(
         carrier_frequency_hz=transmitter.carrier_frequency_hz,
         bandwidth_hz=transmitter.bandwidth_hz,
@@ -234,6 +240,7 @@ def _processing(
         prf_hz=transmitter.prf_hz,
         # The matched filter sums n_chirp unit-amplitude taps of per-sample noise.
         noise_power_w=receiver.noise_power_per_sample_w * radar.n_samples_per_chirp,
+        noise_range_correlation=tuple(complex(r) for r in autocorrelation / autocorrelation[0]),
         keystone_applied=keystone_applied,
         fold_factor=compensated.fold_factor,
         compensated_acceleration_mps2=compensated.acceleration_mps2,

@@ -6,21 +6,21 @@ practitioners, interns and students. Neither half is traded for the other.
 
 ## Non-negotiables (and what enforces each)
 
-Each failure prints its fix; the R-rules are listed once, in the docstrings of
-`readability/check_text.py` and `check_code.py`.
+Each failure prints its fix; the checks are listed once, in `readability-text --help` and
+`readability-code --help`.
 
 **Before you code**
 - Python ≥ 3.11, src layout, all configuration in `pyproject.toml`, everything through `uv`
-  (`uv run pytest`), never `pip install` — R1, R2, the hooks.
+  (`uv run pytest`), never `pip install` — `toml-config`, `package-layout`, the hooks.
 
 **While you code**
-- SI units with the unit in the name (`range_m`, `gain_tx_dbi`, never `gain_tx`) — R5.
-- Physical constants only from `radar_forge.constants`; never `3e8` — R4, mypy `Final`.
-- Broadcast, don't tile — R6. Only `scenario`, `pipeline`, `figures` and `verify/` do I/O,
-  logging or timing — R11. Modules warn past 500 lines, fail past 800 — R10.
+- SI units with the unit in the name (`range_m`, `gain_tx_dbi`, never `gain_tx`) — `unit-suffix`.
+- Physical constants only from `radar_forge.constants`; never `3e8` — `constants`, mypy `Final`.
+- Broadcast, don't tile — `broadcast`. Only `scenario`, `pipeline`, `figures` and `verify/` do I/O,
+  logging or timing — `no-io`. Modules warn past 500 lines, fail past 800 — `module-length`.
 - No generated arrays committed; golden data only in `tests/data/golden/` — pre-commit hook.
-- Docstrings, annotations, `__all__` and errors:
-  [`readability/code.md`](readability/code.md#4-docstrings) — ruff, `mypy --strict`,
+- Docstrings, annotations, `__all__` and errors: the readability plugin's `python.md`
+  ([the plugin's rules](readability/project.md#the-plugins-rules)) — ruff, `mypy --strict`,
   `tests/test_conventions.py`.
 
 **Before you say done**
@@ -34,10 +34,12 @@ Each failure prints its fix; the R-rules are listed once, in the docstrings of
 - Prefer analytic ground truth in tests. A Python loop that must stay says why in a comment.
 - A new dependency says in the PR what it buys over numpy/scipy; optional backends go in an extra.
 - Check a spec before implementing it: re-derive its numbers, fix it first in a `docs(spec)` commit.
-- A module a newcomer cannot follow from its name gets its guide page first. Writing or
-  checking a page, a spec, or code that follows a page: follow `readability/write.md`
-  and `check.md` (`/readability-write`, `/readability-check`); a brief adds only the task's
-  facts. A readability lesson goes only in `readability/` (its README says where).
+- A module a newcomer cannot follow from its name gets its guide page first. Writing,
+  checking or reviewing a page, a spec, or code that follows a page: follow the readability
+  plugin (`/readability:write`, `/readability:check`, `/readability:review`) and
+  [`readability/project.md`](readability/project.md), which wins where the two differ; a
+  brief adds only the task's facts. A lesson that holds only here goes in the project file;
+  one that holds anywhere goes to the plugin.
 
 ## Presenting your plan
 
@@ -45,7 +47,7 @@ Each failure prints its fix; the R-rules are listed once, in the docstrings of
 - Name things in words the first time (the page, the rule, the session), not by label alone.
 - Name the files to review, each linked from the repo root, substance before path-only edits.
 - Quote, word for word, any rule or CLAUDE.md text the owner must approve.
-- Give each gate you ran (`check_text.py`, `check_code.py`, `make test-fast`) with its result,
+- Give each gate you ran (`readability-text`, `readability-code`, `make test-fast`) with its result,
   and say what you did not run.
 
 ## Local machine
@@ -54,6 +56,9 @@ Windows: run `make` and the hooks from Git Bash (`bash -c "make test-fast"`). Us
 never a bare `python3`. Sync with `uv sync --extra dev --extra visualisation` (add
 `--extra notebooks` for Jupyter): `uv sync` uninstalls every extra not named, and never use
 `--all-extras` (it pulls in torch). `make test-fast` is the inner loop and the pre-push gate.
+`uv sync` also installs the `dev` group, the readability checkers from GitHub: a machine
+that cannot reach GitHub adds `--no-dev`, and runs no checker. A script that rewrites a file
+uses `write_bytes` or `newline=""`: `write_text` writes CRLF on Windows.
 
 ## Spec lifecycle
 
@@ -73,8 +78,8 @@ plus `spec/data-001-formats.md` (file formats) and `spec/tracker-001.md` (tracki
   (a picture), range rate, period (span in prose; `*_period_*` in names), clutter density.
 - The FMCW generator relies on a down-sweep ([page 3](docs/user-guide/03-waveforms-and-signals.md)).
 - British spelling (`normalise`, `visualisation`) except where mirroring an outside API
-  (code.md's [spelling](readability/code.md#32-spelling)). SI units internally; dB only at API
-  boundaries, named `_db*`, converted by `radar_forge.units` ([units](readability/code.md#2-units)).
+  ([spelling](readability/own-rules.md#spelling)). SI units internally; dB only at API
+  boundaries, named `_db*`, converted by `radar_forge.units` ([units](readability/own-rules.md#units)).
 
 ## Where things are: maths
 
@@ -99,17 +104,17 @@ plus `spec/data-001-formats.md` (file formats) and `spec/tracker-001.md` (tracki
 | wrap any periodic value into `[lower, lower + period)` | `fold_into_period` (dsp.py); `tracking/`, `clustering`, `coordinates` and `doa` call `fold` (_periodic.py) |
 | CFAR Pfa, threshold, detect; clustering of cells (connected, or mean-shift modes) | `cfar_probability_of_false_alarm`, `cfar_threshold_factor`, `cfar_detect`, `cfar_detect_2d`; `label_connected_cells`, `cluster_detections(bandwidth_bins=)` (detection.py) |
 | clustering of points: DBSCAN, mean shift; per-column scale and period | `cluster_points`, `mean_shift` (clustering.py) |
-| state and measurement coordinates; h(x): linear, spherical, bistatic range and rate, a marginal; initiators | `CoordinateLayout` (tracking/motion.py); `LinearMeasurement`, `RangeAzimuthElevationRangeRate`, `BistaticRangeAndRangeRate`, `marginal` (tracking/measurement.py); `DirectStateInitiator`, `DebiasedSphericalInitiator` (tracking/initiation.py) |
+| state and measurement coordinates; h(x): linear, spherical, bistatic range and rate, a marginal; initiators | `CoordinateLayout` (tracking/motion.py); `DirectStateMeasurement`, `SphericalMeasurement`, `BistaticMeasurement`, `marginal` (tracking/measurement.py); `DirectStateInitiator`, `SphericalInitiator` (tracking/initiation.py) |
 | predict, innovate, update, weighted update; NEES and its interval, GOSPA, trajectory GOSPA | `predict`, `innovate`, `update`, `update_weighted`, `TaylorLinearisation`, `UnscentedTransform` (tracking/filters.py); `nees`, `consistency_interval`, `gospa`, `trajectory_gospa` (tracking/metrics.py) |
 | continuous or discrete white-noise acceleration, constant (coordinated) turn; IMM, Π = expm(ΛT) | `ConstantVelocity` (`.bistatic_range`), `ConstantAcceleration`, `ConstantTurn` (tracking/motion.py); `InteractingMultipleModel`, `imm_mix`, `imm_predict`, `imm_update` (tracking/imm.py) |
-| χ² gate, GNN, PDA/JPDA/JPDA*/set weights, Murty k-best; M-of-N, JIPDA existence; MHT track score, N-scan; PMBM | `chi_square_gate_threshold`, `non_assignment_cost` ln(P_D/(1 − P_D P_G)), `GlobalNearestNeighbour`, `probabilistic_data_association`, `joint_probabilistic_data_association`, `murty_k_best` (tracking/association.py); `LifecyclePolicy`, `ExistencePolicy` (tracking/lifecycle.py); `TrackOrientedMHT`, `TrackTree` (tracking/hypotheses.py); `PmbmTracker` (tracking/pmbm.py) |
+| χ² gate, GNN, PDA/JPDA/JPDA*/set weights, Murty k-best; M-of-N, JIPDA existence; MHT track score, N-scan; PMBM | `chi_square_gate_threshold`, `non_assignment_cost` ln(P_D/(1 − P_D P_G)), `GlobalNearestNeighbour`, `probabilistic_data_association`, `joint_probabilistic_data_association`, `murty_k_best` (tracking/association.py); `LifecyclePolicy`, `ExistencePolicy` (tracking/lifecycle.py); `TrackOrientedMHT`, `TrackTrees` (tracking/hypotheses.py); `PmbmTracker` (tracking/pmbm.py) |
 | route acceleration R̈_b; Doppler rate | `Radar.geometry(acceleration_enu_mps2=)` (radar.py); `doppler_rate_hzps` (propagation.py) |
 | range gate, its delay axis; compression through it; keystone, fold factor, Doppler-rate filter | `pulsed_baseband(range_gate_start_m=, n_gate_samples=)`, `range_gate_first_sample` (signal.py); `delay_bin_centres_m` (dsp.py); `pulse_compress`; `keystone`, `second_order_keystone`, `fold_factor_search`, `doppler_rate_compensation`, `compensate_migration` (migration.py; [page 7](docs/user-guide/07-range-migration.md)) |
-| data chip; sub-bin and polynomial-phase estimates; CRB | `crop_slow_time`, `crop_range_doppler`, `estimate_tone`, `estimate_fine`, `cramer_rao_bounds` (datachip.py) |
-| receive array: ENU to array frame, steering e^{+j2π p·u/λ}, per-channel synthesis; weights w^H x; covariance, smoothing, FB | `fmcw_deramp_baseband(rx_response_linear=)` (signal.py); `enu_to_array_frame`, `steering_vectors`; `conventional_weights`, `mvdr_weights`, `apply_weights`; `sample_covariance`, `spatial_smoothing`, `forward_backward_average` (array.py) |
+| data chip; sub-bin and polynomial-phase estimates; CRB | `crop_slow_time`, `crop_range_doppler`, `estimate_tone`, `estimate_fine`, `cramer_rao_bounds` (datachip.py; [page 8](docs/user-guide/08-the-data-chip.md)) |
+| receive array: ENU to array frame, steering e^{+j2π p·u/λ}, per-channel synthesis; weights w^H x; covariance, smoothing, FB | `fmcw_deramp_baseband(rx_response_linear=)` (signal.py); `uniform_linear_array`, `subarray`, `enu_to_array_frame`, `direction_cosine`, `offset_direction_cosine`, `rayleigh_width`, `steering_vectors`; `conventional_weights`, `mvdr_weights`, `apply_weights`, `beam_power`; `sample_covariance`, `spatial_smoothing`, `forward_backward_average`, `is_centro_symmetric` (array.py; [page 10](docs/user-guide/10-the-receive-array.md)) |
 | DOA: Bartlett, Capon, MUSIC, root-MUSIC, ESPRIT, IAA, SPICE, ML; deterministic CRB, Smith's limit, monopulse | `estimate_doa`, `bartlett_spectrum` ... `deterministic_ml`; `crb_deterministic`, `resolution_snr_db`, `monopulse_ratio` (doa.py) |
-| trajectories (arcs); plot merge P_u = exp(-d²/2), Pd, clutter per m·rad, a rotating radar's scans; clutter map | `Arc`, `Leg` (trajectory.py); `resolve`, `detect`, `measure`, `ClutterComponent`, `plot_scans`, `sector_index` (plot_simulator.py); `ClutterMap` (tracking/clutter_map.py) |
-| one scan to the tracker: a staring radar's whole scan, a rotating radar's a sector at a time; tracks outside a sector left waiting | `Scan`, `Tracker.process`, `Coverage` (tracking/tracker.py); `ScanTracker`, `ScanTracker.process` (scan_tracker.py) |
+| trajectories; plot merge P_u = exp(-d²/2), Pd, clutter per m·rad, a rotating radar's scans; clutter map | `Trajectory`, `Leg` (trajectory.py); `resolve`, `detect`, `measure`, `ClutterComponent`, `simulate_scans`, `sector_index` (plot_simulator.py); `ClutterMap` (tracking/clutter_map.py) |
+| one scan to the tracker: a staring radar's whole scan, a rotating radar's a sector at a time; tracks outside a sector left waiting | `Scan`, `Tracker.process`, `DetectableTracks` (tracking/tracker.py); `ScenarioTracker`, `ScenarioTracker.process` (scenario_tracker.py) |
 
 No function yet: Pd (Swerling detection curves).
 
@@ -121,7 +126,7 @@ No function yet: Pd (Swerling detection curves).
 | `src/radar_forge/coordinates.py` | Geodetic, ECEF, ENU and range-azimuth conversions |
 | `src/radar_forge/constants.py` | Every physical constant, defined once |
 | `docs/user-guide/` | One page a stage, each example run by the tests; its README holds the notation and the glossary |
-| `readability/` | Readability rules, checks and skills; start at its `README.md` |
-| `.githooks/`,`Makefile`, `readability/check_text.py`, `check_code.py` | Hooks; every gate defined once; the R-rules |
+| `readability/project.md` | This repo's part of the readability rules: reader, owner, glossary, gates, its own rules |
+| `.githooks/`, `Makefile` | Hooks; every gate defined once; the checkers are `uv run readability-text` and `readability-code` |
 | `config/*.toml`, `scripts/run_scenario.py` | Scenarios with their `[verify]` numbers; the stepper (`radar_forge.verify`, `verify/stepper.py`) runs them |
 | `spec/` | Unimplemented scenarios, data-001 formats, tracker-001 architecture |

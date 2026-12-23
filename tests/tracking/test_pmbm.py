@@ -13,9 +13,9 @@ import math
 import numpy as np
 import pytest
 
-from radar_forge.tracking.filters import TrackStatus
+from radar_forge.tracking.bank import TrackStatus
 from radar_forge.tracking.initiation import DirectStateInitiator
-from radar_forge.tracking.measurement import LinearMeasurement
+from radar_forge.tracking.measurement import DirectStateMeasurement
 from radar_forge.tracking.motion import ConstantVelocity
 from radar_forge.tracking.pmbm import PmbmTracker
 from radar_forge.tracking.tracker import Scan
@@ -37,7 +37,7 @@ def _pmbm(**settings: object) -> PmbmTracker:
     }
     return PmbmTracker(
         motion,
-        LinearMeasurement(motion.state_layout, ("x_m",)),
+        DirectStateMeasurement(motion.state_layout, ("x_m",)),
         DirectStateInitiator([0.0, 0.0], np.diag([1.0, 50.0**2])),
         **options,  # type: ignore[arg-type]
     )
@@ -106,6 +106,18 @@ def test_a_missed_bernoulli_keeps_r_times_its_miss_over_one_less_r_p_d_p_g() -> 
     assert bank.status.tolist() == [TrackStatus.COASTING]
 
 
+def test_a_refused_cue_plants_no_hypothesis() -> None:
+    """A cue the bank refuses leaves the mixture as it was: a later cue is its one hypothesis."""
+    clean, refused = _pmbm(), _pmbm()
+    with pytest.raises(ValueError, match="positive definite"):
+        refused.seed([[0.0, 0.0]], [np.zeros((2, 2))], 0.0)
+    for tracker in (clean, refused):
+        tracker.seed([[500.0, 0.0]], [np.diag([4.0, 1.0])], 0.0)
+    assert refused.hypotheses.log_weight.size == clean.hypotheses.log_weight.size == 1
+    np.testing.assert_array_equal(refused.hypotheses.leaf, clean.hypotheses.leaf)
+    np.testing.assert_array_equal(refused.hypotheses.cluster, clean.hypotheses.cluster)
+
+
 def test_two_tracks_sharing_one_measurement_weigh_each_hypothesis_as_the_product() -> None:
     """(35): a global hypothesis weighs the product of its tracks' local weights.
 
@@ -142,7 +154,14 @@ def test_no_track_opens_where_the_clutter_is_denser_than_the_birth_limit() -> No
 
 
 @pytest.mark.parametrize(
-    "settings", [{"k_best": 0}, {"prune_existence": 0.6}, {"coverage_volume": 0.0}]
+    "settings",
+    [
+        {"k_best": 0},
+        {"prune_existence": 0.6},
+        {"coverage_volume": 0.0},
+        {"max_birth_clutter_density": float("nan")},
+        {"max_birth_clutter_density": -1.0},
+    ],
 )
 def test_settings_that_could_not_work_are_refused(settings: dict[str, object]) -> None:
     with pytest.raises(ValueError):

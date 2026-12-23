@@ -1,4 +1,4 @@
-r"""Interpolation on Fourier coefficients: private, shared by ``migration`` and ``datachip``.
+r"""Fourier-coefficient interpolation and FFT lengths, shared by ``migration`` and ``datachip``.
 
 The guide page is ``docs/user-guide/07-range-migration.md``.
 
@@ -14,7 +14,12 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import NDArray
 
-__all__ = ["aboutanios_mulgrew", "signed_cycles"]
+__all__ = ["aboutanios_mulgrew", "next_power_of_two", "signed_cycles"]
+
+
+def next_power_of_two(n_at_least: int) -> int:
+    """Return the least power of two at least ``n_at_least``: an FFT length."""
+    return int(2 ** np.ceil(np.log2(n_at_least)))
 
 
 def aboutanios_mulgrew(

@@ -19,8 +19,8 @@ import pytest
 from numpy.typing import NDArray
 from scipy.stats import norm
 
-from radar_forge.scenario import ArcTarget, Scenario, load_scenario
-from radar_forge.trajectory import Arc
+from radar_forge.scenario import Scenario, TrajectoryTarget, load_scenario
+from radar_forge.trajectory import Trajectory
 from radar_forge.verify.multitarget import pair_scores, play
 
 V3 = load_scenario(Path(__file__).resolve().parents[2] / "config" / "scenario_011_cst_sweep.toml")
@@ -45,8 +45,10 @@ def _scene(d: float, n_gate: float, across: bool, seed: int, n_scans: int = 40) 
     else:
         azimuth = np.full(2, math.pi)
         range_m = 20e3 + np.array([-0.5, 0.5]) * d * V3.sensor.range_cell_m
-    arcs = tuple(
-        ArcTarget(f"P{k}", "aircraft", Arc(0.0, (r * math.sin(a), r * math.cos(a)), a, 72.0))
+    trajectories = tuple(
+        TrajectoryTarget(
+            f"P{k}", "aircraft", Trajectory(0.0, (r * math.sin(a), r * math.cos(a)), a, 72.0)
+        )
         for k, (r, a) in enumerate(zip(range_m, azimuth, strict=True))
     )
     disc = dataclasses.replace(
@@ -54,7 +56,7 @@ def _scene(d: float, n_gate: float, across: bool, seed: int, n_scans: int = 40) 
     )
     return dataclasses.replace(
         V3,
-        arcs=arcs,
+        trajectories=trajectories,
         clutter_plots=dataclasses.replace(V3.clutter_plots, components=(disc,)),
         duration_s=n_scans * V3.scan_period_s,
         seed=seed,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Enforce Conventional Commits. Full spec: readability/commit.md
+# Enforce Conventional Commits. Full spec: https://github.com/nyuting/readability/blob/main/rules/commit.md
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_lib.sh
@@ -15,22 +15,28 @@ case "$SUBJECT" in
 esac
 
 TYPES='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
-PATTERN="^(${TYPES})(\([a-z0-9][a-z0-9-]*\))?!?: [^ ].{0,71}$"
+PATTERN="^(${TYPES})(\([a-z0-9][a-z0-9-]*\))?!?: [^ ]"
 
 if ! printf '%s' "$SUBJECT" | grep -qE "$PATTERN"; then
     fail "Commit subject does not follow Conventional Commits." \
          "" \
          "  got:  $SUBJECT" \
          "" \
-         "  form: <type>(<scope>)?: <summary>     (summary ≤ 72 chars, no trailing period)" \
+         "  form: <type>(<scope>)?: <summary>     (no trailing period)" \
          "  type: ${TYPES//|/, }" \
-         "  scope: core, array, raytracing, pipelines, visualisation, docs, ci, deps, hooks" \
+         "  scope: a module (dsp, tracking, pipeline, figures), deps, hooks, readability" \
          "" \
-         "  good: feat(array): add Taylor tapering for planar arrays" \
-         "  good: fix(core): correct 1/R^4 term in the range equation" \
+         "  good: feat(dsp): add the Taylor window" \
+         "  good: fix(propagation): correct 1/R^4 term in the range equation" \
          "  good: docs: document the SI unit suffix convention" \
          "" \
-         "  Full rules: readability/commit.md"
+         "  Full rules: https://github.com/nyuting/readability/blob/main/rules/commit.md"
+fi
+
+# The whole subject, type and scope included, as git log --oneline shows it.
+if [ "${#SUBJECT}" -gt 72 ]; then
+    fail "Commit subject is ${#SUBJECT} characters; the limit is 72, type and scope included." \
+         "  got:  $SUBJECT"
 fi
 
 # A trailing period on the subject is the single most common slip.

@@ -1,6 +1,6 @@
 r"""Package-wide conventions: the import is light, the API explicit, the docs run.
 
-Five rules from ``CLAUDE.md`` and ``readability/code.md`` that hold for the whole
+Five rules from ``CLAUDE.md`` and the readability plugin's ``python.md`` that hold for the whole
 library and no module can test of itself:
 
 * ``import radar_forge`` needs no extra: matplotlib, the ``visualisation`` extra, is imported
@@ -10,7 +10,8 @@ library and no module can test of itself:
 * every docstring example runs and prints what it claims, every export is documented, and no
   docstring holds a control character but a newline (a ``\t`` in a non-raw ``\times``);
 * every ``python`` block of ``docs/user-guide/`` runs, and prints the ``text`` block after it
-  (a last line ``...`` stands for any further lines);
+  (a last line ``...`` stands for any further lines), and a guide table's row for a module
+  starts with that module's summary line;
 * no Markdown equation uses a LaTeX macro that GitHub refuses to render.
 """
 
@@ -275,6 +276,44 @@ def test_guide_example_prints_what_the_guide_shows(source, expected, monkeypatch
         wanted = wanted[:-1]
         printed = printed[: len(wanted)]
     assert printed == wanted
+
+
+def _module_rows() -> list[tuple[str, pathlib.Path, str]]:
+    """Every guide-table row whose first cell names a module, with its last cell."""
+    rows = []
+    for page in sorted((REPO / "docs" / "user-guide").glob("*.md")):
+        for line in page.read_text(encoding="utf-8").splitlines():
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            named = re.fullmatch(r"`([\w/]+\.py)`", cells[0]) if line.startswith("|") else None
+            if named is None:
+                continue
+            module = REPO / "src" / "radar_forge" / named.group(1)
+            rows.append((f"{page.name}:{named.group(1)}", module, cells[-1]))
+    return rows
+
+
+MODULE_ROWS = _module_rows()
+
+
+def test_the_guide_has_module_rows() -> None:
+    """Page 6's table alone has 19; fewer means the parser has stopped finding them."""
+    assert len(MODULE_ROWS) >= 19
+
+
+@pytest.mark.parametrize(
+    ("module", "description"),
+    [(module, description) for _, module, description in MODULE_ROWS],
+    ids=[where for where, _, _ in MODULE_ROWS],
+)
+def test_a_modules_row_in_the_guide_starts_with_its_summary_line(
+    module: pathlib.Path, description: str
+) -> None:
+    """The page and the module say what the module does in the same words."""
+    assert module.is_file(), f"the row names {module}, which does not exist"
+    docstring = ast.get_docstring(ast.parse(module.read_text(encoding="utf-8"))) or ""
+    summary = docstring.split("\n", 1)[0]
+    assert summary, f"{module.name} has no module docstring"
+    assert description.startswith(summary), f"the row should start: {summary}"
 
 
 # GitHub replaces the whole equation with "The following macros are not allowed: ...".

@@ -329,9 +329,9 @@ for the FFT that was taken.
 ## Limits
 
 - The pipeline runs no window and no MTI: `range_doppler_product` leaves both for you to call.
-- A peak read off the map is low by the straddle loss of its offset on each axis, summed in dB:
-  S1's aircraft, 0.30 to 0.40 of a range bin off, loses 1.33 to 2.42 dB
-  (`dsp.straddle_loss_db`). The map does not interpolate it back.
+- A peak read off the map is low by the straddle loss of its offset on each FFT axis (an FMCW
+  map's range, any map's rate), summed in dB: S1's aircraft, 0.30 to 0.40 of a range bin off,
+  loses 1.33 to 2.42 dB (`dsp.straddle_loss_db`). The map does not interpolate it back.
 - `window` returns symmetric weights (`fftbins=False`), SciPy's form for filter design; SciPy and
   Harris give the periodic "DFT-even" form, last point dropped, for spectral analysis. Over 256
   chirps a periodic Hann gains 0.500 and loses 0.017 dB less. The code keeps the form of

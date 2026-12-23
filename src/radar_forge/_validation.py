@@ -1,8 +1,8 @@
-"""Argument checks several modules share: a count, a real number in a range, a type.
+"""Argument checks several modules share: an integer, a count, a real number in a range, a type.
 
 Private. Each check names the argument its caller was passed and the range it accepts, and
-raises ``ValueError`` for a bad value, ``TypeError`` for a bad type (``readability/code.md``,
-"Errors").
+raises ``ValueError`` for a bad value, ``TypeError`` for a bad type (the readability
+plugin's ``python.md``, "Errors").
 """
 
 from __future__ import annotations
@@ -14,22 +14,29 @@ from types import UnionType
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["count", "generator", "instance", "real", "reals"]
+__all__ = ["count", "generator", "instance", "integer", "real", "reals"]
 
 
-def count(name: str, value: object, *, minimum: int = 1) -> int:
-    """Return ``value`` as an ``int``: a Python or NumPy integer of at least ``minimum``.
+def integer(name: str, value: object, accepted: str) -> int:
+    """Return ``value`` as an ``int``: a Python or NumPy integer, or a 0-d integer array.
 
-    ``2.5``, NaN, infinity, a string or a bool raise ``TypeError``.
+    ``16.0``, ``2.5``, NaN, infinity, a string or a bool raise ``TypeError``; ``accepted`` says
+    in the message which integers the caller takes (a fold factor: any).
     """
-    msg = f"{name} must be an integer, {minimum} <= {name}; got {value!r}."
+    msg = f"{name} must be an integer, {accepted}; got {value!r}."
     if isinstance(value, bool | np.bool_):
         raise TypeError(msg)
     try:
-        whole = operator.index(value)  # type: ignore[arg-type]  # the TypeError is the check
+        return operator.index(value)  # type: ignore[arg-type]  # the TypeError is the check
     except TypeError as error:
         raise TypeError(msg) from error
+
+
+def count(name: str, value: object, *, minimum: int = 1) -> int:
+    """Return ``value`` as an ``int``, as :func:`integer` does, of at least ``minimum``."""
+    whole = integer(name, value, f"{minimum} <= {name}")
     if whole < minimum:
+        msg = f"{name} must be an integer, {minimum} <= {name}; got {value!r}."
         raise ValueError(msg)
     return whole
 

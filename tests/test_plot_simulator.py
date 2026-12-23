@@ -2,7 +2,7 @@
 
 Ground truth is closed form where there is one (a disc's volume in m rad), a binomial or
 Poisson interval for every random draw, and the scene's own encounter table and notch
-fractions, which the configured arcs must regenerate.
+fractions, which the configured trajectories must regenerate.
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ from radar_forge.plot_simulator import (
     detect,
     detection_probability,
     measure,
-    plot_scans,
     poisson_clutter_plots,
     resolve,
+    simulate_scans,
 )
 from radar_forge.scenario import load_scenario
 
@@ -169,7 +169,7 @@ def test_fixed_discretes_are_the_same_points_every_run_and_detected_half_the_tim
 def test_a_plot_level_scan_holds_its_echoes_clutter_and_discretes() -> None:
     """One V4 scan: every plot timed within its scan and batched by its azimuth."""
     scenario = load_scenario(TERMINAL)
-    plot_scan = next(plot_scans(scenario, n_scans=1))
+    plot_scan = next(simulate_scans(scenario, n_scans=1))
     assert scenario.sensor is not None
     period_s = scenario.scan_period_s
     assert np.all((plot_scan.time_s >= 0.0) & (plot_scan.time_s < period_s))
@@ -211,9 +211,11 @@ def test_the_scene_regenerates_its_closest_approaches(encounter: tuple) -> None:
     start.
     """
     (first, second), min_d, at_s, gap_m, angle_deg, n_scans = encounter
-    arcs = {target.name: target.arc for target in load_scenario(TERMINAL).arcs}
+    trajectories = {
+        target.name: target.trajectory for target in load_scenario(TERMINAL).trajectories
+    }
     grid_s = np.arange(0.0, 600.0001, 0.1)
-    (a_m, a_v), (b_m, b_v) = arcs[first].state(grid_s), arcs[second].state(grid_s)
+    (a_m, a_v), (b_m, b_v) = trajectories[first].state(grid_s), trajectories[second].state(grid_s)
     d = _distance(a_m, b_m)
     k = int(np.flatnonzero(d <= np.nanmin(d) + 1e-9)[0])
     assert round(float(d[k]), 2) == min_d
@@ -226,11 +228,15 @@ def test_the_scene_regenerates_its_closest_approaches(encounter: tuple) -> None:
     for scan in range(125):
         time_s = 4.8 * scan
         for _ in range(3):
-            middle = (arcs[first].state(time_s)[0] + arcs[second].state(time_s)[0]) / 2
+            middle = (
+                trajectories[first].state(time_s)[0] + trajectories[second].state(time_s)[0]
+            ) / 2
             time_s = (
                 4.8 * scan + float(east_north_to_range_azimuth_rad(middle)[1]) / (2 * np.pi) * 4.8
             )
-        separation = _distance(arcs[first].state(time_s)[0], arcs[second].state(time_s)[0])
+        separation = _distance(
+            trajectories[first].state(time_s)[0], trajectories[second].state(time_s)[0]
+        )
         seen += bool(np.exp(-(separation**2) / 2) > 0.5)
     assert seen == n_scans
 
@@ -238,8 +244,8 @@ def test_the_scene_regenerates_its_closest_approaches(encounter: tuple) -> None:
 def test_the_scene_regenerates_its_notch_fractions() -> None:
     """The fraction of each aircraft's life with |range rate| < 4 m/s, to 0.001."""
     grid_s = np.arange(0.0, 600.0001, 0.1)
-    for target in load_scenario(TERMINAL).arcs:
-        position_m, velocity_mps = target.arc.state(grid_s)
+    for target in load_scenario(TERMINAL).trajectories:
+        position_m, velocity_mps = target.trajectory.state(grid_s)
         alive = np.isfinite(position_m[:, 0])
         rate = np.sum(position_m * velocity_mps, axis=1)[alive] / np.linalg.norm(
             position_m[alive], axis=1

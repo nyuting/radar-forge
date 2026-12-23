@@ -18,11 +18,11 @@ Two mechanisms keep that from happening:
 1. Every constant is annotated :data:`typing.Final`, so ``mypy`` rejects any
    reassignment — including ``radar_forge.constants.SPEED_OF_LIGHT_MPS = 3e8``
    from another module.
-2. ``readability/check_code.py`` (run by the pre-commit and pre-push hooks)
+2. ``readability-code``'s ``constants`` check (run by the pre-commit and pre-push hooks)
    rejects any *other* file that assigns one of these names, and rejects the
    literal values appearing anywhere outside this module.
 
-Names follow the unit-suffix convention in ``readability/code.md``.
+Names follow the unit-suffix convention in ``readability/own-rules.md``.
 
 References
 ----------

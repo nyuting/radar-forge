@@ -1,4 +1,4 @@
-r"""The clutter map: the false-plot density per (m rad) per scan, estimated from the plots.
+r"""The clutter map: the clutter density per (m rad) per scan, learnt from the plots.
 
 A rotating radar's tracker reads it in place of the scene's own density
 (``[tracking] clutter_density_source = "map"``).

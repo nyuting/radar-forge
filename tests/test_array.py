@@ -18,6 +18,7 @@ import pytest
 from radar_forge import verify
 from radar_forge.array import (
     ArrayGeometry,
+    _array_axes,
     apply_weights,
     beam_power,
     conventional_weights,
@@ -34,7 +35,7 @@ from radar_forge.array import (
     subarray,
     uniform_linear_array,
 )
-from radar_forge.coordinates import directions_unit
+from radar_forge.coordinates import directions_unit, enu_to_range_azimuth_elevation_rad
 from radar_forge.pipeline import range_doppler_product, synthesise
 from radar_forge.propagation import line_of_sight_paths
 from radar_forge.radar import Radar, Receiver, Site, TargetGeometry, Transmitter
@@ -87,6 +88,22 @@ def test_steering_phase_is_each_elements_own_path_phase_to_a_far_target():
     np.testing.assert_allclose(np.angle(a * np.exp(-1j * path_phase)), 0.0, atol=1e-5)
 
 
+@pytest.mark.parametrize("wavelength_m", [0.0, np.nan, np.inf, -WAVELENGTH_M])
+def test_steering_vectors_refuse_a_wavelength_not_finite_and_positive(wavelength_m):
+    """A negative wavelength conjugated the steering vector; 0, NaN or inf gave nonsense phases."""
+    with pytest.raises(ValueError, match="0 < wavelength_m"):
+        steering_vectors(ULA, _toward(0.3), wavelength_m)
+
+
+@pytest.mark.parametrize(
+    "directions", [np.array([[np.nan, 1.0, 0.0]]), np.array([[0.0, np.inf, 0.0]]), np.ones((2, 2))]
+)
+def test_steering_vectors_refuse_directions_not_finite_n_by_3(directions):
+    """NaN or inf directions gave NaN entries; (n, 2) failed in numpy's matmul."""
+    with pytest.raises(ValueError, match="directions"):
+        steering_vectors(ULA, directions, WAVELENGTH_M)
+
+
 def test_azimuth_from_boresight_is_the_bearing_less_the_boresight_without_tilt():
     """With no tilt, the array-frame azimuth is the bearing minus 235.795 deg."""
     bearing_deg = np.array([200.0, 235.795, 250.0, 300.0])
@@ -110,6 +127,48 @@ def test_rayleigh_width_is_one_eighth_for_sixteen_elements_at_half_a_wavelength(
     assert rayleigh_width(ULA, WAVELENGTH_M) == pytest.approx(0.125, rel=1e-12)
 
 
+@pytest.mark.parametrize("bad_count", [2.5, True])
+@pytest.mark.parametrize(
+    ("name", "call"),
+    [
+        ("n_rx", lambda n: uniform_linear_array(n, 0.5, WAVELENGTH_M)),
+        ("n_subarray_elements", lambda n: spatial_smoothing(np.eye(16), n)),
+        ("n_elements", lambda n: subarray(ULA, n)),
+    ],
+)
+def test_a_count_refuses_a_fraction_or_a_bool_naming_itself(name, call, bad_count):
+    """2.5 elements raised numpy's TypeError or IndexError, and True passed as one element."""
+    with pytest.raises(TypeError, match=name):
+        call(bad_count)
+
+
+def test_a_count_takes_a_numpy_integer():
+    """np.int64, as an index arithmetic gives it, is a count like int."""
+    assert uniform_linear_array(np.int64(4), 0.5, WAVELENGTH_M).n_rx == 4
+    assert subarray(ULA, np.int64(4)).n_rx == 4
+    assert spatial_smoothing(np.eye(16), np.int64(4)).shape == (4, 4)
+
+
+@pytest.mark.parametrize(
+    ("name", "build"),
+    [
+        ("element_positions_m", lambda: ArrayGeometry(np.array([[0.0, 0.0, 0.0], [np.nan, 0, 0]]))),
+        ("boresight_azimuth_deg", lambda: ArrayGeometry(np.zeros((2, 3)), np.nan)),
+        ("boresight_elevation_deg", lambda: ArrayGeometry(np.zeros((2, 3)), 0.0, np.inf)),
+        ("spacing_wavelengths", lambda: uniform_linear_array(4, np.inf, WAVELENGTH_M)),
+        ("0 < wavelength_m", lambda: uniform_linear_array(4, 0.5, np.nan)),
+        ("wavelength_m", lambda: uniform_linear_array(4, 0.5, np.inf)),
+        ("wavelength_m", lambda: rayleigh_width(ULA, 0.0)),
+        ("0 < wavelength_m", lambda: rayleigh_width(ULA, np.nan)),
+        ("along x", lambda: rayleigh_width(ArrayGeometry(np.zeros((2, 3))), WAVELENGTH_M)),
+    ],
+)
+def test_geometry_refuses_non_finite_values_and_a_width_with_no_spread_along_x(name, build):
+    """NaN or infinite geometry built silently; elements all at one x divided by zero."""
+    with pytest.raises(ValueError, match=name):
+        build()
+
+
 def test_sample_covariance_conjugates_the_second_index():
     """R = mean of x x^H: entry (i, j) is x_i x_j*, tested on a non-symmetric steering vector."""
     a = steering_vectors(ULA, _toward(0.3), WAVELENGTH_M)[:, 0]
@@ -118,6 +177,29 @@ def test_sample_covariance_conjugates_the_second_index():
     power = np.mean(np.abs([2.0, 1j, -1.5]) ** 2)
     np.testing.assert_allclose(r, power * np.outer(a, a.conj()), rtol=1e-12)
     assert r[0, 1] == pytest.approx(power * a[0] * np.conj(a[1]), rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("match", "call"),
+    [
+        ("covariance", lambda: spatial_smoothing(np.ones((16, 15)), 4)),
+        ("covariance", lambda: spatial_smoothing(np.ones((2, 16, 16)), 4)),
+        ("snapshots", lambda: sample_covariance(np.ones((2, 3, 16)))),
+        ("snapshots", lambda: sample_covariance(np.ones((0, 16)))),
+        ("covariance", lambda: beam_power(np.ones(16), np.ones(16))),
+        ("covariance must be", lambda: forward_backward_average(np.ones((16, 15)), ULA)),
+        ("covariance", lambda: mvdr_weights(np.ones(16), np.ones((16, 1)))),
+        ("covariance", lambda: mvdr_weights(np.eye(15), np.ones((16, 1)))),
+        ("weights' rows", lambda: beam_power(np.ones(16), np.eye(15))),
+        ("weights", lambda: beam_power(1.0, np.eye(16))),
+        ("snapshots", lambda: sample_covariance(np.ones((5, 0)))),
+        ("covariance", lambda: spatial_smoothing(np.ones((0, 0)), 1)),
+    ],
+)
+def test_covariance_functions_refuse_a_wrong_shape_naming_the_argument(match, call):
+    """Non-square, stacked or empty inputs ran on silently, or blamed centro-symmetry."""
+    with pytest.raises(ValueError, match=match):
+        call()
 
 
 def test_spatial_smoothing_of_one_source_is_its_subarrays_covariance():
@@ -152,6 +234,14 @@ def test_mvdr_is_distortionless_and_white_noise_mvdr_is_the_conventional_beam():
     assert np.all(beam_power(w, r) < beam_power(conventional_weights(a), r))
 
 
+@pytest.mark.parametrize("loading_w", [-1.0, np.nan, np.inf])
+def test_mvdr_refuses_a_negative_or_non_finite_diagonal_loading(loading_w):
+    """A negative or NaN loading returned finite weights that minimise nothing."""
+    a = steering_vectors(ULA, _toward(0.1), WAVELENGTH_M)
+    with pytest.raises(ValueError, match="diagonal_loading_w"):
+        mvdr_weights(2.0 * np.eye(16), a, diagonal_loading_w=loading_w)
+
+
 def test_apply_weights_forms_w_hermitian_x_along_the_channel_axis():
     """y = w^H x along the last axis, or a named one."""
     rng = np.random.default_rng(6)
@@ -172,6 +262,86 @@ def test_offset_direction_cosine_moves_u_and_keeps_the_array_frame_elevation():
     np.testing.assert_allclose(moved[:, 1], aoa_rad[:, 1], rtol=1e-12)
     with pytest.raises(ValueError, match="visible region"):
         offset_direction_cosine(ULA, aoa_rad, 1.5)
+
+
+def test_offset_direction_cosine_folds_a_tiny_negative_azimuth_to_zero_not_two_pi():
+    """np.mod(-1e-17, 2 pi) is 2 pi; the half-open fold gives 0."""
+    level = uniform_linear_array(8, 0.5, WAVELENGTH_M)
+    azimuth_rad = offset_direction_cosine(level, np.array([[-1e-17, 0.0]]), 0.0)[0, 0]
+    assert 0.0 <= azimuth_rad < 2.0 * np.pi
+
+
+def test_offset_direction_cosine_keeps_an_elevation_near_zenith_at_offset_zero():
+    """On an array facing the zenith, arcsin of the up component loses 4.8e-11 rad at 89.9999 deg.
+
+    atan2 loses nothing.
+    """
+    zenith_facing = uniform_linear_array(8, 0.5, WAVELENGTH_M, boresight_elevation_deg=89.99)
+    steep_rad = np.radians([[10.0, 89.9999]])
+    moved_rad = offset_direction_cosine(zenith_facing, steep_rad, 0.0)
+    # A few float64 operations on a well-conditioned vector: 1e-14 rad.
+    np.testing.assert_allclose(moved_rad[:, 1], steep_rad[:, 1], rtol=0, atol=1e-14)
+
+
+@pytest.mark.parametrize(
+    ("aoa_rad", "offset", "match"),
+    [
+        (np.radians([[170.0, 5.0]]), 0.0, "behind the array"),
+        # y = -2e-12, just past the 1e-12 tolerance.
+        (np.array([[np.pi / 2 + 2e-12, 0.0]]), 0.0, "behind the array"),
+        (np.array([[np.nan, 0.1]]), 0.0, "aoa_rad"),
+        (np.array([[np.inf, 0.1]]), 0.0, "aoa_rad"),
+        (np.array([[0.1, -np.inf]]), 0.0, "aoa_rad"),
+        (np.zeros((2, 3)), 0.0, "aoa_rad"),
+        (np.zeros(3), 0.0, "aoa_rad"),
+        (np.zeros((1, 2)), np.nan, "offset must be"),
+        (np.zeros((1, 2)), np.inf, "offset must be"),
+    ],
+)
+def test_offset_direction_cosine_refuses_behind_non_finite_or_misshapen_input(
+    aoa_rad, offset, match
+):
+    """(170, 5) deg on a north-facing array is behind it; mirroring it to (10, 5) is wrong."""
+    with pytest.raises(ValueError, match=match):
+        offset_direction_cosine(uniform_linear_array(8, 0.5, WAVELENGTH_M), aoa_rad, offset)
+
+
+def test_offset_direction_cosine_takes_a_direction_within_the_tolerance_of_the_face():
+    """y = -0.5e-12 is round-off of a direction in the face: taken, and mirrored onto it."""
+    level = uniform_linear_array(8, 0.5, WAVELENGTH_M)
+    moved_rad = offset_direction_cosine(level, np.array([[np.pi / 2 + 0.5e-12, 0.0]]), 0.0)
+    # 0.5e-12 rad from the face, folded to y >= 0: within 1e-11 rad of due east.
+    np.testing.assert_allclose(moved_rad, [[np.pi / 2, 0.0]], atol=1e-11)
+
+
+@pytest.mark.parametrize("aoa_rad", [np.zeros((2, 3)), np.zeros(3), np.array([[np.nan, 0.1]])])
+def test_direction_cosine_refuses_aoa_not_finite_n_by_2(aoa_rad):
+    """(n, 3) read its first two columns as angles; NaN gave a NaN cosine."""
+    with pytest.raises(ValueError, match="aoa_rad"):
+        direction_cosine(ULA, aoa_rad)
+
+
+def test_offset_direction_cosine_takes_an_endfire_direction_whose_y_rounds_below_zero():
+    """Compass azimuth 270 deg is in the face of a north-facing array: y = cos 270 deg ~ -2e-16."""
+    level = uniform_linear_array(8, 0.5, WAVELENGTH_M)
+    moved_rad = offset_direction_cosine(level, np.radians([[270.0, 0.0]]), 0.5)
+    # u = -1 + 0.5 in the horizontal plane is 30 deg left of boresight: a few float64 operations.
+    np.testing.assert_allclose(moved_rad, np.radians([[330.0, 0.0]]), rtol=1e-12, atol=1e-14)
+
+
+def test_offset_direction_cosine_takes_every_in_face_direction_of_a_tilted_array():
+    """On a tilted array, u_x^2 + u_z^2 of a direction in the face rounds a hair past 1."""
+    tilted = uniform_linear_array(
+        8, 0.5, WAVELENGTH_M, boresight_azimuth_deg=120.0, boresight_elevation_deg=20.0
+    )
+    angle_rad = np.linspace(-np.pi / 2, np.pi / 2, 2001)
+    in_face = np.stack([np.cos(angle_rad), np.zeros_like(angle_rad), np.sin(angle_rad)], axis=-1)
+    _, azimuth_rad, elevation_rad = enu_to_range_azimuth_elevation_rad(
+        in_face @ _array_axes(tilted)
+    )
+    moved = offset_direction_cosine(tilted, np.stack([azimuth_rad, elevation_rad], axis=-1), 0.0)
+    # Offset 0 gives the direction back: a few float64 operations on unit vectors.
+    np.testing.assert_allclose(direction_cosine(tilted, moved), in_face[:, 0], atol=1e-12)
 
 
 # The generators' channel axis: a small FMCW radar and a pulsed one, two paths.

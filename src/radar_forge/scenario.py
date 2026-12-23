@@ -8,11 +8,12 @@ is read by :mod:`radar_forge.verify`. A pulsed ``[[burst]]`` may record a range 
 ``[migration]`` corrects range migration (:mod:`radar_forge.migration`). A noise burst adds
 ``[leakage]``, ``[[clutter]]``, ``[transmitter_distortion]`` and ``[cancellation]``. A
 plot-level scenario (scenario 011) has a ``[sensor]`` instead of the site, bursts and
-receiver, ``[[target]] kind = "arc"`` trajectories and ``[clutter_plots]``. An FMCW radar may
-receive on ``[receive_array]``, with scenario 006's ``[second_aircraft]`` and ``[doa]``. Each
-table's settings class lives in :mod:`radar_forge.settings`. :func:`load_scenario` refuses an
-unknown table, key or value type, so a typo is never silently ignored. :func:`truth_geometry`
-gives the unfolded truth: bistatic range :math:`R_T + R_R` and its rate, positive receding.
+receiver, ``[[target]]`` tables of ``kind = "trajectory"`` and ``[clutter_plots]``. An FMCW
+radar may receive on ``[receive_array]``, with scenario 006's ``[second_aircraft]`` and
+``[doa]``. Each table's settings class lives in :mod:`radar_forge.settings`.
+:func:`load_scenario` refuses an unknown table, key or value type, so a typo is never silently
+ignored. :func:`truth_geometry` gives the unfolded truth: bistatic range :math:`R_T + R_R` and
+its rate, positive receding.
 
 References
 ----------
@@ -45,7 +46,6 @@ from radar_forge.plot_simulator import ClutterComponent, FixedDiscretes
 from radar_forge.propagation import dbsm_to_m2
 from radar_forge.radar import Radar, Receiver, Site, TargetGeometry, Transmitter
 from radar_forge.settings import (
-    ArcTarget,
     CancellationSettings,
     ClutterPlotSettings,
     ClutterSettings,
@@ -59,9 +59,10 @@ from radar_forge.settings import (
     SensorSettings,
     Target,
     TrackingSettings,
+    TrajectoryTarget,
 )
 from radar_forge.signal import RangeGate
-from radar_forge.trajectory import Arc, Leg
+from radar_forge.trajectory import Leg, Trajectory
 
 __all__ = [
     "RangeGate",
@@ -111,16 +112,18 @@ class Scenario:
     transmitter_distortion: DistortionSettings | None = None
     cancellation: CancellationSettings | None = None
     sensor: SensorSettings | None = None
-    arcs: tuple[ArcTarget, ...] = ()
+    trajectories: tuple[TrajectoryTarget, ...] = ()
     clutter_plots: ClutterPlotSettings = field(default_factory=ClutterPlotSettings)
     receive_array: ReceiveArraySettings | None = None
     second_aircraft: SecondAircraftSettings | None = None
     doa: DoaSettings | None = None
 
     def __post_init__(self) -> None:
-        """Reject a scenario that could not run."""
+        """Reject a scenario that cannot run."""
         bursts = len(self.radars)
-        plot_level = self.sensor is not None and bursts == 0 and self.arcs and not self.targets
+        plot_level = (
+            self.sensor is not None and bursts == 0 and self.trajectories and not self.targets
+        )
         if not plot_level and not (
             1 <= bursts <= 2
             and len(self.n_pulses_per_burst) == bursts
@@ -205,9 +208,10 @@ class Scenario:
                 msg = "[second_aircraft] and [doa] need a [receive_array]."
                 raise ValueError(msg)
             return
-        # migration.pulse_compress streams a whole-PRI cube as one row: it has no channel axis.
+        # The noise chain has one channel. The pulsed chain's functions keep a channel axis, but
+        # no scenario has run one end to end, so the loader refuses it too.
         if any(radar.transmitter.waveform != "fmcw" for radar in self.radars):
-            msg = "[receive_array] needs FMCW bursts: the pulsed and noise chains are one channel."
+            msg = "[receive_array] needs FMCW bursts: a scenario runs an array on FMCW only."
             raise ValueError(msg)
         if self.second_aircraft is not None and not self.radar.is_monostatic:
             msg = "[second_aircraft] is placed at the first target's range: monostatic only."
@@ -368,12 +372,12 @@ def _gate(burst: Mapping[str, Any]) -> RangeGate:
     return RangeGate(float(burst.get("range_gate_start_m", 0.0)), n_samples)
 
 
-def _arc_target(table: Mapping[str, Any]) -> ArcTarget:
-    """Build one ``[[target]] kind = "arc"``; each leg is straight, turning or accelerating."""
+def _trajectory_target(table: Mapping[str, Any]) -> TrajectoryTarget:
+    """Build one ``[[target]] kind = "trajectory"``; each leg is straight, turns or accelerates."""
     keys = {"name", "kind", "class", "start_time_s", "position_enu_m", "heading_deg", "speed_mps"}
     values = _keys(table, keys | {"legs", "repeat"}, "target")
-    if values.get("kind") != "arc" or values.get("class") not in ("aircraft", "bird"):
-        msg = f'target {values.get("name")!r} needs kind = "arc" and class aircraft or bird.'
+    if values.get("kind") != "trajectory" or values.get("class") not in ("aircraft", "bird"):
+        msg = f'target {values.get("name")!r} needs kind = "trajectory" and class aircraft or bird.'
         raise ValueError(msg)
     legs = []
     for entry in values.get("legs", []):
@@ -383,8 +387,10 @@ def _arc_target(table: Mapping[str, Any]) -> ArcTarget:
     east_m, north_m = (float(v) for v in values["position_enu_m"])
     heading_rad, speed_mps = math.radians(values["heading_deg"]), float(values["speed_mps"])
     start_s, repeat = float(values.get("start_time_s", 0.0)), int(values.get("repeat", 1))
-    arc = Arc(start_s, (east_m, north_m), heading_rad, speed_mps, tuple(legs) * repeat)
-    return ArcTarget(str(values["name"]), values["class"], arc)
+    trajectory = Trajectory(
+        start_s, (east_m, north_m), heading_rad, speed_mps, tuple(legs) * repeat
+    )
+    return TrajectoryTarget(str(values["name"]), values["class"], trajectory)
 
 
 def _clutter_plots(table: Mapping[str, Any]) -> ClutterPlotSettings:
@@ -407,7 +413,7 @@ def _clutter_plots(table: Mapping[str, Any]) -> ClutterPlotSettings:
 
 
 def _plot_level(document: Mapping[str, Any], path: Path) -> Scenario:
-    """Build a plot-level scenario: ``[sensor]``, arc targets and ``[clutter_plots]``."""
+    """Build a plot-level scenario: ``[sensor]``, trajectory targets and ``[clutter_plots]``."""
     allowed = {"scenario", "target", "scans", "sensor", "clutter_plots", "tracking", "verify"}
     if set(document) - allowed or {"scenario", "target", "scans"} - set(document):
         msg = f"{path}: a [sensor] scenario has tables {sorted(allowed)}; got {sorted(document)}."
@@ -429,7 +435,7 @@ def _plot_level(document: Mapping[str, Any], path: Path) -> Scenario:
         tracking=None if tracking is None else _settings(TrackingSettings, tracking, "tracking"),
         verify=dict(document.get("verify", {})),
         sensor=sensor,
-        arcs=tuple(_arc_target(t) for t in document["target"]),
+        trajectories=tuple(_trajectory_target(t) for t in document["target"]),
         clutter_plots=_clutter_plots(document.get("clutter_plots", {})),
     )
 

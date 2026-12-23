@@ -3,10 +3,10 @@ r"""The settings a scenario's TOML tables hold: one frozen dataclass a table, ch
 :mod:`radar_forge.scenario` reads a TOML file into these and assembles the
 :class:`~radar_forge.scenario.Scenario`; each class names its table and validates its own keys'
 values, so a bad value is refused by name before anything runs. :class:`Target` and
-:class:`ArcTarget` are a ``[[target]]``'s two kinds; the rest set detection, tracking, a plot-level
-sensor and its clutter, range-migration correction, and a noise radar's leakage, near clutter,
-transmitter distortion and canceller; scenario 006's, an FMCW radar's receive array, the second
-aircraft built from the first, and the DOA estimators.
+:class:`TrajectoryTarget` are a ``[[target]]``'s two kinds; the rest set detection, tracking, a
+plot-level sensor and its clutter, range-migration correction, and a noise radar's leakage, near
+clutter, transmitter distortion and canceller; scenario 006's, an FMCW radar's receive array, the
+second aircraft built from the first, and the DOA estimators.
 """
 
 from __future__ import annotations
@@ -25,10 +25,9 @@ from radar_forge.doa import label_parts
 from radar_forge.plot_simulator import ClutterComponent, FixedDiscretes
 from radar_forge.propagation import dbsm_to_m2
 from radar_forge.tracking.hypotheses import CONFIRM_SCORE, DELETE_DROP
-from radar_forge.trajectory import Arc
+from radar_forge.trajectory import Trajectory
 
 __all__ = [
-    "ArcTarget",
     "CancellationSettings",
     "ClutterPlotSettings",
     "ClutterSettings",
@@ -42,6 +41,7 @@ __all__ = [
     "SensorSettings",
     "Target",
     "TrackingSettings",
+    "TrajectoryTarget",
 ]
 
 
@@ -117,15 +117,16 @@ class TrackingSettings:
     ``range_only_retry`` offers each track range alone when range and rate fail the gate; it
     mixes measurement dimensions, so it needs ``cost = "negative_log_likelihood_ratio"``.
     ``initiator`` is ``"direct"`` or ``"range_only"`` for an IQ scenario and
-    ``"debiased_spherical"`` for a plot-level one. ``detection_probability`` given, GNN
-    leaves unassigned any pair costlier than ln(P_D / (1 - P_D P_G)); JPDA, MHT and PMBM need it.
+    ``"spherical"`` for a plot-level one. ``detection_probability`` given, GNN
+    leaves unassigned any pair costlier than ln(P_D / (1 - P_D P_G)), a likelihood-ratio cost,
+    so GNN then needs the ratio cost; JPDA, MHT and PMBM need ``detection_probability``.
     """
 
     linearisation: Literal["taylor", "unscented"] = "unscented"
     white_noise: Literal["continuous", "discrete"] = "continuous"
     sigma_acceleration_mps2: float = 8.0
     acceleration_correlation_time_s: float = 1.0
-    initiator: Literal["direct", "range_only", "debiased_spherical"] = "direct"
+    initiator: Literal["direct", "range_only", "spherical"] = "direct"
     cost: Literal["nis", "negative_log_likelihood_ratio"] = "nis"
     assignment: Literal["confirmed_first", "joint"] = "confirmed_first"
     range_only_retry: bool = False
@@ -153,7 +154,7 @@ class TrackingSettings:
     initial_speed_sigma_mps: float = 150.0
     max_position_sigma_m: float = np.inf
     # Scenario 011b: MHT's tree, PMBM's births and pruning, cues at the truth, and further
-    # trackers to score beside the configured one (scan_tracker.VARIANTS, or "pmbm").
+    # trackers to score beside the configured one (scenario_tracker.VARIANTS, or "pmbm").
     k_best: int = 10
     n_scan_depth: int = 3
     confirm_score: float = CONFIRM_SCORE
@@ -166,7 +167,7 @@ class TrackingSettings:
     trackers: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        """Refuse track-aided unfolding behind a folded seed, and existence without JPDA."""
+        """Refuse a folded seed for track-aided unfolding, JIPDA off JPDA, a GNN cut under NIS."""
         names = ("gnn", "jpda", "jpda_star", "set", "jipda", "mht", "pmbm")
         if not set(self.trackers) <= set(names) or len(set(self.trackers)) < len(self.trackers):
             msg = f"[tracking] trackers must be distinct names among {list(names)}."
@@ -179,6 +180,14 @@ class TrackingSettings:
             raise ValueError(msg)
         if self.existence and self.association != "jpda":
             msg = '[tracking] existence = true is JIPDA: it needs association = "jpda".'
+            raise ValueError(msg)
+        gnn = self.association == "gnn" or "gnn" in self.trackers
+        if gnn and self.detection_probability is not None and self.cost == "nis":
+            msg = (
+                "[tracking] detection_probability gives GNN the cut ln(P_D / (1 - P_D P_G)), a "
+                'likelihood-ratio cost: use cost = "negative_log_likelihood_ratio" with it, '
+                'not cost = "nis".'
+            )
             raise ValueError(msg)
         if len(self.mode_sigma_acceleration_mps2) != 3 or len(self.sojourn_time_s) != 3:
             msg = "[tracking] the IMM's modes are quiet, turn and agile: give three values each."
@@ -209,12 +218,12 @@ class SensorSettings:
 
 
 @dataclass(frozen=True)
-class ArcTarget:
-    """One ``[[target]] kind = "arc"``: its class (``aircraft`` or ``bird``) and trajectory."""
+class TrajectoryTarget:
+    """One ``[[target]] kind = "trajectory"``: its class (``aircraft`` or ``bird``) and path."""
 
     name: str
     target_class: Literal["aircraft", "bird"]
-    arc: Arc
+    trajectory: Trajectory
 
 
 @dataclass(frozen=True)

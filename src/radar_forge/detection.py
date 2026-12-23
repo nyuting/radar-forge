@@ -368,10 +368,15 @@ def _noise_estimate_w(
 
     n_kept = in_map_count(footprint)
     if variant == "os":
-        # OS: the rank-th smallest reference cell (Rohling [4]).
+        # OS: the rank-th smallest reference cell (Rohling [4]). A leading length-1 axis: on a
+        # 1-D array SciPy's rank filter takes a fast path that ranks the whole window, guard
+        # cells and the cell under test included.
         rank_w = ndimage.rank_filter(
-            padded_w, rank - 1, footprint=footprint[line_axes], mode="constant"
-        )
+            padded_w[np.newaxis],
+            rank - 1,
+            footprint=footprint[line_axes][np.newaxis],
+            mode="constant",
+        )[0]
         return rank_w[crop], n_kept
     if variant == "ca":
         # CA: the mean of the reference cells kept (Finn and Johnson [1]).

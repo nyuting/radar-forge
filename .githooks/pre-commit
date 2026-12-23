@@ -11,6 +11,8 @@ HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(git rev-parse --show-toplevel)"
 
 PY_FILES="$(staged_files py)"
+# `make lint` formats the code blocks of Markdown files too, so the hook checks them as well.
+FORMAT_FILES="$(staged_files py; staged_files md)"
 ALL_FILES="$(staged_files)"
 
 [ -z "$ALL_FILES" ] && exit 0
@@ -20,18 +22,20 @@ require_uv
 # --- 1. Formatting ---------------------------------------------------------
 # `--check` rather than an in-place rewrite: auto-fixing would leave the index
 # disagreeing with the worktree, which silently commits unreviewed content.
-if [ -n "$PY_FILES" ]; then
-    if ! echo "$PY_FILES" | xargs uv run ruff format --check --quiet; then
-        fail "Some staged Python files are not formatted." \
+if [ -n "$FORMAT_FILES" ]; then
+    if ! echo "$FORMAT_FILES" | xargs uv run ruff format --check --quiet; then
+        fail "Some staged Python or Markdown files are not formatted." \
              "Fix:  make fmt   (then re-stage with: git add -u)"
     fi
     ok "ruff format"
+fi
 
+if [ -n "$PY_FILES" ]; then
     # --- 2. Lint -----------------------------------------------------------
     if ! echo "$PY_FILES" | xargs uv run ruff check; then
         fail "Ruff found lint errors in staged Python files." \
              "Many are auto-fixable:  make fmt" \
-             "See readability/code.md for the rules and why they are on."
+             "See [tool.ruff] in pyproject.toml for the rules and why they are on."
     fi
     ok "ruff check"
 fi
@@ -46,7 +50,7 @@ while IFS= read -r f; do
     if [ "$size" -gt "$MAX_BYTES" ]; then
         fail "'$f' is $((size / 1024)) KiB, over the 1 MiB limit." \
              "Simulation output does not belong in git — regenerate it instead." \
-             "Small golden reference arrays go in tests/data/golden/ (see readability/test.md)."
+             "Small golden reference arrays go in tests/data/golden/ (see readability/own-rules.md)."
     fi
     case "$f" in
         tests/data/golden/*) ;;
@@ -86,5 +90,5 @@ if [ -n "$NB_FILES" ]; then
 fi
 
 # --- 6. Repo conventions ---------------------------------------------------
-uv run python "${ROOT}/readability/check_text.py" || exit 1
-uv run python "${ROOT}/readability/check_code.py" --staged || exit 1
+uv run readability-text || exit 1
+uv run readability-code --staged || exit 1

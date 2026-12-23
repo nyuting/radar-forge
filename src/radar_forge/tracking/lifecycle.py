@@ -1,9 +1,6 @@
 r"""When a track is confirmed or deleted: M-of-N with miss counts, or by existence (JIPDA).
 
-:class:`LifecyclePolicy` holds every M-of-N setting, the re-acquisition window and
-covariance-based deletion (tracker-001 §5.4); :class:`ExistencePolicy` confirms and deletes by
-the probability that a track's target exists. :func:`m_of_n` and :func:`by_existence` move a
-bank's statuses by them; :class:`~radar_forge.tracking.tracker.Tracker` applies them each scan.
+The guide page is ``docs/user-guide/06-tracking.md``.
 
 References
 ----------
@@ -21,21 +18,26 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from radar_forge.tracking.filters import TrackStatus
+from radar_forge.tracking.bank import TrackStatus
 
 __all__ = ["ExistencePolicy", "LifecyclePolicy", "by_existence", "m_of_n"]
 
 
 @dataclass(frozen=True)
 class LifecyclePolicy:
-    """When a track is confirmed (M hits in its first N scans) or deleted.
+    """When a track is confirmed or deleted.
 
-    ``n_reacquire_misses`` extra misses in a row are allowed a confirmed track only.
-    ``reacquire_reset`` names coordinates whose variances return to the prior, and
-    cross-covariances to zero, on the miss that opens re-acquisition (tracker-001 §5.4).
+    A tentative track is confirmed on its ``n_confirm_hits``-th hit (M) within its first
+    ``n_confirm_scans`` (N) scans, and deleted once M is out of reach. Any track is deleted on
+    its ``n_delete_misses``-th miss in a row, a confirmed one only ``n_reacquire_misses``
+    misses later. On the ``n_delete_misses``-th miss of a confirmed track that survives it, the
+    variances of its ``reacquire_reset`` coordinates return to the initiator's prior and their
+    cross-covariances go to zero (tracker-001 §5.4). A covered track whose last hit is more
+    than ``max_coast_time_s`` old is deleted.
     ``max_position_sigma_m`` deletes a confirmed track once the square root of the largest
     eigenvalue of its ENU position covariance exceeds it after the update; None never does. A
-    tentative track is spared: under PDA its covariance is wide until it has a velocity.
+    tentative track is spared: under PDA its covariance is wide until it has a velocity. MHT
+    reads none of this policy: its branch scores confirm and delete.
 
     References
     ----------
@@ -51,7 +53,7 @@ class LifecyclePolicy:
     max_position_sigma_m: float | None = None
 
     def __post_init__(self) -> None:
-        """Reject a policy that could not work."""
+        """Reject a policy that cannot work."""
         counts = (self.n_confirm_hits, self.n_confirm_scans, self.n_delete_misses)
         # A bool is an int in Python, so the exact type is tested.
         if any(type(n) is not int for n in (*counts, self.n_reacquire_misses)) or not (
@@ -76,10 +78,10 @@ class LifecyclePolicy:
 class ExistencePolicy:
     """Confirm and delete by the probability that a track's target exists (JIPDA).
 
-    Each scan that sees a track multiplies its existence by ``survival_probability`` before the
-    association updates it; a track is confirmed at ``confirm`` or more and deleted below
-    ``delete``. A new track starts at ``initial``. It replaces M-of-N, and needs an associator
-    that weights.
+    Each scan that covers a track multiplies its existence by ``survival_probability`` before
+    the association updates it; a track is confirmed at ``confirm`` or more and deleted below
+    ``delete``. A new track starts at ``initial``. It replaces M-of-N and deletion by
+    ``n_delete_misses``, and needs an associator that weighs.
 
     References
     ----------

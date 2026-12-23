@@ -13,6 +13,14 @@ equations with worked values, an example to run, and a scenario to try it in.
 5. [Detection](user-guide/05-detection.md)
 6. [Tracking](user-guide/06-tracking.md)
 
+Five more pages cover what only some radars need, and crowded scenes:
+[7. Range migration](user-guide/07-range-migration.md),
+[8. The data chip](user-guide/08-the-data-chip.md),
+[9. Leakage cancellation](user-guide/09-leakage-cancellation.md),
+[10. The receive array](user-guide/10-the-receive-array.md) and
+[13. Many targets: multiple hypothesis tracking](user-guide/13-many-targets.md), with
+[13b, its code](user-guide/13b-mht-in-the-code.md).
+
 The guide's README holds the [notation and the glossary](user-guide/README.md#notation): one
 symbol and one word per concept, the standard term where one exists. The [scenarios](#scenarios)
 below are where you try each page out; the [intern research tasks](interns/README.md) are open
@@ -21,7 +29,7 @@ problems that build on these pages.
 ## Conventions
 
 The rules for writing, code, tests, review and commits, and the checks that enforce them,
-are in [`readability/`](../readability/README.md); [CLAUDE.md](../CLAUDE.md) summarises them.
+are the [readability plugin](https://github.com/nyuting/readability)'s, with this repo's [project file](../readability/project.md); [CLAUDE.md](../CLAUDE.md) summarises them.
 
 ## Getting started
 
